@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Delete account" %} · thelist.movie{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock meta %}
+{% block main %}
+  <div class="mx-auto max-w-xl space-y-6">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Delete account" %}</h1>
+    <p>{% translate "This permanently deletes your account, all your lists (public, unlisted and private), your notes, your linked sign-in methods and passkeys. It cannot be undone." %}</p>
+    <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Want a copy first? Download your data from account settings before you continue." %}</p>
+    {% if error %}<p role="alert" class="text-sm text-red-600">{{ error }}</p>{% endif %}
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <label class="flex items-center gap-2"><input type="checkbox" name="confirm" value="yes" required> {% translate "Yes, delete my account and everything in it" %}</label>
+      <div class="flex gap-4">
+        <button type="submit" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">{% translate "Delete my account" %}</button>
+        <a href="{% url 'accounts:settings' %}" class="px-4 py-2 text-sm hover:underline">{% translate "Cancel" %}</a>
+      </div>
+    </form>
+  </div>
+{% endblock main %}

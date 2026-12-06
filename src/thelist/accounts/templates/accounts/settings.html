@@ -57,7 +57,7 @@
       <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Coming in a later release." %}</p>
       <div class="flex flex-wrap gap-3">
         <button type="button" disabled class="cursor-not-allowed rounded-lg border border-zinc-300 px-4 py-2 text-sm opacity-60 dark:border-zinc-700">{% translate "Download my data" %}</button>
-        <button type="button" disabled class="cursor-not-allowed rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 opacity-60 dark:border-red-800 dark:text-red-300">{% translate "Delete account" %}</button>
+        <a href="{% url 'accounts:delete' %}" class="rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950">{% translate "Delete account" %}</a>
       </div>
     </section>
   </div>

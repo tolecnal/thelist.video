@@ -7,6 +7,7 @@ app_name = "accounts"
 urlpatterns = [
     path("", views.account_settings, name="settings"),
     path("consent/", views.consent, name="consent"),
+    path("delete/", views.delete_account_view, name="delete"),
     # Served ahead of allauth's URLs of the same path (see auth_views).
     path("signup/", auth_views.signup),
     path("login/code/", auth_views.gone),

@@ -1,7 +1,9 @@
+from allauth.account.decorators import reauthentication_required
 from allauth.socialaccount.models import SocialAccount
 from django import forms
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
@@ -11,6 +13,7 @@ from django.utils.translation import gettext as _
 
 from thelist.accounts.consent import record_acceptance
 from thelist.accounts.forms import ConsentForm
+from thelist.accounts.gdpr import delete_account
 from thelist.accounts.models import User
 
 PROVIDER_NAMES = {"google": "Google", "github": "GitHub"}
@@ -50,3 +53,18 @@ def consent(request: HttpRequest) -> HttpResponse:
         record_acceptance(request.user)  # type: ignore[arg-type]
         return HttpResponseRedirect(next_url)
     return render(request, "accounts/consent.html", {"form": form, "next": next_url})
+
+
+@login_required
+@reauthentication_required(allow_get=True)  # type: ignore[untyped-decorator]
+def delete_account_view(request: HttpRequest) -> HttpResponse:
+    """Delete the signed-in account after a recent sign-in check and a confirmation."""
+    error = ""
+    if request.method == "POST":
+        if request.POST.get("confirm") == "yes":
+            delete_account(request.user)  # type: ignore[arg-type]
+            logout(request)
+            messages.success(request, _("Your account and all your lists have been deleted."))
+            return HttpResponseRedirect("/")
+        error = _("Tick the box to confirm.")
+    return render(request, "accounts/delete.html", {"error": error})
