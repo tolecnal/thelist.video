@@ -1,6 +1,6 @@
 from django.urls import URLPattern, path, register_converter
 
-from thelist.lists import views
+from thelist.lists import item_views, views
 
 app_name = "lists"
 
@@ -26,4 +26,13 @@ urlpatterns: list[URLPattern] = [
     path(L + "token/", views.regenerate_token, name="regenerate_token"),
     path("u/<str:token>/", views.shared, name="shared"),
     path("lists/new/", views.create, name="create"),
+]
+
+E = "lists/<shortid:short_id>/"
+
+urlpatterns += [
+    path(E + "search/", item_views.search, name="item_search"),
+    path(E + "items/", item_views.add, name="item_add"),
+    path(E + "items/<int:item_id>/remove/", item_views.remove, name="item_remove"),
+    path(E + "items/<int:item_id>/note/", item_views.note, name="item_note"),
 ]

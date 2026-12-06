@@ -11,6 +11,15 @@
     {% block editor %}
       <section class="space-y-4" aria-labelledby="items-heading">
         <h2 id="items-heading" class="text-lg font-semibold">{% translate "Movies" %}</h2>
+        <div class="space-y-2">
+          <label for="add-q" class="block text-sm font-medium">{% translate "Add a movie" %}</label>
+          <input id="add-q" type="search" name="q" autocomplete="off" placeholder="{% translate 'Search TMDB' %}"
+                 hx-get="{% url 'lists:item_search' short_id=list.short_id %}" hx-trigger="input changed delay:400ms, search"
+                 hx-target="#add-results" hx-sync="this:replace"
+                 class="w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700">
+          <div id="add-results" aria-live="polite"></div>
+        </div>
+        <p id="list-message" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
         {% include "lists/_items.html" %}
       </section>
     {% endblock editor %}

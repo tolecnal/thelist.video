@@ -83,7 +83,7 @@ def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         lst = form.save()
         return HttpResponseRedirect(_edit_url(lst))
-    context = {"list": lst, "form": form, "items": access.visible_items(lst)}
+    context = {"list": lst, "form": form, "items": access.visible_items(lst), "editing": True}
     return _not_public(render(request, "lists/edit.html", context))
 
 

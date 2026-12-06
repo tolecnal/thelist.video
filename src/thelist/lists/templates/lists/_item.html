@@ -4,6 +4,25 @@
   <div class="flex-1 space-y-1">
     <p class="font-medium"><a href="{{ item.movie.get_absolute_url }}" class="hover:underline">{{ item.movie.title }}</a>
       {% if item.movie.release_date %}<span class="text-sm font-normal text-zinc-500">({{ item.movie.release_date.year }})</span>{% endif %}</p>
-    {% if item.note %}<p class="text-sm text-zinc-600 dark:text-zinc-400">{{ item.note }}</p>{% endif %}
+    {% if editing %}
+      <form method="post" action="{% url 'lists:item_note' short_id=list.short_id item_id=item.pk %}"
+            hx-post="{% url 'lists:item_note' short_id=list.short_id item_id=item.pk %}" hx-target="#item-{{ item.pk }}" hx-swap="outerHTML"
+            class="flex gap-2">
+        {% csrf_token %}
+        <label for="note-{{ item.pk }}" class="sr-only">{% blocktranslate with title=item.movie.title %}Note for {{ title }}{% endblocktranslate %}</label>
+        <input id="note-{{ item.pk }}" name="note" value="{{ item.note }}" maxlength="500" placeholder="{% translate 'Add a note' %}"
+               class="flex-1 rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700">
+        <button type="submit" class="text-sm text-brand-600 hover:underline">{% translate "Save note" %}</button>
+      </form>
+    {% elif item.note %}
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">{{ item.note }}</p>
+    {% endif %}
   </div>
+  {% if editing %}
+    <form method="post" action="{% url 'lists:item_remove' short_id=list.short_id item_id=item.pk %}"
+          hx-post="{% url 'lists:item_remove' short_id=list.short_id item_id=item.pk %}" hx-target="#list-items" hx-swap="outerHTML">
+      {% csrf_token %}
+      <button type="submit" class="text-sm text-red-600 hover:underline" aria-label="{% blocktranslate with title=item.movie.title %}Remove {{ title }}{% endblocktranslate %}">{% translate "Remove" %}</button>
+    </form>
+  {% endif %}
 </li>
