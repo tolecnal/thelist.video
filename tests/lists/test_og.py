@@ -215,3 +215,52 @@ def test_movie_page_og_tags(make_movie) -> None:
 def test_default_og_image_committed() -> None:
     path = Path(__file__).parents[2] / "src/thelist/static/img/og-default.jpg"
     _check_jpeg(path.read_bytes())
+
+
+def _og_jobs(app) -> list[int]:  # type: ignore[no-untyped-def]
+    return sorted(
+        j["args"]["list_id"]
+        for j in app.connector.jobs.values()
+        if j["task_name"] == "lists.render_og"
+    )
+
+
+def test_poster_ready_requeues_previews_showing_it(
+    owner, make_list, make_movie, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    movie = make_movie(1)
+    chosen = movie.posters.create(file_path="/chosen.jpg")
+    pub = make_list(owner, "Uses default", movies=[movie])
+    picked = make_list(owner, "Uses chosen", movies=[movie])
+    picked.items.update(poster=chosen)
+    make_list(owner, "Private", visibility=V.PRIVATE, movies=[movie])
+    with django_capture_on_commit_callbacks(execute=True):
+        movie.default_poster.status = "ready"
+        movie.default_poster.save()
+    assert _og_jobs(procrastinate_app) == [pub.pk]
+    with django_capture_on_commit_callbacks(execute=True):
+        chosen.status = "ready"
+        chosen.save()
+    assert _og_jobs(procrastinate_app) == sorted([pub.pk, picked.pk])
+
+
+def test_pending_poster_save_queues_nothing(
+    owner, make_list, make_movie, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    movie = make_movie(1)
+    make_list(owner, movies=[movie])
+    with django_capture_on_commit_callbacks(execute=True):
+        movie.default_poster.attempts = 1
+        movie.default_poster.save()
+    assert _og_jobs(procrastinate_app) == []
+
+
+def test_ready_poster_resave_without_status_queues_nothing(
+    owner, make_list, make_movie, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    movie = make_movie(1, poster_ready=True)
+    make_list(owner, movies=[movie])
+    with django_capture_on_commit_callbacks(execute=True):
+        movie.default_poster.vote_average = 7
+        movie.default_poster.save(update_fields=["vote_average"])
+    assert _og_jobs(procrastinate_app) == []

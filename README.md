@@ -113,3 +113,16 @@ trust and on a host *name* (not an IP), so on the machine you browse from:
 
 Without `EMAIL_URL`, sign-up verification codes are printed in the worker log
 (`docker compose logs worker`).
+
+## Lists and sharing
+
+- Each list is **public** (`/l/<slug>-<id>/`, on the home page, profiles, movie pages and
+  in `sitemap.xml`), **unlisted** (`/u/<token>/`, anyone with the link, `noindex`) or
+  **private** (owner only; everyone else gets a 404). "Get a new link" in the editor
+  replaces an unlisted list's token, so a leaked link stops working.
+- Limits are site settings in the admin: `lists.max_per_user` (200), `lists.max_items`
+  (500) and the write rate `ratelimit.write` (60/m).
+- Link previews: the worker renders a 1200x630 image (`media/og/`) for public and unlisted
+  lists whenever the title or the first four movies or posters change, and deletes it when
+  a list goes private or is deleted. To rebuild one by hand:
+  `docker compose exec app python manage.py shell -c "from thelist.lists.tasks import render_og; render_og(list_id=<pk>)"`.

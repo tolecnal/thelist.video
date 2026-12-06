@@ -38,6 +38,12 @@ THIRD_PARTY: list[ThirdParty] = [
     ThirdParty("Caddy", "https://caddyserver.com/", "Apache-2.0", "Web server and TLS"),
     ThirdParty("HTMX", "https://htmx.org/", "0BSD", "Page interactivity (v2.0.11)"),
     ThirdParty("Alpine.js", "https://alpinejs.dev/", "MIT", "Small UI widgets (CSP build v3.17.6)"),
+    ThirdParty(
+        "SortableJS",
+        "https://sortablejs.github.io/Sortable/",
+        "MIT",
+        "Drag-to-reorder in the list editor (v1.15.7)",
+    ),
     ThirdParty("Tailwind CSS", "https://tailwindcss.com/", "MIT", "Styling (v4.3.5)"),
     ThirdParty("django-allauth", "https://allauth.org/", "MIT", "Sign-in, passkeys, linking"),
     ThirdParty("fido2", "https://github.com/Yubico/python-fido2", "BSD-2-Clause", "Passkeys"),
