@@ -3,6 +3,13 @@
 {% block title %}{{ movie.title }}{% if movie.release_date %} ({{ movie.release_date.year }}){% endif %} · thelist.movie{% endblock %}
 {% block meta %}
   {% if movie.overview %}<meta name="description" content="{{ movie.overview|truncatechars:200 }}">{% endif %}
+  <meta property="og:site_name" content="thelist.movie">
+  <meta property="og:type" content="video.movie">
+  <meta property="og:title" content="{{ movie.title }}">
+  {% if movie.overview %}<meta property="og:description" content="{{ movie.overview|truncatechars:200 }}">{% endif %}
+  <meta property="og:url" content="{{ og_url }}">
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+  <meta name="twitter:card" content="summary">
 {% endblock meta %}
 {% block main %}
   <article class="grid gap-8 sm:grid-cols-[auto_1fr]">

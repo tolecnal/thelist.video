@@ -25,9 +25,9 @@ from thelist.core.site_settings import get_setting
 from thelist.lists import access
 from thelist.lists.forms import NoteForm
 from thelist.lists.models import ListItem, MovieList
+from thelist.lists.og import OG_ITEMS
 from thelist.lists.tasks import queue_og
 
-OG_ITEMS = 4  # the first items shown in the link-preview image
 BUSY = _("TMDB is busy right now. Please try again in a moment.")
 
 

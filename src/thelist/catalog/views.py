@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import (
     Http404,
@@ -12,7 +13,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
-from thelist.catalog.models import Movie
+from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tmdb import TmdbError
 from thelist.core.ratelimit import ratelimit
@@ -65,6 +66,19 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
     if slug != movie.slug:
         return HttpResponsePermanentRedirect(movie.get_absolute_url())
     hours, minutes = divmod(movie.runtime or 0, 60)
-    return render(
-        request, "catalog/movie.html", {"movie": movie, "hours": hours, "minutes": minutes}
-    )
+    context = {
+        "movie": movie,
+        "hours": hours,
+        "minutes": minutes,
+        "og_url": request.build_absolute_uri(movie.get_absolute_url()),
+        "og_image": _og_image(request, movie),
+    }
+    return render(request, "catalog/movie.html", context)
+
+
+def _og_image(request: HttpRequest, movie: Movie) -> str:
+    poster = movie.default_poster
+    if poster is None or poster.status != Poster.Status.READY:
+        return ""
+    name = (poster.files.get("jpg") or {}).get("500")
+    return request.build_absolute_uri(settings.MEDIA_URL + name) if name else ""

@@ -1,5 +1,6 @@
 """List pages and the list editor. Access decisions come from thelist.lists.access."""
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import (
     HttpRequest,
@@ -9,6 +10,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
@@ -18,8 +20,10 @@ from thelist.core.site_settings import get_setting
 from thelist.lists import access
 from thelist.lists.forms import ListForm
 from thelist.lists.models import MovieList
+from thelist.lists.tasks import delete_og, queue_og
 
 V = MovieList.Visibility
+DEFAULT_OG_IMAGE = "img/og-default.jpg"
 
 
 def _edit_url(lst: MovieList) -> str:
@@ -33,8 +37,24 @@ def _not_public(response: HttpResponse) -> HttpResponse:
     return response
 
 
+def _og(request: HttpRequest, lst: MovieList) -> dict[str, str] | None:
+    """Open Graph data for public and unlisted lists; private lists get none (spec §15)."""
+    if lst.visibility == V.PRIVATE:
+        return None
+    image = settings.MEDIA_URL + lst.og_image if lst.og_image else static(DEFAULT_OG_IMAGE)
+    description = lst.description or _("A movie list by %(name)s on thelist.movie") % {
+        "name": lst.owner.public_name
+    }
+    return {
+        "url": request.build_absolute_uri(lst.canonical_url()),
+        "image": request.build_absolute_uri(image),
+        "description": description,
+    }
+
+
 def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
     context = {
+        "og": _og(request, lst),
         "list": lst,
         "items": access.visible_items(lst),
         "is_owner": request.user.is_authenticated and lst.owner_id == request.user.pk,
@@ -71,6 +91,7 @@ def create(request: HttpRequest) -> HttpResponse:
         else:
             form.instance.owner = request.user
             lst = form.save()
+            queue_og(lst)
             return HttpResponseRedirect(_edit_url(lst))
     return _not_public(render(request, "lists/form.html", {"form": form}))
 
@@ -82,6 +103,7 @@ def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     form = ListForm(request.POST or None, instance=lst)
     if request.method == "POST" and form.is_valid():
         lst = form.save()
+        queue_og(lst)
         return HttpResponseRedirect(_edit_url(lst))
     context = {"list": lst, "form": form, "items": access.visible_items(lst), "editing": True}
     return _not_public(render(request, "lists/edit.html", context))
@@ -94,6 +116,7 @@ def delete(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     if request.POST.get("confirm") != "yes":
         return HttpResponseBadRequest(_("Tick the box to confirm deleting this list."))
+    delete_og(lst)
     lst.delete()
     return HttpResponseRedirect("/")
 
