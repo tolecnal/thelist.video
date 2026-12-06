@@ -69,3 +69,28 @@ class MetricFlush(models.Model):
 
     def __str__(self) -> str:
         return f"flushed {self.minute:%Y-%m-%d %H:%M}"
+
+
+class BackupRun(models.Model):
+    """One run of docker/backup/backup.sh, which writes this table with plain SQL (spec §14)."""
+
+    class Status(models.TextChoices):
+        RUNNING = "running"
+        SUCCESS = "success"
+        FAILED = "failed"
+
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices)
+    db_bytes = models.BigIntegerField(null=True, blank=True)
+    message = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "core_backuprun"  # fixed: the backup container's SQL names it
+
+    def __str__(self) -> str:
+        return f"backup {self.started_at:%Y-%m-%d %H:%M} {self.status}"
+
+    @classmethod
+    def last_success(cls) -> BackupRun | None:
+        return cls.objects.filter(status=cls.Status.SUCCESS).order_by("-finished_at").first()
