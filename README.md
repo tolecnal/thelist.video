@@ -97,6 +97,7 @@ To reach the Compose stack from other machines on your network, set in `.env`
 ```
 SITE_ADDRESS=myhost, 192.168.1.20, localhost
 CADDY_GLOBAL_OPTIONS=local_certs
+CADDY_DEFAULT_SNI=192.168.1.20
 ALLOWED_HOSTS=myhost,192.168.1.20,localhost,127.0.0.1
 CSRF_TRUSTED_ORIGINS=https://myhost,https://192.168.1.20,https://localhost
 ```

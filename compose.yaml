@@ -57,6 +57,7 @@ services:
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+      CADDY_DEFAULT_SNI: ${CADDY_DEFAULT_SNI:-localhost}
     ports:
       - "80:80"
       - "443:443"

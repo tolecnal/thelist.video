@@ -1,7 +1,10 @@
 # CADDY_GLOBAL_OPTIONS: empty in production. For a LAN test box use "local_certs", so names
 # like "myhost" get certificates from Caddy's own CA instead of failing public ACME.
+# CADDY_DEFAULT_SNI: the certificate for clients that send no server name, which is what
+# browsers do when you browse to an IP address. Set it to the IP you use.
 {
 	{$CADDY_GLOBAL_OPTIONS}
+	default_sni {$CADDY_DEFAULT_SNI:localhost}
 }
 
 # SITE_ADDRESS: "localhost" for local testing (internal CA), "thelist.movie" in production.
