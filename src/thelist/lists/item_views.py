@@ -2,7 +2,7 @@
 
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.http import (
     Http404,
     HttpRequest,
@@ -13,11 +13,12 @@ from django.http import (
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
-from thelist.catalog.models import Movie
+from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
+from thelist.catalog.tasks import ensure_posters
 from thelist.catalog.tmdb import TmdbError
 from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
@@ -26,6 +27,7 @@ from thelist.lists.forms import NoteForm
 from thelist.lists.models import ListItem, MovieList
 from thelist.lists.tasks import queue_og
 
+OG_ITEMS = 4  # the first items shown in the link-preview image
 BUSY = _("TMDB is busy right now. Please try again in a moment.")
 
 
@@ -223,3 +225,72 @@ def move(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     _touch(lst)
     queue_og(lst)
     return _items_response(request, lst)
+
+
+PICKER_MAX = 60
+
+
+def _picker_item(request: HttpRequest, short_id: str, item_id: int) -> tuple[MovieList, ListItem]:
+    lst = access.get_owned_list(request.user, short_id)
+    item = get_object_or_404(
+        ListItem.objects.select_related("movie__default_poster", "poster"), pk=item_id, list=lst
+    )
+    return lst, item
+
+
+def _picker(request: HttpRequest, lst: MovieList, item: ListItem) -> HttpResponse:
+    options = (
+        item.movie.posters.exclude(status=Poster.Status.FAILED)
+        .filter(Q(tmdb_removed=False) | Q(pk=item.poster_id))
+        .order_by("-vote_average", "pk")[:PICKER_MAX]
+    )
+    context = {
+        "list": lst,
+        "item": item,
+        "options": options,
+        "pending": any(p.status == Poster.Status.PENDING for p in options),
+    }
+    return render(request, "lists/_poster_picker.html", context)
+
+
+@ratelimit("search", "ratelimit.search")
+def _open_picker(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst, item = _picker_item(request, short_id, item_id)
+    ensure_posters(item.movie)
+    return _picker(request, lst, item)
+
+
+@ratelimit("write", "ratelimit.write")
+def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst, item = _picker_item(request, short_id, item_id)
+    value = request.POST.get("poster", "")
+    if value == "default":
+        item.poster = None
+    else:
+        chosen = (
+            item.movie.posters.filter(pk=int(value), status=Poster.Status.READY).first()
+            if value.isdigit()
+            else None
+        )
+        if chosen is None:
+            return HttpResponseBadRequest()
+        item.poster = chosen
+    item.save(update_fields=["poster"])
+    _touch(lst)
+    if lst.items.filter(position__lt=item.position).count() < OG_ITEMS:
+        queue_og(lst)
+    if not _is_htmx(request):
+        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def posters(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    """GET: the poster grid for one item (``?poll=1`` re-polls while posters download,
+    without queueing downloads again). POST: choose one, or ``default``."""
+    if request.method == "POST":
+        return _choose_poster(request, short_id, item_id)
+    if "poll" in request.GET:
+        return _picker(request, *_picker_item(request, short_id, item_id))
+    return _open_picker(request, short_id, item_id)

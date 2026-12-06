@@ -37,4 +37,5 @@ urlpatterns += [
     path(E + "items/<int:item_id>/move/", item_views.move, name="item_move"),
     path(E + "items/<int:item_id>/remove/", item_views.remove, name="item_remove"),
     path(E + "items/<int:item_id>/note/", item_views.note, name="item_note"),
+    path(E + "items/<int:item_id>/posters/", item_views.posters, name="item_posters"),
 ]

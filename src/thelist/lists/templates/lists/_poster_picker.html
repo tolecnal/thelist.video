@@ -1,0 +1,22 @@
+{% load i18n posters %}
+{% url 'lists:item_posters' short_id=list.short_id item_id=item.pk as picker_url %}
+<div id="picker-grid-{{ item.pk }}"{% if pending %} hx-get="{{ picker_url }}?poll=1" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <form method="post" action="{{ picker_url }}" hx-post="{{ picker_url }}" hx-target="#item-{{ item.pk }}" hx-swap="outerHTML" class="space-y-3">
+    {% csrf_token %}
+    <button type="submit" name="poster" value="default" class="text-sm text-brand-600 hover:underline">{% translate "Use the default poster" %}</button>
+    <ul class="grid grid-cols-3 gap-3 sm:grid-cols-5">
+      {% for p in options %}
+        <li data-poster-option>
+          {% if p.status == "ready" %}
+            <button type="submit" name="poster" value="{{ p.pk }}" class="block w-full rounded ring-brand-500 hover:ring-2 focus:ring-2{% if p.pk == item.display_poster.pk %} ring-2{% endif %}"
+                    aria-label="{% blocktranslate with n=forloop.counter %}Poster {{ n }}{% endblocktranslate %}{% if p.pk == item.display_poster.pk %} ({% translate 'current' %}){% endif %}">
+              {% poster_picture p width=185 alt="" %}
+            </button>
+          {% else %}
+            <div data-pending="1" class="aspect-[2/3] w-full animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" aria-label="{% translate 'Loading poster' %}"></div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  </form>
+</div>

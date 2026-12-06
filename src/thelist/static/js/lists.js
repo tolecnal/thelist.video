@@ -41,4 +41,14 @@ document.addEventListener("alpine:init", () => {
       });
     },
   }));
+
+  // Poster picker: a native <dialog>; htmx loads the grid into it.
+  window.Alpine.data("posterPicker", () => ({
+    open() {
+      this.$refs.dialog.showModal();
+    },
+    close() {
+      this.$refs.dialog.close();
+    },
+  }));
 });
