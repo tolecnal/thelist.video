@@ -1,4 +1,11 @@
+# CADDY_GLOBAL_OPTIONS: empty in production. For a LAN test box use "local_certs", so names
+# like "myhost" get certificates from Caddy's own CA instead of failing public ACME.
+{
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
 # SITE_ADDRESS: "localhost" for local testing (internal CA), "thelist.movie" in production.
+# Several addresses are allowed, comma-separated (e.g. "myhost, 192.168.1.20, localhost").
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 

@@ -88,3 +88,27 @@ one, not the short "API key") into `TMDB_READ_TOKEN` in `.env`.
 - The worker refreshes cached movies daily from TMDB's changes feed and re-checks every movie
   within the refresh interval. Movies TMDB has removed are flagged under **Movies** in the
   admin (filter "TMDB missing"), never deleted.
+
+## Running on a LAN test box
+
+To reach the Compose stack from other machines on your network, set in `.env`
+(replace the host name and IP with yours):
+
+```
+SITE_ADDRESS=myhost, 192.168.1.20, localhost
+CADDY_GLOBAL_OPTIONS=local_certs
+ALLOWED_HOSTS=myhost,192.168.1.20,localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=https://myhost,https://192.168.1.20,https://localhost
+```
+
+Caddy then issues certificates from its own CA. Browsers only allow passkeys over HTTPS they
+trust and on a host *name* (not an IP), so on the machine you browse from:
+
+1. Make `myhost` resolve to the server (DNS, or a line in `/etc/hosts`).
+2. Trust Caddy's root certificate:
+   `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt thelist-root.crt`,
+   then import it into the OS or browser trust store.
+3. Open `https://myhost/`.
+
+Without `EMAIL_URL`, sign-up verification codes are printed in the worker log
+(`docker compose logs worker`).
