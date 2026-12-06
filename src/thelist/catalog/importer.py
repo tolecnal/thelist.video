@@ -1,0 +1,105 @@
+"""Turn TMDB movie payloads into Movie and Poster rows (spec §10 "Adding a movie")."""
+
+from datetime import date
+from functools import partial
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from thelist.catalog import tmdb
+from thelist.catalog.models import Movie, Poster
+
+
+class AdultTitleRejected(Exception):
+    """TMDB flags the title as adult; thelist.movie never stores or shows those."""
+
+
+def _date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except TypeError, ValueError:
+        return None
+
+
+def _poster_fields(p: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "language": p.get("iso_639_1") or "",
+        "width": p.get("width"),
+        "height": p.get("height"),
+        "vote_average": p.get("vote_average") or 0,
+        "tmdb_removed": False,
+    }
+
+
+def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
+    """Copy a TMDB movie payload onto ``movie`` (saving it) and sync its posters.
+
+    Posters no longer listed by TMDB are marked ``tmdb_removed``, never deleted (lists
+    may use them). Returns the posters that still need downloading: the default one,
+    if it isn't ready.
+    """
+    movie.title = data.get("title") or data.get("original_title") or f"TMDB {movie.tmdb_id}"
+    movie.original_title = data.get("original_title") or ""
+    movie.release_date = _date(data.get("release_date"))
+    movie.overview = data.get("overview") or ""
+    movie.runtime = data.get("runtime") or None
+    movie.genres = [g["name"] for g in data.get("genres") or [] if g.get("name")]
+    movie.tagline = data.get("tagline") or ""
+    movie.imdb_id = (data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id") or ""
+    movie.is_adult = bool(data.get("adult"))
+    movie.raw = data
+    movie.last_synced_at = timezone.now()
+    movie.save()
+
+    listed = (data.get("images") or {}).get("posters") or []
+    seen: set[str] = set()
+    for p in listed:
+        if p.get("file_path"):
+            Poster.objects.update_or_create(
+                movie=movie, file_path=p["file_path"], defaults=_poster_fields(p)
+            )
+            seen.add(p["file_path"])
+    default_path = data.get("poster_path")
+    if default_path and default_path not in seen:
+        Poster.objects.update_or_create(
+            movie=movie, file_path=default_path, defaults={"tmdb_removed": False}
+        )
+        seen.add(default_path)
+    movie.posters.exclude(file_path__in=seen).update(tmdb_removed=True)
+
+    default = movie.posters.get(file_path=default_path) if default_path else None
+    if movie.default_poster_id != (default.pk if default else None):
+        movie.default_poster = default
+        movie.save(update_fields=["default_poster"])
+    return [default] if default and default.status != Poster.Status.READY else []
+
+
+def enqueue_downloads(posters: list[Poster]) -> None:
+    from thelist.catalog.tasks import download_poster
+
+    for poster in posters:
+        transaction.on_commit(partial(download_poster.defer, poster_id=poster.pk))
+
+
+def import_movie(tmdb_id: int, *, client: tmdb.TmdbClient | None = None) -> Movie:
+    """Return the cached Movie, fetching it from TMDB first if needed.
+
+    Raises AdultTitleRejected or tmdb.TmdbError. A failed fetch writes nothing.
+    """
+    existing = Movie.objects.filter(tmdb_id=tmdb_id).first()
+    if existing is None:
+        data = (client or tmdb.get_client(interactive=True)).movie(tmdb_id)
+        if data.get("adult"):
+            raise AdultTitleRejected(tmdb_id)
+        try:
+            with transaction.atomic():
+                movie = Movie(tmdb_id=tmdb_id)
+                enqueue_downloads(apply_details(movie, data))
+                return movie
+        except IntegrityError:
+            # Someone imported it while we were fetching: use theirs.
+            existing = Movie.objects.get(tmdb_id=tmdb_id)
+    if existing.is_adult:
+        raise AdultTitleRejected(tmdb_id)
+    return existing
