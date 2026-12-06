@@ -25,3 +25,24 @@ uv run python manage.py makemigrations --check --dry-run   # must print "No chan
 
 Containers apply migrations at startup with `manage.py migrate_locked`, which holds a
 Postgres advisory lock so parallel replicas don't race.
+
+## Running the stack
+
+```bash
+cp .env.example .env            # then set SECRET_KEY and POSTGRES_PASSWORD
+docker compose up -d --wait     # app, worker, postgres 19, valkey, caddy
+curl -k https://localhost/readyz
+```
+
+Development with live code reload:
+
+```bash
+bin/tailwindcss -i assets/css/input.css -o build/static/css/app.css --watch &
+docker compose -f compose.yaml -f compose.dev.yaml up --build
+```
+
+The image runs as `app` (default), `worker`, or `manage <command>`:
+
+```bash
+docker compose run --rm app manage createsuperuser
+```

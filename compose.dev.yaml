@@ -1,0 +1,22 @@
+# Development overrides: live code, Django runserver, DEBUG on, DB/cache reachable from the host.
+services:
+  app:
+    command: ["sh", "-c", "python manage.py migrate_locked && python manage.py runserver 0.0.0.0:8000"]
+    environment:
+      DJANGO_DEBUG: "1"
+    volumes:
+      - ./src/thelist:/app/.venv/lib/python3.15/site-packages/thelist
+      - ./build/static:/app/build/static:ro
+      - media:/data/media
+  worker:
+    environment:
+      DJANGO_DEBUG: "1"
+    volumes:
+      - ./src/thelist:/app/.venv/lib/python3.15/site-packages/thelist
+      - media:/data/media
+  postgres:
+    ports:
+      - "127.0.0.1:55432:5432"
+  valkey:
+    ports:
+      - "127.0.0.1:56379:6379"

@@ -100,12 +100,15 @@ CACHES = {
 AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
 
 LANGUAGE_CODE = "en"
+# English only for now. The Docker image strips other Django translations; add them back
+# there before adding a language here.
+LANGUAGES = [("en", "English")]
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "/static/"
-STATIC_ROOT = BASE_DIR / "staticfiles"
+STATIC_ROOT = Path(env.str("STATIC_ROOT", default=str(BASE_DIR / "staticfiles")))
 # build/static holds compiled Tailwind CSS; it only exists after the CSS build step.
 STATICFILES_DIRS = [
     d for d in (PACKAGE_DIR / "static", BASE_DIR / "build" / "static") if d.exists()

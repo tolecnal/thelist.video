@@ -38,3 +38,13 @@ def test_forwarded_https_not_redirected(client, settings) -> None:
     settings.SECURE_SSL_REDIRECT = True
     r = client.get("/healthz", HTTP_X_FORWARDED_PROTO="https")
     assert r.status_code == 200
+
+
+def test_static_root_from_env() -> None:
+    r = load_settings(
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "STATIC_ROOT": "/app/staticfiles"},
+        code="import django; django.setup(); from django.conf import settings; "
+        "print(settings.STATIC_ROOT)",
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "/app/staticfiles"
