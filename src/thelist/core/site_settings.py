@@ -1,0 +1,67 @@
+"""Admin-tunable settings (spec §9 SiteSetting): DB value if set, else the default."""
+
+import contextlib
+import re
+from typing import Any
+
+from django.core.cache import cache
+
+DEFAULTS: dict[str, int | str] = {
+    "tmdb.requests_per_second": 20,
+    "catalog.refresh_interval_days": 7,
+    "ratelimit.search": "30/m",
+}
+
+# Keys whose value is a rate string, validated with parse_rate.
+RATE_KEYS = frozenset(k for k in DEFAULTS if k.startswith("ratelimit."))
+
+CACHE_TTL = 60
+_UNITS = {"s": 1, "m": 60, "h": 3600}
+_RATE = re.compile(r"^(\d+)/([smh])$")
+
+
+def cache_key(key: str) -> str:
+    return f"site-setting:v1:{key}"
+
+
+def get_setting(key: str) -> Any:
+    if key not in DEFAULTS:
+        raise KeyError(key)
+    ck = cache_key(key)
+    try:
+        cached = cache.get(ck)
+    except Exception:
+        cached = None
+    if cached is not None:
+        return cached["v"]
+    from thelist.core.models import SiteSetting
+
+    row = SiteSetting.objects.filter(key=key).values_list("value", flat=True).first()
+    value = DEFAULTS[key] if row is None else row
+    with contextlib.suppress(Exception):  # caching is best effort
+        cache.set(ck, {"v": value}, CACHE_TTL)
+    return value
+
+
+def parse_rate(rate: str) -> tuple[int, int]:
+    """``"30/m"`` -> ``(30, 60)``: that many requests per window of that many seconds."""
+    match = _RATE.match(str(rate).strip())
+    if not match or int(match.group(1)) < 1:
+        raise ValueError(f"Invalid rate {rate!r}; use e.g. 30/m (units s, m, h).")
+    return int(match.group(1)), _UNITS[match.group(2)]
+
+
+def validate(key: str, value: Any) -> Any:
+    """Coerce/validate an admin-entered value against the default's type."""
+    if key not in DEFAULTS:
+        raise ValueError(f"Unknown setting {key!r}.")
+    default = DEFAULTS[key]
+    if isinstance(default, int):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError("Enter a whole number of 1 or more.")
+        return value
+    if not isinstance(value, str):
+        raise ValueError("Enter text.")
+    if key in RATE_KEYS:
+        parse_rate(value)
+    return value

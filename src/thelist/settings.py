@@ -55,6 +55,13 @@ if not FIELD_ENCRYPTION_KEYS:
         base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
     ]
 
+# TMDB API read access token (spec §10).
+TMDB_READ_TOKEN = env_secret("TMDB_READ_TOKEN") or ""
+if not TMDB_READ_TOKEN and not DEBUG:
+    raise ImproperlyConfigured(
+        "Set the TMDB_READ_TOKEN environment variable (or TMDB_READ_TOKEN_FILE)."
+    )
+
 INSTALLED_APPS = [
     "thelist.accounts.apps.ThelistAdminConfig",
     "django.contrib.auth",
@@ -73,6 +80,7 @@ INSTALLED_APPS = [
     "allauth.mfa",
     "thelist.accounts",
     "thelist.core",
+    "thelist.catalog",
     "thelist.mail",
 ]
 
