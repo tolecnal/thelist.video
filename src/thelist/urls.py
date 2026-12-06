@@ -11,6 +11,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("terms/", views.terms, name="terms"),
     path("admin/", admin.site.urls),
     path("movies/", include("thelist.catalog.urls")),
+    path("", include("thelist.lists.urls")),
     path("accounts/", include("thelist.accounts.urls")),
     path("accounts/", include("allauth.urls")),
 ]

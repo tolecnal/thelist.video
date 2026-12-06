@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     "thelist.accounts",
     "thelist.core",
     "thelist.catalog",
+    "thelist.lists",
     "thelist.mail",
 ]
 

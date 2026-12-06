@@ -1,0 +1,50 @@
+"""The one place that decides who may see a list (spec §9, §4).
+
+Private lists are the owner's alone; everyone else gets the same 404 as for a list that
+does not exist. Views, feeds, sitemaps and pages must go through these functions.
+"""
+
+from typing import Any
+
+from django.db.models import QuerySet
+from django.http import Http404
+
+from thelist.lists.models import ListItem, MovieList
+
+V = MovieList.Visibility
+
+
+def _is_owner(user: Any, lst: MovieList) -> bool:
+    return bool(user is not None and user.is_authenticated and lst.owner_id == user.pk)
+
+
+def public_lists() -> QuerySet[MovieList]:
+    return MovieList.objects.filter(visibility=V.PUBLIC).order_by("-updated_at")
+
+
+def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
+    """``/l/<slug>-<short_id>/``: public lists for anyone, any list for its owner."""
+    lst = MovieList.objects.select_related("owner").filter(short_id=short_id).first()
+    if lst is None or not (lst.visibility == V.PUBLIC or _is_owner(user, lst)):
+        raise Http404
+    return lst
+
+
+def get_list_by_token(user: Any, token: str) -> MovieList:
+    """``/u/<token>/``: anyone with the link, unless the list is private."""
+    lst = MovieList.objects.select_related("owner").filter(share_token=token).first()
+    if lst is None or (lst.visibility == V.PRIVATE and not _is_owner(user, lst)):
+        raise Http404
+    return lst
+
+
+def get_owned_list(user: Any, short_id: str) -> MovieList:
+    lst = MovieList.objects.filter(short_id=short_id).first()
+    if lst is None or not _is_owner(user, lst):
+        raise Http404
+    return lst
+
+
+def visible_items(lst: MovieList) -> QuerySet[ListItem]:
+    """Items to show: adult titles are hidden everywhere (spec §10)."""
+    return lst.items.filter(movie__is_adult=False).select_related("movie__default_poster", "poster")
