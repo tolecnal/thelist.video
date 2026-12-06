@@ -203,3 +203,10 @@ def test_private_list_invisible_everywhere(
 def _media_tmp(settings, tmp_path):  # type: ignore[no-untyped-def]
     settings.MEDIA_ROOT = tmp_path
     return tmp_path
+
+
+def test_movie_page_cards_count_all_movies(owner, make_list, make_movie) -> None:
+    m = make_movie(1)
+    make_list(owner, "Three", movies=[m, make_movie(2), make_movie(3)])
+    html = Client().get(m.get_absolute_url()).content.decode()
+    assert "3 movies" in html and "1 movie" not in html

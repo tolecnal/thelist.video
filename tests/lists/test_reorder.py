@@ -143,3 +143,31 @@ def test_edit_page_loads_sortable_with_nonce(oc, lst) -> None:
     assert html.count('aria-label="Move') == 2 * 5
     public = Client().get(lst.get_absolute_url()).content.decode()
     assert "sortable.min" not in public and "drag-handle" not in public
+
+
+def test_reorder_works_with_hidden_adult_item(oc, lst) -> None:
+    hidden = lst.items.get(movie__tmdb_id=3)
+    hidden.movie.is_adult = True
+    hidden.movie.save()
+    visible = [i for i in _ids(lst) if i != hidden.pk]
+    assert _order(oc, lst, list(reversed(visible))).status_code == 200
+    assert _tmdb(lst) == [5, 4, 2, 1, 3]  # the hidden item goes last
+
+
+def test_move_buttons_have_stable_ids_for_focus(oc, lst) -> None:
+    item = lst.items.first()
+    html = oc.post(
+        f"/lists/{lst.short_id}/items/{item.pk}/move/", {"direction": "down"}, headers=HX
+    ).content.decode()
+    assert f'id="move-up-{item.pk}"' in html and f'id="move-down-{item.pk}"' in html
+
+
+def test_rate_limited_htmx_write_goes_to_flash_not_items(oc, lst) -> None:
+    SiteSetting.objects.update_or_create(key="ratelimit.write", defaults={"value": "1/m"})
+    item = lst.items.first()
+    url = f"/lists/{lst.short_id}/items/{item.pk}/move/"
+    oc.post(url, {"direction": "down"}, headers=HX)
+    r = oc.post(url, {"direction": "down"}, headers=HX)
+    assert r.status_code == 429
+    assert r["HX-Retarget"] == "#flash" and r["HX-Reswap"] == "innerHTML"
+    assert 'id="flash"' in oc.get(lst.get_absolute_url() + "edit/").content.decode()

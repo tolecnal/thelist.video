@@ -44,6 +44,12 @@ THIRD_PARTY: list[ThirdParty] = [
         "MIT",
         "Drag-to-reorder in the list editor (v1.15.7)",
     ),
+    ThirdParty(
+        "Noto Sans",
+        "https://notofonts.github.io/",
+        "OFL-1.1",
+        "Text in link-preview images (v2.015)",
+    ),
     ThirdParty("Tailwind CSS", "https://tailwindcss.com/", "MIT", "Styling (v4.3.5)"),
     ThirdParty("django-allauth", "https://allauth.org/", "MIT", "Sign-in, passkeys, linking"),
     ThirdParty("fido2", "https://github.com/Yubico/python-fido2", "BSD-2-Clause", "Passkeys"),

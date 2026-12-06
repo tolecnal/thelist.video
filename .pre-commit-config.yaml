@@ -1,6 +1,6 @@
 # Mirrors the GitLab CI lint and secret checks. Install: uv run pre-commit install
 # Vendored upstream files stay byte-identical.
-exclude: ^src/thelist/static/(vendor/|img/)
+exclude: ^src/thelist/(static/(vendor/|img/)|lists/fonts/)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

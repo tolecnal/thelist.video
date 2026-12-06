@@ -194,10 +194,13 @@ def order(request: HttpRequest, short_id: str) -> HttpResponse:
         return HttpResponseBadRequest()
     with transaction.atomic():
         MovieList.objects.select_for_update().get(pk=lst.pk)
-        items = lst.items.in_bulk()
-        if set(ids) != set(items):
+        items = lst.items.select_related("movie").in_bulk()
+        # The editor only shows visible items; hidden (adult-flagged) ones keep their
+        # relative order at the end.
+        hidden = [i for i in lst.items.filter(movie__is_adult=True)]
+        if set(ids) != set(items) - {h.pk for h in hidden}:
             return HttpResponseBadRequest()
-        _save_order([items[i] for i in ids])
+        _save_order([items[i] for i in ids] + hidden)
     _touch(lst)
     queue_og(lst)
     return _items_response(request, lst)

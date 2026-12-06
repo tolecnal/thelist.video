@@ -6,7 +6,7 @@ does not exist. Views, feeds, sitemaps and pages must go through these functions
 
 from typing import Any
 
-from django.db.models import Count, Prefetch, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import Http404
 
 from thelist.lists.models import ListItem, MovieList
@@ -65,4 +65,6 @@ def with_cards(lists: QuerySet[MovieList], posters: int = 3) -> QuerySet[MovieLi
 
 
 def public_lists_with(movie_id: int) -> QuerySet[MovieList]:
-    return public_lists().filter(items__movie_id=movie_id).distinct()
+    # Exists, not a join filter: a join would also narrow with_cards' movie_count to 1.
+    has_movie = ListItem.objects.filter(list=OuterRef("pk"), movie_id=movie_id)
+    return public_lists().filter(Exists(has_movie))

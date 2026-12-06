@@ -77,8 +77,17 @@ def detail(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
 def shared(request: HttpRequest, token: str) -> HttpResponse:
     lst = access.get_list_by_token(request.user, token)
     if lst.visibility == V.PUBLIC:
-        return HttpResponsePermanentRedirect(lst.get_absolute_url())
+        # Temporary: the owner may make it unlisted again, and browsers cache 301s forever.
+        return HttpResponseRedirect(lst.get_absolute_url())
     return _render_list(request, lst)
+
+
+def save_list(form: ListForm) -> MovieList:
+    """Save only the edited fields: the worker may have changed og_image meanwhile."""
+    lst: MovieList = form.save(commit=False)
+    lst.save(update_fields=["title", "slug", "description", "visibility", "updated_at"])
+    queue_og(lst)
+    return lst
 
 
 @login_required
@@ -103,8 +112,7 @@ def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     form = ListForm(request.POST or None, instance=lst)
     if request.method == "POST" and form.is_valid():
-        lst = form.save()
-        queue_og(lst)
+        lst = save_list(form)
         return HttpResponseRedirect(_edit_url(lst))
     context = {"list": lst, "form": form, "items": access.visible_items(lst), "editing": True}
     return _not_public(render(request, "lists/edit.html", context))

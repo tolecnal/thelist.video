@@ -70,7 +70,7 @@ def test_public_by_token_redirects_to_canonical(owner, make_list) -> None:
     lst.visibility = V.PUBLIC
     lst.save()
     r = Client().get(token_url)
-    assert r.status_code == 301
+    assert r.status_code == 302  # temporary: the list may go back to unlisted
     assert r["Location"] == lst.get_absolute_url()
 
 

@@ -22,8 +22,17 @@ def _remove_file(name: str) -> None:
 
 
 def delete_og(lst: MovieList) -> None:
-    """Remove the list's preview image now (private lists and deleted lists have none)."""
-    _remove_file(lst.og_image)
+    """Remove every preview image of the list now (private and deleted lists have none).
+
+    Goes by file name prefix, not ``lst.og_image``: a render that raced this request may
+    have written a newer file than the one this instance knows about.
+    """
+    files: list[str] = []
+    with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+        _, files = default_storage.listdir("og")
+    for name in files:
+        if name.startswith(f"{lst.short_id}-"):
+            _remove_file(f"og/{name}")
     MovieList.objects.filter(pk=lst.pk).update(og_image="", og_hash="")
     lst.og_image = lst.og_hash = ""
 

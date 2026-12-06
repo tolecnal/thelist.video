@@ -264,3 +264,44 @@ def test_ready_poster_resave_without_status_queues_nothing(
         movie.default_poster.vote_average = 7
         movie.default_poster.save(update_fields=["vote_average"])
     assert _og_jobs(procrastinate_app) == []
+
+
+@pytest.mark.parametrize("text", ["å", "Ø", "é", "Ж"])
+def test_title_font_has_real_glyphs_for_accents_and_cyrillic(text) -> None:
+    font = og.title_font()
+    missing = font.getmask("￿").getbbox()
+    assert font.getmask(text).getbbox() != missing
+    assert bytes(font.getmask(text)) != bytes(font.getmask("￿"))
+
+
+def test_stale_edit_does_not_orphan_preview_files(owner, make_list, _media) -> None:
+    lst = make_list(owner, "Race")
+    tasks.render_og(list_id=lst.pk)
+    stale = MovieList.objects.get(pk=lst.pk)  # the edit request loaded this
+    lst.refresh_from_db()
+    lst.title = "Race 2"
+    lst.save()
+    tasks.render_og(list_id=lst.pk)  # worker renders a new file, deletes the old one
+    c = Client()
+    c.force_login(owner)
+    # The edit view works from its own copy; simulate it with the stale instance's values.
+    from thelist.lists.forms import ListForm
+
+    form = ListForm({"title": "Race 2", "visibility": "private"}, instance=stale)
+    assert form.is_valid()
+    from thelist.lists import views
+
+    views.save_list(form)
+    assert list((_media / "og").iterdir()) == []
+    lst.refresh_from_db()
+    assert lst.og_image == "" and lst.visibility == V.PRIVATE
+
+
+def test_delete_og_removes_every_file_for_the_list(owner, make_list, _media) -> None:
+    lst = make_list(owner)
+    (_media / "og").mkdir()
+    for name in (f"{lst.short_id}-aaaaaaaaaaaa.jpg", f"{lst.short_id}-bbbbbbbbbbbb.jpg"):
+        (_media / "og" / name).write_bytes(b"x")
+    (_media / "og" / "zzzzzzzz-cccccccccccc.jpg").write_bytes(b"x")
+    tasks.delete_og(lst)
+    assert [p.name for p in (_media / "og").iterdir()] == ["zzzzzzzz-cccccccccccc.jpg"]

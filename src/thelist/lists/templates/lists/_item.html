@@ -7,12 +7,12 @@
       <form method="post" action="{{ move_url }}" hx-post="{{ move_url }}" hx-target="#list-items" hx-swap="outerHTML">
         {% csrf_token %}
         <input type="hidden" name="direction" value="up">
-        <button type="submit" class="px-1 text-xs text-zinc-500 hover:text-brand-600" aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} up{% endblocktranslate %}">▲</button>
+        <button id="move-up-{{ item.pk }}" type="submit" class="px-1 text-xs text-zinc-500 hover:text-brand-600" aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} up{% endblocktranslate %}">▲</button>
       </form>
       <form method="post" action="{{ move_url }}" hx-post="{{ move_url }}" hx-target="#list-items" hx-swap="outerHTML">
         {% csrf_token %}
         <input type="hidden" name="direction" value="down">
-        <button type="submit" class="px-1 text-xs text-zinc-500 hover:text-brand-600" aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} down{% endblocktranslate %}">▼</button>
+        <button id="move-down-{{ item.pk }}" type="submit" class="px-1 text-xs text-zinc-500 hover:text-brand-600" aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} down{% endblocktranslate %}">▼</button>
       </form>
     </div>
   {% endif %}

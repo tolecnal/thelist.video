@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import io
 from functools import cache
+from pathlib import Path
 
 from django.core.files.storage import default_storage
 from PIL import Image, ImageDraw, ImageFont
@@ -32,14 +33,18 @@ POSTERS_RIGHT = SIZE[0] - MARGIN
 Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
+# Noto Sans covers Latin (incl. æ ø å), Greek and Cyrillic. CJK titles still show boxes.
+FONT = Path(__file__).parent / "fonts" / "NotoSans-Regular.ttf"
+
+
 @cache
 def title_font() -> Font:
-    return ImageFont.load_default(size=64)
+    return ImageFont.truetype(FONT, 64)
 
 
 @cache
 def brand_font() -> Font:
-    return ImageFont.load_default(size=28)
+    return ImageFont.truetype(FONT, 28)
 
 
 def _poster_name(item: ListItem) -> str:
