@@ -1,0 +1,40 @@
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+PROD_DB = "postgres://u:p@h/db"
+
+
+def load_settings(
+    env: dict[str, str], code: str = "import django; django.setup()"
+) -> subprocess.CompletedProcess[str]:
+    """Evaluate thelist.settings in a clean subprocess with only the given env."""
+    full_env = {
+        "PATH": os.environ["PATH"],
+        "DJANGO_SETTINGS_MODULE": "thelist.settings",
+        **env,
+    }
+    return subprocess.run(
+        [sys.executable, "-c", code], env=full_env, capture_output=True, text=True, check=False
+    )
+
+
+@pytest.fixture
+def settings_prod() -> dict[str, object]:
+    code = (
+        "import json, django; django.setup(); from django.conf import settings as s; "
+        "names = ['SECURE_PROXY_SSL_HEADER', 'SECURE_SSL_REDIRECT', 'SESSION_COOKIE_SECURE', "
+        "'CSRF_COOKIE_SECURE', 'SECURE_HSTS_SECONDS', 'DEBUG']; "
+        "print(json.dumps({n: getattr(s, n) for n in names}))"
+    )
+    r = load_settings(
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.movie"},
+        code=code,
+    )
+    assert r.returncode == 0, r.stderr
+    data = json.loads(r.stdout)
+    data["SECURE_PROXY_SSL_HEADER"] = tuple(data["SECURE_PROXY_SSL_HEADER"])
+    return data

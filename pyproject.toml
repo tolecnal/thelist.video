@@ -1,0 +1,76 @@
+[project]
+name = "thelist"
+version = "0.1.0"
+description = "thelist.movie: create and share movie lists"
+readme = "README.md"
+authors = [
+    { name = "Jostein Elvaker Haande", email = "tolecnal@tolecnal.net" }
+]
+requires-python = ">=3.15"
+dependencies = [
+    "django>=6.1.4",
+    "django-environ>=0.14.0",
+    "granian>=2.8.10",
+    "procrastinate[django]>=3.12.0",
+    "psycopg[binary,pool]>=3.3.9",
+    "redis>=8.2.0",
+    "whitenoise>=6.12.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "django-stubs>=6.1.3",
+    "djlint>=1.54.5",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-django>=4.14.0",
+    "pytest-env>=1.9.0",
+    "pytest-mock>=3.17.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "thelist.settings"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+env = [
+    "D:DJANGO_DEBUG=1",
+    "D:SECRET_KEY=test-secret-key-not-for-production-use-0123456789",
+    "D:DATABASE_URL=postgres://thelist:thelist@localhost:55432/thelist",
+    "D:CACHE_URL=redis://localhost:6379/0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+extend-exclude = ["docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603"]
+
+[tool.mypy]
+python_version = "3.15"
+strict = true
+plugins = ["mypy_django_plugin.main"]
+mypy_path = "src"
+
+[tool.django-stubs]
+django_settings_module = "thelist.settings"
+
+[[tool.mypy.overrides]]
+module = ["environ", "procrastinate.*"]
+ignore_missing_imports = true
+
+[tool.djlint]
+profile = "django"
+ignore = "H006,H030,H031"

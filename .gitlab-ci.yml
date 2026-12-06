@@ -1,0 +1,175 @@
+stages:
+  - lint
+  - typecheck
+  - test
+  - security
+  - build
+  - deploy
+
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+variables:
+  PYTHON_IMAGE: python:3.15-alpine3.24
+  UV_VERSION: "0.13.13"
+  UV_CACHE_DIR: .uv-cache
+  UV_LINK_MODE: copy
+  # Run GitLab's SAST / dependency / secret scanners in merge request pipelines too.
+  AST_ENABLE_MR_PIPELINES: "true"
+  # Settings need these to import; they are not real secrets.
+  DJANGO_DEBUG: "1"
+  SECRET_KEY: ci-only-not-a-secret
+  DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
+  CACHE_URL: redis://valkey:6379/0
+
+.uv:
+  image: $PYTHON_IMAGE
+  before_script:
+    - pip install --quiet --root-user-action=ignore "uv==${UV_VERSION}"
+    - uv sync --locked
+  cache:
+    key:
+      files: [uv.lock]
+    paths: [.uv-cache]
+
+# ---------- lint
+ruff:
+  extends: .uv
+  stage: lint
+  script:
+    - uv run ruff format --check .
+    - uv run ruff check .
+
+djlint:
+  extends: .uv
+  stage: lint
+  script:
+    - uv run djlint src --lint
+
+hadolint:
+  stage: lint
+  image: hadolint/hadolint:v2.15.1-alpine
+  script:
+    - hadolint docker/Dockerfile
+
+yamllint:
+  extends: .uv
+  stage: lint
+  before_script: []
+  script:
+    - pip install --quiet --root-user-action=ignore yamllint==1.38.0
+    - yamllint .gitlab-ci.yml .pre-commit-config.yaml compose.yaml compose.dev.yaml
+
+# ---------- typecheck
+mypy:
+  extends: .uv
+  stage: typecheck
+  script:
+    - uv run mypy src
+
+# ---------- test
+pytest:
+  extends: .uv
+  stage: test
+  services:
+    - name: postgres:19-alpine
+      alias: postgres
+      variables:
+        POSTGRES_USER: thelist
+        POSTGRES_PASSWORD: thelist
+        POSTGRES_DB: thelist
+    - name: valkey/valkey:9.1-alpine
+      alias: valkey
+  script:
+    - uv run python manage.py makemigrations --check --dry-run
+    - uv run pytest --junitxml=report.xml --cov=thelist --cov-report=xml --cov-report=term
+  coverage: '/^TOTAL.*\s+(\d+%)$/'
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+
+# ---------- security
+gitleaks:
+  stage: security
+  image:
+    name: ghcr.io/gitleaks/gitleaks:v8.30.1
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - |
+      if [ -n "$CI_MERGE_REQUEST_DIFF_BASE_SHA" ]; then
+        gitleaks git --redact --verbose --log-opts="$CI_MERGE_REQUEST_DIFF_BASE_SHA..$CI_COMMIT_SHA" .
+      else
+        gitleaks git --redact --verbose .
+      fi
+
+pip-audit:
+  extends: .uv
+  stage: security
+  script:
+    - uv export --locked --no-dev --no-emit-project --format requirements-txt > requirements.txt
+    - uvx pip-audit==2.10.1 --strict --disable-pip -r requirements.txt
+
+# ---------- build
+build-image:
+  stage: build
+  image: docker:29
+  services:
+    - docker:29-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    # buildx can't create a builder straight from DOCKER_TLS_* env vars; go through a context.
+    - docker context create ci-builder
+    - docker buildx create --use --driver docker-container ci-builder
+    - |
+      TAGS="-t $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA -t $CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG"
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then TAGS="$TAGS -t $CI_REGISTRY_IMAGE:latest"; fi
+      docker buildx build -f docker/Dockerfile \
+        --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE:buildcache" \
+        --cache-to "type=registry,ref=$CI_REGISTRY_IMAGE:buildcache,mode=max" \
+        $TAGS --push .
+
+trivy:
+  stage: build
+  needs: [build-image]
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_CACHE_DIR: .trivycache
+  cache:
+    key: trivy
+    paths: [.trivycache]
+  script:
+    - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+
+# ---------- deploy
+deploy-production:
+  stage: deploy
+  image: alpine:3.24
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  script:
+    # Placeholder until the deployment target is chosen (spec §20).
+    - echo "Would deploy $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"

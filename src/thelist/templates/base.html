@@ -1,0 +1,45 @@
+{% load static i18n %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}thelist.movie{% endblock %}</title>
+    {% block meta %}{% endblock %}
+    <script nonce="{{ csp_nonce }}">
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <script src="{% static 'vendor/htmx.min.js' %}" nonce="{{ csp_nonce }}" defer></script>
+    <script src="{% static 'js/theme.js' %}" nonce="{{ csp_nonce }}" defer></script>
+    <script src="{% static 'vendor/alpine-csp.min.js' %}" nonce="{{ csp_nonce }}" defer></script>
+  </head>
+  <body class="min-h-screen flex flex-col bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
+    <header class="border-b border-zinc-200 dark:border-zinc-800">
+      <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
+        <a href="{% url 'about' %}" class="text-lg font-bold tracking-tight">thelist<span class="text-brand-500">.movie</span></a>
+        <nav class="flex items-center gap-4 text-sm">
+          {% block nav %}{% endblock %}
+          {% include "partials/theme_toggle.html" %}
+        </nav>
+      </div>
+    </header>
+    <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="border-t border-zinc-200 text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+      <div class="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-6 sm:flex-row sm:items-center sm:justify-between">
+        <nav class="flex gap-4">
+          <a href="{% url 'about' %}" class="hover:text-brand-600">{% translate "About" %}</a>
+          <a href="{% url 'privacy' %}" class="hover:text-brand-600">{% translate "Privacy" %}</a>
+          <a href="{% url 'terms' %}" class="hover:text-brand-600">{% translate "Terms" %}</a>
+        </nav>
+        <p>{% translate "This product uses the TMDB API but is not endorsed or certified by TMDB." %}</p>
+      </div>
+    </footer>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>
