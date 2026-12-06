@@ -47,7 +47,8 @@ in chat apps and social media (rich link previews).
   sitemaps, search engines, caches, or the admin UI listing its contents casually).
 - Tracking cookies or third-party analytics that would need a consent banner.
 - Secrets stored in plaintext in the database.
-- Heavy images: final app image should stay well under ~150 MB.
+- Bloated images: the app image is optimised to contain only what it needs at runtime
+  (multi-stage build, no build tools, no dev dependencies). There is no fixed size cap.
 
 ## 5. Constraints
 
