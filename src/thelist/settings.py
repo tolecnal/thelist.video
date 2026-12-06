@@ -240,6 +240,7 @@ ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
 POLICY_VERSION = "2026-12-07"
+SITE_URL = env.str("SITE_URL", default="https://thelist.movie")
 LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.movie")
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]

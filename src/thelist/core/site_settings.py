@@ -11,6 +11,7 @@ DEFAULTS: dict[str, int | str] = {
     "catalog.refresh_interval_days": 7,
     "ratelimit.search": "30/m",
     "ratelimit.write": "60/m",
+    "ratelimit.export": "3/h",
     "lists.max_per_user": 200,
     "lists.max_items": 500,
 }

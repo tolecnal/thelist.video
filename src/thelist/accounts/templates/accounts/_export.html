@@ -1,0 +1,11 @@
+{% load i18n %}
+{% if export %}
+  {% if export.status == "pending" %}
+    <p hx-get="{% url 'accounts:export_status' %}" hx-trigger="every 3s" hx-target="#export" class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Preparing your data…" %}</p>
+  {% elif export.status == "ready" %}
+    <p class="text-sm"><a href="{% url 'accounts:export_download' pk=export.pk %}" class="text-brand-600 hover:underline">{% translate "Download your data (JSON)" %}</a>
+      <span class="text-zinc-500">{% blocktranslate with date=export.expires_at|date:"DATE_FORMAT" %}Available until {{ date }}.{% endblocktranslate %}</span></p>
+  {% else %}
+    <p role="alert" class="text-sm text-red-600">{% translate "Something went wrong preparing your data. Please try again." %}</p>
+  {% endif %}
+{% endif %}

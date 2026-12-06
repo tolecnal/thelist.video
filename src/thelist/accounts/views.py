@@ -1,3 +1,7 @@
+import json
+from functools import partial
+from typing import cast
+
 from allauth.account.decorators import reauthentication_required
 from allauth.socialaccount.models import SocialAccount
 from django import forms
@@ -5,16 +9,20 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.db import transaction
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_GET, require_POST
 
 from thelist.accounts.consent import record_acceptance
 from thelist.accounts.forms import ConsentForm
 from thelist.accounts.gdpr import delete_account
-from thelist.accounts.models import User
+from thelist.accounts.models import DataExport, User
+from thelist.core.ratelimit import ratelimit
 
 PROVIDER_NAMES = {"google": "Google", "github": "GitHub"}
 
@@ -38,7 +46,8 @@ def account_settings(request: HttpRequest) -> HttpResponse:
         {"id": pid, "name": PROVIDER_NAMES.get(pid, pid.title()), "linked": pid in linked}
         for pid in settings.SOCIALACCOUNT_PROVIDERS
     ]
-    return render(request, "accounts/settings.html", {"form": form, "providers": providers})
+    context = {"form": form, "providers": providers, "export": _latest_export(_me(request))}
+    return render(request, "accounts/settings.html", context)
 
 
 @login_required
@@ -68,3 +77,52 @@ def delete_account_view(request: HttpRequest) -> HttpResponse:
             return HttpResponseRedirect("/")
         error = _("Tick the box to confirm.")
     return render(request, "accounts/delete.html", {"error": error})
+
+
+def _me(request: HttpRequest) -> User:
+    """The signed-in user (these views are all behind login_required)."""
+    return cast(User, request.user)
+
+
+def _latest_export(user: User) -> DataExport | None:
+    return (
+        DataExport.objects.filter(user=user, expires_at__gt=timezone.now())
+        .order_by("-created_at")
+        .first()
+    )
+
+
+@login_required
+@require_POST
+@ratelimit("export", "ratelimit.export")
+def export_start(request: HttpRequest) -> HttpResponse:
+    from thelist.accounts.tasks import export_data
+
+    export = DataExport.objects.create(user=_me(request))
+    transaction.on_commit(partial(export_data.defer, export_id=export.pk))
+    return render(request, "accounts/_export.html", {"export": export})
+
+
+@login_required
+@require_GET
+def export_status(request: HttpRequest) -> HttpResponse:
+    return render(request, "accounts/_export.html", {"export": _latest_export(_me(request))})
+
+
+@login_required
+@require_GET
+def export_download(request: HttpRequest, pk: int) -> HttpResponse:
+    export = DataExport.objects.filter(
+        pk=pk,
+        user=_me(request),
+        status=DataExport.Status.READY,
+        expires_at__gt=timezone.now(),
+    ).first()
+    if export is None:
+        raise Http404
+    body = json.dumps(export.payload, ensure_ascii=False, indent=2)
+    response = HttpResponse(body, content_type="application/json")
+    name = f"thelist-export-{export.created_at:%Y-%m-%d}.json"
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["Cache-Control"] = "private, no-store"
+    return response

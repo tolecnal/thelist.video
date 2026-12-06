@@ -1,6 +1,14 @@
-"""GDPR self-service: account deletion (and, from Task 3, data export). Spec §12."""
+"""GDPR self-service: account deletion and data export (spec §12)."""
 
+from datetime import datetime
+from typing import Any
+
+from allauth.account.models import EmailAddress
+from allauth.mfa.models import Authenticator
+from allauth.socialaccount.models import SocialAccount
+from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
 from thelist.accounts.models import User
 from thelist.lists.models import MovieList
@@ -25,3 +33,71 @@ def delete_account(user: User) -> None:
                 delete_og(lst)
 
         transaction.on_commit(_sweep)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def build_export(user: User) -> dict[str, Any]:
+    """Everything we hold about ``user``, without secrets (spec §12)."""
+    base = settings.SITE_URL.rstrip("/")
+    lists = []
+    for lst in MovieList.objects.filter(owner=user).order_by("created_at"):
+        items = [
+            {
+                "position": item.position,
+                "tmdb_id": item.movie.tmdb_id,
+                "title": item.movie.title,
+                "note": item.note,
+                "poster": item.poster.file_path if item.poster else None,
+                "added_at": _iso(item.added_at),
+            }
+            for item in lst.items.select_related("movie", "poster")
+        ]
+        lists.append(
+            {
+                "title": lst.title,
+                "description": lst.description,
+                "visibility": lst.visibility,
+                "created_at": _iso(lst.created_at),
+                "updated_at": _iso(lst.updated_at),
+                "url": base + lst.canonical_url(),
+                "items": items,
+            }
+        )
+    passkeys = [
+        {
+            "type": a.type,
+            "name": (a.data or {}).get("name", "") if a.type == Authenticator.Type.WEBAUTHN else "",
+            "created_at": _iso(a.created_at),
+            "last_used_at": _iso(a.last_used_at),
+        }
+        for a in Authenticator.objects.filter(user=user).order_by("created_at")
+    ]
+    return {
+        "generated_at": timezone.now().isoformat(),
+        "profile": {
+            "email": user.email,
+            "display_name": user.display_name,
+            "date_joined": _iso(user.date_joined),
+            "last_login": _iso(user.last_login),
+            "email_addresses": [
+                {"email": e.email, "verified": e.verified, "primary": e.primary}
+                for e in EmailAddress.objects.filter(user=user)
+            ],
+        },
+        "sign_in_methods": {
+            "providers": [
+                {"provider": s.provider, "uid": s.uid, "date_joined": _iso(s.date_joined)}
+                for s in SocialAccount.objects.filter(user=user)
+            ],
+            "passkeys": passkeys,
+        },
+        "policy_acceptances": [
+            {"version": p.version, "accepted_at": _iso(p.accepted_at)}
+            for p in user.policy_acceptances.order_by("accepted_at")
+        ],
+        "lists": lists,
+        "reports_made": [],
+    }
