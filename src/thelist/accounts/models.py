@@ -46,3 +46,24 @@ class PolicyAcceptance(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id} accepted {self.version}"
+
+
+class AdminAllowlistEntry(models.Model):
+    """An email address allowed into /admin/ (in addition to settings.ADMIN_EMAILS)."""
+
+    email = models.EmailField(unique=True)
+    added_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "admin allowlist entry"
+        verbose_name_plural = "admin allowlist"
+
+    def __str__(self) -> str:
+        return self.email
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)  # type: ignore[arg-type]

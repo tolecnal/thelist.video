@@ -75,3 +75,15 @@ def make_user(db):  # type: ignore[no-untyped-def]
 @pytest.fixture
 def user(make_user):  # type: ignore[no-untyped-def]
     return make_user()
+
+
+@pytest.fixture
+def passkey_for():  # type: ignore[no-untyped-def]
+    from allauth.mfa.models import Authenticator
+
+    def _make(user):  # type: ignore[no-untyped-def]
+        return Authenticator.objects.create(
+            user=user, type=Authenticator.Type.WEBAUTHN, data={"name": "test key"}
+        )
+
+    return _make

@@ -1,0 +1,63 @@
+"""Who may use /admin/ (spec §13): allowlisted, verified email, MFA enabled.
+
+Checked live on every admin request, so removing someone from the allowlist takes effect
+immediately. Everyone else gets a 404: the admin's existence is not advertised.
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+from allauth.account.models import EmailAddress
+from allauth.mfa.adapter import get_adapter as get_mfa_adapter
+from django.conf import settings
+from django.contrib import admin
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.urls import reverse
+
+from thelist.accounts.models import AdminAllowlistEntry
+
+
+def admin_emails() -> set[str]:
+    configured = {e.strip().lower() for e in settings.ADMIN_EMAILS if e.strip()}
+    stored = set(AdminAllowlistEntry.objects.values_list("email", flat=True))
+    return configured | {e.lower() for e in stored}
+
+
+def _verified_admin_email(user: Any) -> bool:
+    allowed = admin_emails()
+    if not allowed:
+        return False
+    verified = EmailAddress.objects.filter(user=user, verified=True).values_list("email", flat=True)
+    return any(e.lower() in allowed for e in verified)
+
+
+def is_admin_allowed(user: Any) -> bool:
+    if not (user and user.is_authenticated and user.is_active):
+        return False
+    return _verified_admin_email(user) and bool(get_mfa_adapter().is_mfa_enabled(user))
+
+
+class ThelistAdminSite(admin.AdminSite):
+    site_header = "thelist.movie admin"
+    site_title = "thelist.movie admin"
+
+    def has_permission(self, request: HttpRequest) -> bool:
+        return is_admin_allowed(request.user)
+
+    def admin_view(  # type: ignore[override]
+        self, view: Callable[..., HttpResponse], cacheable: bool = False
+    ) -> Callable[..., HttpResponse]:
+        inner = super().admin_view(view, cacheable)
+
+        def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+            if not self.has_permission(request):
+                raise Http404
+            return inner(request, *args, **kwargs)
+
+        return wrapped
+
+    def login(self, request: HttpRequest, extra_context: Any = None) -> HttpResponse:
+        # No admin login form: people sign in through the site, then come here.
+        if not self.has_permission(request):
+            raise Http404
+        return HttpResponseRedirect(reverse("admin:index", current_app=self.name))

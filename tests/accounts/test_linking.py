@@ -1,21 +1,10 @@
 import pytest
 from allauth.mfa.adapter import get_adapter as get_mfa_adapter
-from allauth.mfa.models import Authenticator
 from allauth.socialaccount.models import SocialAccount
 from django.core.exceptions import ValidationError
 
 from tests.accounts.helpers import provider_login
 from thelist.accounts.adapters import SocialAccountAdapter
-
-
-@pytest.fixture
-def passkey_for():  # type: ignore[no-untyped-def]
-    def _make(user):  # type: ignore[no-untyped-def]
-        return Authenticator.objects.create(
-            user=user, type=Authenticator.Type.WEBAUTHN, data={"name": "test key"}
-        )
-
-    return _make
 
 
 @pytest.fixture

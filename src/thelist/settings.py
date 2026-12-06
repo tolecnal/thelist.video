@@ -56,7 +56,7 @@ if not FIELD_ENCRYPTION_KEYS:
     ]
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "thelist.accounts.apps.ThelistAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -206,6 +206,11 @@ STORAGES = {
 WHITENOISE_AUTOREFRESH = DEBUG
 
 AUTH_USER_MODEL = "accounts.User"
+
+# Admin access (spec §13): these addresses plus the DB allowlist, verified, with MFA.
+ADMIN_EMAILS: list[str] = [
+    e.strip().lower() for e in env.list("ADMIN_EMAILS", default=[]) if e.strip()
+]
 
 # Authentication (spec §8): Google, GitHub and passkeys. No passwords anywhere.
 AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
