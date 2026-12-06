@@ -72,6 +72,8 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     if movie.default_poster_id != (default.pk if default else None):
         movie.default_poster = default
         movie.save(update_fields=["default_poster"])
+    if movie.is_adult:  # hidden everywhere: don't fetch or store its images
+        return []
     return [default] if default and default.status != Poster.Status.READY else []
 
 

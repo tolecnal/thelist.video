@@ -54,18 +54,30 @@ class ClientOptions(TypedDict):
     max_wait: float
     timeout: float
     retry_after_cap: float
+    max_attempts: int
+    deadline: float | None
 
 
 def client_options(*, interactive: bool) -> ClientOptions:
-    """Web requests fail fast; the worker waits longer."""
+    """Web requests fail fast (2 attempts, 6 s overall); the worker waits longer."""
     if interactive:
-        return {"max_wait": 1.0, "timeout": 5.0, "retry_after_cap": 2.0}
-    return {"max_wait": 30.0, "timeout": 20.0, "retry_after_cap": 60.0}
+        return {
+            "max_wait": 1.0,
+            "timeout": 5.0,
+            "retry_after_cap": 2.0,
+            "max_attempts": 2,
+            "deadline": 6.0,
+        }
+    return {
+        "max_wait": 30.0,
+        "timeout": 20.0,
+        "retry_after_cap": 60.0,
+        "max_attempts": 3,
+        "deadline": None,
+    }
 
 
 class TmdbClient:
-    max_attempts = 3
-
     def __init__(
         self,
         token: str,
@@ -77,6 +89,9 @@ class TmdbClient:
         max_wait: float = 30.0,
         timeout: float = 20.0,
         retry_after_cap: float = 60.0,
+        max_attempts: int = 3,
+        deadline: float | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.http = httpx.Client(
             transport=transport,
@@ -92,6 +107,9 @@ class TmdbClient:
         self.sleep = sleep
         self.max_wait = max_wait
         self.retry_after_cap = retry_after_cap
+        self.max_attempts = max_attempts
+        self.deadline = deadline
+        self.clock = clock
 
     # -- public API ---------------------------------------------------------------
 
@@ -125,7 +143,12 @@ class TmdbClient:
     # -- internals ----------------------------------------------------------------
 
     def _json(self, label: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        data: dict[str, Any] = self._request(label, f"{API_BASE}{path}", params).json()
+        response = self._request(label, f"{API_BASE}{path}", params)
+        try:
+            data: dict[str, Any] = response.json()
+        except ValueError as e:  # e.g. an HTML error page from a CDN with status 200
+            self._failure()
+            raise TmdbUnavailable("TMDB sent an unreadable response", response.status_code) from e
         return data
 
     def _gate(self) -> None:
@@ -149,12 +172,19 @@ class TmdbClient:
         except BudgetUnavailable as e:
             raise TmdbBusy(str(e)) from e
 
+    def _pause(self, wait: float, t0: float, error: type[TmdbError], message: str) -> None:
+        """Sleep before a retry, unless that would overrun the overall deadline."""
+        if self.deadline is not None and self.clock() - t0 + wait > self.deadline:
+            raise error(message)
+        self.sleep(wait)
+
     def _backoff(self, attempt: int) -> float:
         return float(BACKOFF_BASE * (1 << attempt)) + random.uniform(0, BACKOFF_BASE)  # noqa: S311
 
     def _request(self, label: str, url: str, params: dict[str, Any] | None) -> httpx.Response:
         started = time.perf_counter()
         status, size, retries, sent = 0, 0, 0, False
+        t0 = self.clock()
         try:
             for attempt in range(self.max_attempts):
                 last = attempt == self.max_attempts - 1
@@ -164,25 +194,27 @@ class TmdbClient:
                 sent = True
                 try:
                     response = self.http.get(url, params=params)
-                except httpx.TransportError as e:  # timeouts, connection errors
+                except httpx.RequestError as e:  # timeouts, connection and decoding errors
                     status = 0
                     self._failure()
                     if last:
                         raise TmdbUnavailable(f"TMDB unreachable: {e}") from e
-                    self.sleep(self._backoff(attempt))
+                    self._pause(
+                        self._backoff(attempt), t0, TmdbUnavailable, f"TMDB unreachable: {e}"
+                    )
                     continue
                 status, size = response.status_code, len(response.content)
                 if status == 429:
                     wait = _retry_after(response)
                     if last or wait > self.retry_after_cap:
                         raise TmdbBusy("TMDB asked us to slow down.", status)
-                    self.sleep(wait)
+                    self._pause(wait, t0, TmdbBusy, "TMDB asked us to slow down.")
                     continue
                 if status >= 500:
                     self._failure()
                     if last:
                         raise TmdbUnavailable(f"TMDB error {status}", status)
-                    self.sleep(self._backoff(attempt))
+                    self._pause(self._backoff(attempt), t0, TmdbUnavailable, f"TMDB error {status}")
                     continue
                 self._success()
                 if status == 404:

@@ -198,3 +198,21 @@ def test_prune_tmdb_calls() -> None:
     TmdbCall.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=31))
     prune_tmdb_calls(timestamp=0)
     assert TmdbCall.objects.count() == 1
+
+
+def test_refresh_adult_flip_downloads_no_poster(
+    matrix, tmdb_mock, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    tmdb_mock.add("GET", "/3/movie/603", json=movie_payload(adult=True, poster_path="/p2.jpg"))
+    with django_capture_on_commit_callbacks(execute=True):
+        refresh_movie(movie_id=matrix.pk)
+    assert _jobs(procrastinate_app, "catalog.download_poster") == []
+
+
+def test_download_task_skips_adult_movie(matrix, tmdb_mock) -> None:
+    from thelist.catalog.tasks import download_poster
+
+    Movie.objects.filter(pk=matrix.pk).update(is_adult=True)
+    poster = matrix.posters.get(file_path="/p2.jpg")
+    download_poster(poster_id=poster.pk)
+    assert tmdb_mock.requests == []

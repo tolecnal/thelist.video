@@ -80,3 +80,13 @@ def test_ratelimit_fails_open_when_valkey_down(monkeypatch) -> None:
     monkeypatch.setattr(rl, "_valkey", lambda: dead)
     for _ in range(5):
         assert view(_req()).status_code == 200
+
+
+def test_forwarded_header_from_untrusted_proxy_is_logged(caplog) -> None:
+    rl._warned_untrusted.clear()
+    r = _req("192.168.5.9", **{"X-Forwarded-For": "198.51.100.7"})
+    with caplog.at_level("WARNING", logger="thelist.core.ratelimit"):
+        assert rl.client_ip(r) == "192.168.5.9"
+        rl.client_ip(r)
+    msgs = [m for m in caplog.messages if "TRUSTED_PROXY_CIDRS" in m]
+    assert len(msgs) == 1  # once per address, not per request

@@ -180,3 +180,37 @@ def test_no_other_module_imports_httpx() -> None:
         and p.relative_to(root).as_posix() != "catalog/tmdb.py"
     ]
     assert offenders == []
+
+
+def test_interactive_call_has_overall_deadline(tmdb_mock) -> None:
+    clock = {"t": 0.0}
+
+    def slow_503(request: httpx.Request) -> httpx.Response:
+        clock["t"] += 5.5  # TMDB answers slowly, then fails
+        return httpx.Response(503, json={})
+
+    tmdb_mock.add("GET", "/3/movie/603", callback=slow_503)
+    client = tmdb_mock.client(**client_options(interactive=True), clock=lambda: clock["t"])
+    with pytest.raises(TmdbUnavailable):
+        client.movie(603)
+    assert len(tmdb_mock.requests) == 1  # a retry would overrun the deadline
+    assert tmdb_mock.sleeps == []
+
+
+def test_interactive_attempts_capped_at_two(tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/3/movie/603", status=503, json={})
+    with pytest.raises(TmdbUnavailable):
+        tmdb_mock.client(**client_options(interactive=True)).movie(603)
+    assert len(tmdb_mock.requests) == 2
+
+
+def test_non_json_200_is_a_tmdb_failure(tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/3/movie/603", content=b"<html>CDN error</html>")
+    with pytest.raises(TmdbUnavailable):
+        tmdb_mock.client().movie(603)
+
+
+def test_undecodable_body_is_a_tmdb_failure(tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/3/movie/603", raises=httpx.DecodingError("bad gzip"))
+    with pytest.raises(TmdbUnavailable):
+        tmdb_mock.client().movie(603)

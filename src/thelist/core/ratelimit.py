@@ -34,16 +34,40 @@ def _trusted(addr: str) -> bool:
     return any(ip in net for net in settings.TRUSTED_PROXIES)
 
 
+# Private addresses that sent X-Forwarded-For without being trusted (logged once each).
+_warned_untrusted: set[str] = set()
+
+
+def _warn_untrusted(remote: str) -> None:
+    """A private address forwarding for others is almost surely our proxy, misconfigured.
+
+    Every user would then share the proxy's rate-limit counters, so say so (once).
+    """
+    try:
+        private = ipaddress.ip_address(remote).is_private
+    except ValueError:
+        return
+    if private and remote not in _warned_untrusted and len(_warned_untrusted) < 100:
+        _warned_untrusted.add(remote)
+        logger.warning(
+            "X-Forwarded-For from %s ignored: not in TRUSTED_PROXY_CIDRS. If this is the "
+            "reverse proxy, add its network, or all users share one rate limit.",
+            remote,
+        )
+
+
 def client_ip(request: HttpRequest) -> str:
     """The client's IP. X-Forwarded-For is believed only from our own proxy (Caddy)."""
     remote = str(request.META.get("REMOTE_ADDR", ""))
-    if _trusted(remote):
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
-        try:
-            return str(ipaddress.ip_address(forwarded))
-        except ValueError:
-            pass
-    return remote
+    if not _trusted(remote):
+        if request.META.get("HTTP_X_FORWARDED_FOR"):
+            _warn_untrusted(remote)
+        return remote
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+    try:
+        return str(ipaddress.ip_address(forwarded))
+    except ValueError:
+        return remote
 
 
 def _counts(keys: list[str], window: int) -> list[int]:

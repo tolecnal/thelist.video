@@ -33,7 +33,7 @@ def download_poster(poster_id: int) -> None:
     marks the poster ``failed`` (no retry); a later call can try again.
     """
     poster = Poster.objects.select_related("movie").filter(pk=poster_id).first()
-    if poster is None or poster.status == Poster.Status.READY:
+    if poster is None or poster.status == Poster.Status.READY or poster.movie.is_adult:
         return
     poster.attempts += 1
     try:
