@@ -21,6 +21,7 @@ def load_settings(
         "DJANGO_SETTINGS_MODULE": "thelist.settings",
         # Valid by default so production-mode tests get past this check; pass "" to omit.
         "FIELD_ENCRYPTION_KEYS": TEST_FERNET_KEY,
+        "TMDB_READ_TOKEN": "test-token",
         **env,
     }
     return subprocess.run(

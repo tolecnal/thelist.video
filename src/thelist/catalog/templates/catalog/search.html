@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Search movies" %} · thelist.movie{% endblock %}
+{% block main %}
+  <div class="mx-auto max-w-3xl space-y-6">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Search movies" %}</h1>
+    <form method="get" action="{% url 'catalog:search' %}" role="search">
+      <label for="q" class="sr-only">{% translate "Movie title" %}</label>
+      <input type="search"
+             id="q"
+             name="q"
+             value="{{ q }}"
+             maxlength="100"
+             autocomplete="off"
+             autofocus
+             placeholder="{% translate 'Search by title…' %}"
+             hx-get="{% url 'catalog:search' %}"
+             hx-trigger="input changed delay:300ms, search"
+             hx-target="#results"
+             hx-push-url="true"
+             class="block w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
+    </form>
+    <div id="results" aria-live="polite">{% include "catalog/_results.html" %}</div>
+  </div>
+{% endblock main %}

@@ -6,6 +6,7 @@ Every value comes from the environment. For any variable ``X`` a file path in
 
 import base64
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -55,6 +56,20 @@ if not FIELD_ENCRYPTION_KEYS:
         base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
     ]
 
+# TMDB API read access token (spec §10).
+TMDB_READ_TOKEN = env_secret("TMDB_READ_TOKEN") or ""
+if not TMDB_READ_TOKEN and not DEBUG:
+    raise ImproperlyConfigured(
+        "Set the TMDB_READ_TOKEN environment variable (or TMDB_READ_TOKEN_FILE)."
+    )
+
+# Proxies whose X-Forwarded-For we believe (Caddy on the compose network).
+TRUSTED_PROXIES = [
+    ipaddress.ip_network(c.strip())
+    for c in env.str("TRUSTED_PROXY_CIDRS", default="127.0.0.1/32,172.16.0.0/12").split(",")
+    if c.strip()
+]
+
 INSTALLED_APPS = [
     "thelist.accounts.apps.ThelistAdminConfig",
     "django.contrib.auth",
@@ -73,6 +88,7 @@ INSTALLED_APPS = [
     "allauth.mfa",
     "thelist.accounts",
     "thelist.core",
+    "thelist.catalog",
     "thelist.mail",
 ]
 

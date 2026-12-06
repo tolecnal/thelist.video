@@ -1,0 +1,70 @@
+from django.contrib.auth.decorators import login_required
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponsePermanentRedirect,
+    HttpResponseRedirect,
+)
+from django.shortcuts import get_object_or_404, render
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST
+
+from thelist.catalog.importer import AdultTitleRejected, import_movie
+from thelist.catalog.models import Movie
+from thelist.catalog.search import search_movies
+from thelist.catalog.tmdb import TmdbError
+from thelist.core.ratelimit import ratelimit
+
+BUSY = _("TMDB is busy right now. Please try again in a moment.")
+
+
+def _is_htmx(request: HttpRequest) -> bool:
+    return bool(request.headers.get("HX-Request")) and not request.headers.get(
+        "HX-History-Restore-Request"
+    )
+
+
+@login_required
+@ratelimit("search", "ratelimit.search")
+def search(request: HttpRequest) -> HttpResponse:
+    q = request.GET.get("q", "")
+    status, error, results = 200, None, []
+    try:
+        results = search_movies(q)
+    except TmdbError:
+        status, error = 503, BUSY
+    context = {"q": q, "results": results, "error": error}
+    template = "catalog/_results.html" if _is_htmx(request) else "catalog/search.html"
+    return render(request, template, context, status=status)
+
+
+@login_required
+@require_POST
+@ratelimit("search", "ratelimit.search")
+def import_view(request: HttpRequest) -> HttpResponse:
+    try:
+        tmdb_id = int(request.POST.get("tmdb_id", ""))
+    except ValueError:
+        return HttpResponseBadRequest()
+    try:
+        movie = import_movie(tmdb_id)
+    except AdultTitleRejected as e:
+        raise Http404 from e
+    except TmdbError:
+        context = {"q": "", "results": [], "error": BUSY}
+        return render(request, "catalog/search.html", context, status=503)
+    return HttpResponseRedirect(movie.get_absolute_url())
+
+
+def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
+    movie = get_object_or_404(
+        Movie.objects.visible().select_related("default_poster"), tmdb_id=tmdb_id
+    )
+    if slug != movie.slug:
+        return HttpResponsePermanentRedirect(movie.get_absolute_url())
+    hours, minutes = divmod(movie.runtime or 0, 60)
+    return render(
+        request, "catalog/movie.html", {"movie": movie, "hours": hours, "minutes": minutes}
+    )

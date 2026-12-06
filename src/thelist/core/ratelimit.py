@@ -1,0 +1,116 @@
+"""Rate limiting for our own endpoints (spec §11), with fixed-window counters in Valkey.
+
+Each request counts against its IP and, when signed in, its user. Either over budget
+returns 429 with Retry-After. If Valkey is down, requests are let through (fail open):
+our own limits protect us, and an outage shouldn't take the site down with it.
+"""
+
+import ipaddress
+import logging
+import time
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
+
+from django.conf import settings
+from django.core.cache import cache
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import render
+
+from thelist.core.site_settings import get_setting, parse_rate
+
+logger = logging.getLogger(__name__)
+
+
+def _valkey() -> Any:
+    return cache._cache.get_client(write=True)  # type: ignore[attr-defined]
+
+
+def _trusted(addr: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    return any(ip in net for net in settings.TRUSTED_PROXIES)
+
+
+# Private addresses that sent X-Forwarded-For without being trusted (logged once each).
+_warned_untrusted: set[str] = set()
+
+
+def _warn_untrusted(remote: str) -> None:
+    """A private address forwarding for others is almost surely our proxy, misconfigured.
+
+    Every user would then share the proxy's rate-limit counters, so say so (once).
+    """
+    try:
+        private = ipaddress.ip_address(remote).is_private
+    except ValueError:
+        return
+    if private and remote not in _warned_untrusted and len(_warned_untrusted) < 100:
+        _warned_untrusted.add(remote)
+        logger.warning(
+            "X-Forwarded-For from %s ignored: not in TRUSTED_PROXY_CIDRS. If this is the "
+            "reverse proxy, add its network, or all users share one rate limit.",
+            remote,
+        )
+
+
+def client_ip(request: HttpRequest) -> str:
+    """The client's IP. X-Forwarded-For is believed only from our own proxy (Caddy)."""
+    remote = str(request.META.get("REMOTE_ADDR", ""))
+    if not _trusted(remote):
+        if request.META.get("HTTP_X_FORWARDED_FOR"):
+            _warn_untrusted(remote)
+        return remote
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+    try:
+        return str(ipaddress.ip_address(forwarded))
+    except ValueError:
+        return remote
+
+
+def _counts(keys: list[str], window: int) -> list[int]:
+    client = _valkey()
+    pipe = client.pipeline()
+    for key in keys:
+        pipe.incr(key)
+        pipe.expire(key, window + 1)
+    results = pipe.execute()
+    return [int(n) for n in results[::2]]
+
+
+def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
+    template = (
+        "partials/rate_limited.html" if request.headers.get("HX-Request") else "rate_limited.html"
+    )
+    response = render(request, template, {"retry_after": retry_after}, status=429)
+    response["Retry-After"] = str(retry_after)
+    return response
+
+
+def ratelimit(
+    group: str, rate_setting: str
+) -> Callable[[Callable[..., HttpResponse]], Callable[..., HttpResponse]]:
+    def decorator(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+        @wraps(view)
+        def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+            limit, window = parse_rate(get_setting(rate_setting))
+            now = int(time.time())
+            slot = now // window
+            keys = [f"rl:{group}:ip:{client_ip(request)}:{slot}"]
+            user = getattr(request, "user", None)
+            if user is not None and user.is_authenticated:
+                keys.append(f"rl:{group}:user:{user.pk}:{slot}")
+            try:
+                counts = _counts(keys, window)
+            except Exception:
+                logger.warning("rate limiter unavailable; allowing request", exc_info=True)
+                return view(request, *args, **kwargs)
+            if max(counts) > limit:
+                return too_many(request, window - now % window)
+            return view(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator

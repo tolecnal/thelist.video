@@ -1,0 +1,127 @@
+"""Catalog background jobs (discovered by procrastinate's Django integration)."""
+
+import contextlib
+import logging
+import math
+from datetime import timedelta
+from functools import partial
+
+from django.db import transaction
+from django.db.models import F, Q
+from django.utils import timezone
+from procrastinate import RetryStrategy
+from procrastinate.contrib.django import app
+from procrastinate.exceptions import AlreadyEnqueued
+
+from thelist.catalog import tmdb
+from thelist.catalog.images import InvalidImage, render_poster
+from thelist.catalog.importer import apply_details, enqueue_downloads
+from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall
+from thelist.core.site_settings import get_setting
+
+CHANGES_CURSOR = "tmdb_changes"
+TMDB_CALL_RETENTION = timedelta(days=30)
+
+logger = logging.getLogger(__name__)
+
+
+@app.task(name="catalog.download_poster", retry=RetryStrategy(max_attempts=3, exponential_wait=10))
+def download_poster(poster_id: int) -> None:
+    """Download one poster from TMDB and render its local sizes.
+
+    TMDB being busy/down raises, so procrastinate retries. A missing or unusable image
+    marks the poster ``failed`` (no retry); a later call can try again.
+    """
+    poster = Poster.objects.select_related("movie").filter(pk=poster_id).first()
+    if poster is None or poster.status == Poster.Status.READY or poster.movie.is_adult:
+        return
+    poster.attempts += 1
+    try:
+        original = tmdb.get_client(interactive=False).image(poster.file_path)
+        poster.files = render_poster(poster, original)
+    except (tmdb.TmdbNotFound, InvalidImage) as e:
+        logger.warning("poster %s failed: %s", poster_id, e)
+        poster.status, poster.error = Poster.Status.FAILED, str(e)[:500]
+        poster.save(update_fields=["status", "error", "attempts"])
+        return
+    except tmdb.TmdbError:
+        poster.save(update_fields=["attempts"])
+        raise
+    poster.status, poster.error = Poster.Status.READY, ""
+    poster.save(update_fields=["status", "error", "attempts", "files"])
+
+
+def ensure_posters(movie: Movie) -> None:
+    """Queue downloads for every poster of ``movie`` not yet downloaded (poster picker)."""
+    pending = movie.posters.filter(status=Poster.Status.PENDING, tmdb_removed=False)
+    for pk in pending.values_list("pk", flat=True):
+        transaction.on_commit(partial(download_poster.defer, poster_id=pk))
+
+
+@app.task(name="catalog.refresh_movie", retry=RetryStrategy(max_attempts=5, exponential_wait=30))
+def refresh_movie(movie_id: int) -> None:
+    """Refetch one cached movie. A TMDB 404 flags it; it is never deleted."""
+    movie = Movie.objects.filter(pk=movie_id).first()
+    if movie is None:
+        return
+    try:
+        data = tmdb.get_client(interactive=False).movie(movie.tmdb_id)
+    except tmdb.TmdbNotFound:
+        movie.tmdb_missing, movie.last_synced_at = True, timezone.now()
+        movie.save(update_fields=["tmdb_missing", "last_synced_at"])
+        return
+    with transaction.atomic():
+        movie.tmdb_missing = False
+        enqueue_downloads(apply_details(movie, data))
+
+
+def queue_refresh(movie_id: int) -> None:
+    """Queue a refresh after commit, at most once per movie at a time."""
+
+    def _defer() -> None:
+        with contextlib.suppress(AlreadyEnqueued):
+            refresh_movie.configure(queueing_lock=f"refresh-movie-{movie_id}").defer(
+                movie_id=movie_id
+            )
+
+    transaction.on_commit(_defer)
+
+
+@app.periodic(cron="17 3 * * *")
+@app.task(name="catalog.check_changes", queueing_lock="catalog.check_changes")
+def check_changes(timestamp: int) -> None:
+    """Refresh cached movies that TMDB's changes feed lists (window: max 14 days)."""
+    now = timezone.now()
+    today = now.date()
+    cursor = SyncCursor.objects.filter(name=CHANGES_CURSOR).first()
+    start = cursor.value.date() if cursor else today - timedelta(days=1)
+    start = max(start, today - timedelta(days=tmdb.MAX_CHANGES_DAYS))
+    changed = tmdb.get_client(interactive=False).changed_movie_ids(start, today)
+    with transaction.atomic():
+        ids = list(Movie.objects.filter(tmdb_id__in=changed).values_list("pk", flat=True))
+        Movie.objects.filter(pk__in=ids).update(tmdb_changed_at=now)
+        for pk in ids:
+            queue_refresh(pk)
+        SyncCursor.objects.update_or_create(name=CHANGES_CURSOR, defaults={"value": now})
+
+
+@app.periodic(cron="5 * * * *")
+@app.task(name="catalog.refresh_stale", queueing_lock="catalog.refresh_stale")
+def refresh_stale(timestamp: int) -> None:
+    """Refresh the oldest movies, spreading a full pass over the refresh interval."""
+    days = int(get_setting("catalog.refresh_interval_days"))
+    cutoff = timezone.now() - timedelta(days=days)
+    batch = max(1, math.ceil(Movie.objects.count() / (days * 24)))
+    stale = (
+        Movie.objects.filter(Q(last_synced_at__lt=cutoff) | Q(last_synced_at__isnull=True))
+        .order_by(F("last_synced_at").asc(nulls_first=True))
+        .values_list("pk", flat=True)[:batch]
+    )
+    for pk in stale:
+        queue_refresh(pk)
+
+
+@app.periodic(cron="40 4 * * *")
+@app.task(name="catalog.prune_tmdb_calls")
+def prune_tmdb_calls(timestamp: int) -> None:
+    TmdbCall.objects.filter(created_at__lt=timezone.now() - TMDB_CALL_RETENTION).delete()
