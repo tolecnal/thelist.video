@@ -20,7 +20,7 @@ from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall
 from thelist.core.site_settings import get_setting
 
 CHANGES_CURSOR = "tmdb_changes"
-TMDB_CALL_RETENTION = timedelta(days=30)
+TMDB_CALL_RETENTION = timedelta(days=2)  # rolled up per minute into MetricRollup
 
 logger = logging.getLogger(__name__)
 
