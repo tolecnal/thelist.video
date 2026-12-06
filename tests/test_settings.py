@@ -1,0 +1,43 @@
+import pytest
+
+from tests.conftest import PROD_DB, load_settings
+
+
+def test_missing_secret_key_in_production_fails() -> None:
+    r = load_settings({"DATABASE_URL": PROD_DB})
+    assert r.returncode != 0
+    assert "ImproperlyConfigured" in r.stderr and "SECRET_KEY" in r.stderr
+
+
+def test_missing_database_url_fails() -> None:
+    r = load_settings({"SECRET_KEY": "x" * 50})
+    assert r.returncode != 0
+    assert "ImproperlyConfigured" in r.stderr and "DATABASE_URL" in r.stderr
+
+
+def test_secret_file_is_read(tmp_path) -> None:
+    f = tmp_path / "sk"
+    f.write_text("s" * 50 + "\n")
+    r = load_settings(
+        {"SECRET_KEY_FILE": str(f), "DATABASE_URL": PROD_DB},
+        code="import django; django.setup(); from django.conf import settings; "
+        "print(settings.SECRET_KEY)",
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "s" * 50
+
+
+def test_production_security_flags(settings_prod) -> None:
+    assert settings_prod["DEBUG"] is False
+    assert settings_prod["SECURE_PROXY_SSL_HEADER"] == ("HTTP_X_FORWARDED_PROTO", "https")
+    assert settings_prod["SECURE_SSL_REDIRECT"] is True
+    assert settings_prod["SESSION_COOKIE_SECURE"] is True
+    assert settings_prod["CSRF_COOKIE_SECURE"] is True
+    assert settings_prod["SECURE_HSTS_SECONDS"] == 31536000
+
+
+@pytest.mark.xfail(strict=True, reason="/healthz arrives in Task 2")
+def test_forwarded_https_not_redirected(client, settings) -> None:
+    settings.SECURE_SSL_REDIRECT = True
+    r = client.get("/healthz", HTTP_X_FORWARDED_PROTO="https")
+    assert r.status_code == 200

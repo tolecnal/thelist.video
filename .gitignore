@@ -1,1 +1,14 @@
 .superpowers/
+.venv/
+__pycache__/
+*.pyc
+.env
+bin/
+build/
+staticfiles/
+.coverage
+coverage.xml
+report.xml
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
