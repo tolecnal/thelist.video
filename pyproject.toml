@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.15"
 dependencies = [
+    "cryptography>=51.0.1",
     "django>=6.1.4",
     "django-environ>=0.14.0",
     "granian>=2.8.10",
@@ -56,7 +57,7 @@ extend-exclude = ["docs", "**/migrations/*"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603"]
+"tests/**" = ["S101", "S105", "S106", "S603"]
 
 [tool.mypy]
 python_version = "3.15"

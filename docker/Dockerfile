@@ -46,6 +46,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
       -prune ! -name en ! -name __pycache__ -exec rm -rf {} +
 COPY manage.py ./
 RUN SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build ALLOWED_HOSTS=build \
+    FIELD_ENCRYPTION_KEYS=YnVpbGQtb25seS1ub3QtYS1yZWFsLWtleS0wMDAwMDA= \
     STATIC_ROOT=/app/staticfiles /app/.venv/bin/python manage.py collectstatic --noinput
 
 # ---- Stage 3: runtime

@@ -4,6 +4,8 @@ Every value comes from the environment. For any variable ``X`` a file path in
 ``X_FILE`` takes precedence (Docker secrets convention).
 """
 
+import base64
+import hashlib
 import json
 import logging
 import os
@@ -39,6 +41,19 @@ DEBUG = env.bool("DJANGO_DEBUG", default=False)
 
 SECRET_KEY = _required("SECRET_KEY")
 CSRF_TRUSTED_ORIGINS: list[str] = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# Fernet keys for secrets stored in the DB (spec §14), newest first, comma-separated.
+_field_keys = env_secret("FIELD_ENCRYPTION_KEYS") or ""
+FIELD_ENCRYPTION_KEYS: list[str] = [k.strip() for k in _field_keys.split(",") if k.strip()]
+if not FIELD_ENCRYPTION_KEYS:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "Set the FIELD_ENCRYPTION_KEYS environment variable (or FIELD_ENCRYPTION_KEYS_FILE)."
+        )
+    # Development only: a stable key derived from SECRET_KEY.
+    FIELD_ENCRYPTION_KEYS = [
+        base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
+    ]
 
 INSTALLED_APPS = [
     "django.contrib.admin",

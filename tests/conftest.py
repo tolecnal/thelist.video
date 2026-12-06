@@ -6,6 +6,7 @@ import sys
 import pytest
 
 PROD_DB = "postgres://u:p@h/db"
+TEST_FERNET_KEY = "Qz6v1bN3x0J4y2k8mH5pR7tW9uE1aS3dF6gK0lZxCvB="
 
 
 def load_settings(
@@ -15,6 +16,8 @@ def load_settings(
     full_env = {
         "PATH": os.environ["PATH"],
         "DJANGO_SETTINGS_MODULE": "thelist.settings",
+        # Valid by default so production-mode tests get past this check; pass "" to omit.
+        "FIELD_ENCRYPTION_KEYS": TEST_FERNET_KEY,
         **env,
     }
     return subprocess.run(
