@@ -1,0 +1,96 @@
+import pytest
+from allauth.mfa.adapter import get_adapter as get_mfa_adapter
+from allauth.mfa.models import Authenticator
+from allauth.socialaccount.models import SocialAccount
+from django.core.exceptions import ValidationError
+
+from tests.accounts.helpers import provider_login
+from thelist.accounts.adapters import SocialAccountAdapter
+
+
+@pytest.fixture
+def passkey_for():  # type: ignore[no-untyped-def]
+    def _make(user):  # type: ignore[no-untyped-def]
+        return Authenticator.objects.create(
+            user=user, type=Authenticator.Type.WEBAUTHN, data={"name": "test key"}
+        )
+
+    return _make
+
+
+@pytest.fixture
+def user_with_github(user):  # type: ignore[no-untyped-def]
+    SocialAccount.objects.create(user=user, provider="github", uid="gh-1")
+    return user
+
+
+@pytest.mark.django_db
+def test_cannot_disconnect_last_method(user_with_github) -> None:
+    acc = user_with_github.socialaccount_set.get()
+    with pytest.raises(ValidationError):
+        SocialAccountAdapter().validate_disconnect(acc, [acc])
+
+
+@pytest.mark.django_db
+def test_can_disconnect_when_passkey_exists(user_with_github, passkey_for) -> None:
+    passkey_for(user_with_github)
+    acc = user_with_github.socialaccount_set.get()
+    SocialAccountAdapter().validate_disconnect(acc, [acc])
+
+
+@pytest.mark.django_db
+def test_can_disconnect_when_another_provider_exists(user_with_github) -> None:
+    other = SocialAccount.objects.create(user=user_with_github, provider="google", uid="g-1")
+    acc = user_with_github.socialaccount_set.get(provider="github")
+    SocialAccountAdapter().validate_disconnect(acc, [acc, other])
+
+
+@pytest.mark.django_db
+def test_disconnect_view_allows_removal_with_passkey(client, user_with_github, passkey_for) -> None:
+    passkey_for(user_with_github)
+    client.force_login(user_with_github)
+    acc = user_with_github.socialaccount_set.get()
+    r = client.post("/accounts/3rdparty/", {"account": acc.pk})
+    assert r.status_code == 302
+    assert not SocialAccount.objects.filter(pk=acc.pk).exists()
+
+
+@pytest.mark.django_db
+def test_disconnect_view_blocks_last_method(client, user_with_github) -> None:
+    client.force_login(user_with_github)
+    acc = user_with_github.socialaccount_set.get()
+    r = client.post("/accounts/3rdparty/", {"account": acc.pk})
+    assert r.status_code == 200
+    assert SocialAccount.objects.filter(pk=acc.pk).exists()
+    assert "another sign-in method" in r.content.decode()
+
+
+@pytest.mark.django_db
+def test_cannot_delete_last_passkey_without_provider(user, passkey_for) -> None:
+    key = passkey_for(user)
+    assert get_mfa_adapter().can_delete_authenticator(key) is False
+
+
+@pytest.mark.django_db
+def test_can_delete_passkey_when_provider_linked(user_with_github, passkey_for) -> None:
+    key = passkey_for(user_with_github)
+    assert get_mfa_adapter().can_delete_authenticator(key) is True
+
+
+@pytest.mark.django_db
+def test_unverified_provider_email_does_not_link(user) -> None:
+    provider_login("github", email=user.email, verified=False)
+    assert not SocialAccount.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_verified_provider_email_links(user) -> None:
+    provider_login("google", email=user.email, verified=True)
+    assert SocialAccount.objects.filter(user=user, provider="google").exists()
+
+
+@pytest.mark.django_db
+def test_verified_provider_email_does_not_link_unverified_local_account(make_user) -> None:
+    squatter = make_user("victim@example.com", verified=False)
+    provider_login("google", email="victim@example.com", verified=True)
+    assert not SocialAccount.objects.filter(user=squatter).exists()
