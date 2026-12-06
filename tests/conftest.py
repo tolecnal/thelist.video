@@ -2,8 +2,11 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Iterator
 
 import pytest
+from procrastinate import testing
+from procrastinate.contrib.django import procrastinate_app as _procrastinate_app
 
 PROD_DB = "postgres://u:p@h/db"
 TEST_FERNET_KEY = "Qz6v1bN3x0J4y2k8mH5pR7tW9uE1aS3dF6gK0lZxCvB="
@@ -41,3 +44,11 @@ def settings_prod() -> dict[str, object]:
     data = json.loads(r.stdout)
     data["SECURE_PROXY_SSL_HEADER"] = tuple(data["SECURE_PROXY_SSL_HEADER"])
     return data
+
+
+@pytest.fixture
+def procrastinate_app() -> Iterator[object]:
+    """Procrastinate app with an in-memory connector (no DB queue)."""
+    in_memory = testing.InMemoryConnector()
+    with _procrastinate_app.current_app.replace_connector(in_memory) as app:
+        yield app

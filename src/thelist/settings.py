@@ -63,8 +63,10 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "procrastinate.contrib.django",
+    "anymail",
     "thelist.accounts",
     "thelist.core",
+    "thelist.mail",
 ]
 
 MIDDLEWARE = [
@@ -121,6 +123,47 @@ CACHES = {
         "OPTIONS": {"socket_connect_timeout": 0.5, "socket_timeout": 0.5},
     }
 }
+
+# Email (spec §8a). The "default" mailer only queues messages; the worker delivers them
+# with the "delivery" mailer: Django's SMTP backend configured by EMAIL_URL, or an anymail
+# provider backend (MAIL_DELIVERY_BACKEND) configured by ANYMAIL_JSON.
+MAIL_DELIVERY_BACKEND = env.str(
+    "MAIL_DELIVERY_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
+)
+
+
+def _smtp_options(url: str) -> dict[str, Any]:
+    cfg = env.email_url_config(url)
+    options: dict[str, Any] = {
+        "host": cfg.get("EMAIL_HOST") or "localhost",
+        "use_tls": bool(cfg.get("EMAIL_USE_TLS")),
+        "use_ssl": bool(cfg.get("EMAIL_USE_SSL")),
+        "timeout": 20,
+    }
+    if cfg.get("EMAIL_PORT"):
+        options["port"] = int(cfg["EMAIL_PORT"])
+    if cfg.get("EMAIL_HOST_USER"):
+        options["username"] = cfg["EMAIL_HOST_USER"]
+        options["password"] = cfg.get("EMAIL_HOST_PASSWORD", "")
+    return options
+
+
+_email_url = env_secret("EMAIL_URL") or ""
+if MAIL_DELIVERY_BACKEND.endswith("smtp.EmailBackend") and not _email_url:
+    # Nothing configured: print mail to the worker's log (development).
+    MAIL_DELIVERY_BACKEND = "django.core.mail.backends.console.EmailBackend"
+MAILERS: dict[str, dict[str, Any]] = {
+    "default": {"BACKEND": "thelist.mail.backends.QueuedEmailBackend"},
+    "delivery": {
+        "BACKEND": MAIL_DELIVERY_BACKEND,
+        "OPTIONS": _smtp_options(_email_url)
+        if MAIL_DELIVERY_BACKEND.endswith("smtp.EmailBackend")
+        else {},
+    },
+}
+ANYMAIL: dict[str, Any] = json.loads(env_secret("ANYMAIL_JSON") or "{}")
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.movie <no-reply@thelist.movie>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
 
