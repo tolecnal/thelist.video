@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Too many requests" %} · thelist.movie{% endblock %}
+{% block main %}
+  <div class="mx-auto max-w-xl">{% include "partials/rate_limited.html" %}</div>
+{% endblock main %}

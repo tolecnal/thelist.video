@@ -1,0 +1,27 @@
+{% load i18n %}
+{% if error %}
+  <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ error }}</div>
+{% elif results %}
+  <ul class="divide-y divide-zinc-200 dark:divide-zinc-800">
+    {% for r in results %}
+      <li class="flex items-center gap-4 py-3">
+        {% include "catalog/_poster.html" with poster=r.movie.default_poster width=92 alt=r.title %}
+        <div class="flex-1">
+          <p class="font-medium">{{ r.title }}</p>
+          {% if r.year %}<p class="text-sm text-zinc-500">{{ r.year }}</p>{% endif %}
+        </div>
+        {% if r.movie %}
+          <a href="{{ r.movie.get_absolute_url }}" class="text-sm text-brand-600 hover:underline">{% translate "View" %}</a>
+        {% else %}
+          <form method="post" action="{% url 'catalog:import' %}">
+            {% csrf_token %}
+            <input type="hidden" name="tmdb_id" value="{{ r.tmdb_id }}">
+            <button type="submit" class="text-sm text-brand-600 hover:underline">{% translate "View" %}</button>
+          </form>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% elif q %}
+  <p class="text-sm text-zinc-500">{% translate "No movies found." %}</p>
+{% endif %}

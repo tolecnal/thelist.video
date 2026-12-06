@@ -1,0 +1,82 @@
+import pytest
+import redis
+from django.contrib.auth.models import AnonymousUser
+from django.core.cache import cache
+from django.http import HttpResponse
+from django.test import RequestFactory
+from redis.backoff import NoBackoff
+from redis.retry import Retry
+
+from thelist.core import ratelimit as rl
+from thelist.core.models import SiteSetting
+
+
+@pytest.fixture(autouse=True)
+def _setup(db) -> None:  # type: ignore[no-untyped-def]
+    cache.clear()
+    SiteSetting.objects.update_or_create(key="ratelimit.search", defaults={"value": "2/m"})
+
+
+@rl.ratelimit("test", "ratelimit.search")
+def view(request):  # type: ignore[no-untyped-def]
+    return HttpResponse("ok")
+
+
+def _req(ip: str = "203.0.113.5", user=None, **headers):  # type: ignore[no-untyped-def]
+    r = RequestFactory().get("/x", REMOTE_ADDR=ip, headers=headers)
+    r.user = user or AnonymousUser()
+    return r
+
+
+def test_client_ip_ignores_xff_from_untrusted(settings) -> None:
+    r = _req("203.0.113.5", **{"X-Forwarded-For": "1.2.3.4"})
+    assert rl.client_ip(r) == "203.0.113.5"
+
+
+def test_client_ip_uses_rightmost_from_trusted_proxy(settings) -> None:
+    r = _req("172.18.0.3", **{"X-Forwarded-For": "6.6.6.6, 198.51.100.7"})
+    assert rl.client_ip(r) == "198.51.100.7"
+
+
+def test_client_ip_bad_xff_falls_back(settings) -> None:
+    r = _req("172.18.0.3", **{"X-Forwarded-For": "not-an-ip"})
+    assert rl.client_ip(r) == "172.18.0.3"
+
+
+def test_ratelimit_returns_429_with_retry_after() -> None:
+    assert view(_req()).status_code == 200
+    assert view(_req()).status_code == 200
+    r = view(_req())
+    assert r.status_code == 429
+    assert 0 < int(r.headers["Retry-After"]) <= 60
+
+
+def test_ratelimit_htmx_gets_partial() -> None:
+    for _ in range(2):
+        view(_req())
+    r = view(_req(**{"HX-Request": "true"}))
+    assert r.status_code == 429
+    assert b"<html" not in r.content
+    assert b"Too many requests" in r.content
+
+
+def test_ratelimit_per_user_and_per_ip(make_user) -> None:
+    a, b = make_user("a@example.com"), make_user("b@example.com")
+    # Same IP, two users: the IP budget is shared.
+    view(_req("203.0.113.1", a))
+    view(_req("203.0.113.1", b))
+    assert view(_req("203.0.113.1", b)).status_code == 429
+    # Same user, new IPs: the user budget is shared.
+    cache.clear()
+    view(_req("203.0.113.2", a))
+    view(_req("203.0.113.3", a))
+    assert view(_req("203.0.113.4", a)).status_code == 429
+
+
+def test_ratelimit_fails_open_when_valkey_down(monkeypatch) -> None:
+    dead = redis.Redis(
+        host="127.0.0.1", port=1, socket_connect_timeout=0.2, retry=Retry(NoBackoff(), 0)
+    )
+    monkeypatch.setattr(rl, "_valkey", lambda: dead)
+    for _ in range(5):
+        assert view(_req()).status_code == 200

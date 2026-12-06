@@ -10,6 +10,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("privacy/", views.privacy, name="privacy"),
     path("terms/", views.terms, name="terms"),
     path("admin/", admin.site.urls),
+    path("movies/", include("thelist.catalog.urls")),
     path("accounts/", include("thelist.accounts.urls")),
     path("accounts/", include("allauth.urls")),
 ]

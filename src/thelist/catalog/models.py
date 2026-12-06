@@ -3,6 +3,7 @@
 from typing import Any
 
 from django.db import models
+from django.urls import reverse
 from django.utils.text import slugify
 
 
@@ -42,6 +43,9 @@ class Movie(models.Model):
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.slug = slugify(self.title)[:80].strip("-") or "movie"
         super().save(*args, **kwargs)
+
+    def get_absolute_url(self) -> str:
+        return reverse("catalog:movie", kwargs={"tmdb_id": self.tmdb_id, "slug": self.slug})
 
 
 class Poster(models.Model):
