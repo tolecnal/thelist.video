@@ -32,3 +32,17 @@ class User(AbstractUser):
     def public_name(self) -> str:
         """Name shown to other people. Never the email address."""
         return self.display_name or _("Movie fan #%(id)s") % {"id": self.pk}
+
+
+class PolicyAcceptance(models.Model):
+    """A user's acceptance of a version of the privacy policy and terms (spec §12)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="policy_acceptances")
+    version = models.CharField(max_length=20)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes: ClassVar = [models.Index(fields=["user", "version"])]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} accepted {self.version}"

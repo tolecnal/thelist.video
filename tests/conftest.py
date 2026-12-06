@@ -52,3 +52,26 @@ def procrastinate_app() -> Iterator[object]:
     in_memory = testing.InMemoryConnector()
     with _procrastinate_app.current_app.replace_connector(in_memory) as app:
         yield app
+
+
+@pytest.fixture
+def make_user(db):  # type: ignore[no-untyped-def]
+    """Create a user with a (by default verified) email and current policy acceptance."""
+    from allauth.account.models import EmailAddress
+
+    from thelist.accounts.consent import record_acceptance
+    from thelist.accounts.models import User
+
+    def _make(email: str = "user@example.com", *, verified: bool = True, consent: bool = True):  # type: ignore[no-untyped-def]
+        user = User.objects.create_user(email=email)
+        EmailAddress.objects.create(user=user, email=email, verified=verified, primary=True)
+        if consent:
+            record_acceptance(user)
+        return user
+
+    return _make
+
+
+@pytest.fixture
+def user(make_user):  # type: ignore[no-untyped-def]
+    return make_user()
