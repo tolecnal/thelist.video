@@ -1,0 +1,195 @@
+import io
+
+import pytest
+from django.core.files.storage import default_storage
+from django.template import Context, Template
+from PIL import Image, features
+
+from thelist.catalog.images import FORMATS, POSTER_WIDTHS, InvalidImage, render_poster
+from thelist.catalog.models import Movie, Poster
+from thelist.catalog.tasks import download_poster, ensure_posters
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _media(settings, tmp_path) -> None:
+    settings.MEDIA_ROOT = tmp_path
+
+
+def _jpeg(w: int = 1000, h: int = 1500, *, exif: bool = False) -> bytes:
+    img = Image.new("RGB", (w, h), (120, 30, 200))
+    buf = io.BytesIO()
+    kwargs = {}
+    if exif:
+        data = Image.Exif()
+        data[0x010E] = "secret description"
+        kwargs["exif"] = data.tobytes()
+    img.save(buf, "JPEG", **kwargs)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def poster() -> Poster:
+    movie = Movie.objects.create(tmdb_id=603, title="The Matrix")
+    p = Poster.objects.create(movie=movie, file_path="/p1.jpg", width=1000, height=1500)
+    movie.default_poster = p
+    movie.save()
+    return p
+
+
+def test_pillow_has_avif() -> None:
+    assert features.check("avif")
+    assert FORMATS == ("avif", "webp", "jpg")
+    assert POSTER_WIDTHS == (185, 342, 500, 780)
+
+
+def test_render_creates_all_widths_and_formats(poster) -> None:
+    files = render_poster(poster, _jpeg())
+    assert set(files) == {"avif", "webp", "jpg"}
+    for fmt in FORMATS:
+        assert sorted(int(w) for w in files[fmt]) == [185, 342, 500, 780]
+        for name in files[fmt].values():
+            assert name.startswith("posters/603/")
+            assert default_storage.exists(name)
+    with default_storage.open(files["webp"]["342"]) as f:
+        assert Image.open(f).size == (342, 513)
+
+
+def test_no_upscaling(poster) -> None:
+    files = render_poster(poster, _jpeg(400, 600))
+    assert sorted(int(w) for w in files["jpg"]) == [185, 342]
+
+
+def test_tiny_original_kept_at_own_width(poster) -> None:
+    files = render_poster(poster, _jpeg(120, 180))
+    assert list(files["jpg"]) == ["120"]
+
+
+def test_filenames_content_hashed_and_stable(poster) -> None:
+    a = render_poster(poster, _jpeg())
+    b = render_poster(poster, _jpeg())
+    c = render_poster(poster, _jpeg(1000, 1500, exif=True))
+    assert a == b
+    assert a["jpg"]["185"] != c["jpg"]["185"]
+
+
+def test_metadata_stripped(poster) -> None:
+    files = render_poster(poster, _jpeg(exif=True))
+    for fmt in FORMATS:
+        with default_storage.open(files[fmt]["342"]) as f:
+            assert not Image.open(f).getexif()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"<html>not an image</html>", id="non-image"),
+        pytest.param(_jpeg()[:2000], id="truncated"),
+    ],
+)
+def test_bad_bytes_raise_invalid_image(poster, data) -> None:
+    with pytest.raises(InvalidImage):
+        render_poster(poster, data)
+
+
+def _bomb() -> bytes:
+    buf = io.BytesIO()
+    Image.new("1", (7000, 7000)).save(buf, "PNG")  # 49 Mpx, tiny file
+    return buf.getvalue()
+
+
+def test_decompression_bomb_marks_failed(poster, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=_bomb())
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.FAILED
+    assert poster.files == {}
+
+
+def test_download_task_marks_ready(poster, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=_jpeg())
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.READY
+    assert poster.attempts == 1
+    assert "780" in poster.files["avif"]
+
+
+def test_ready_poster_is_skipped(poster, tmdb_mock) -> None:
+    Poster.objects.filter(pk=poster.pk).update(status=Poster.Status.READY)
+    download_poster(poster_id=poster.pk)
+    assert tmdb_mock.requests == []
+
+
+@pytest.mark.parametrize("content", [b"garbage", _jpeg()[:2000]], ids=["non-image", "truncated"])
+def test_bad_image_marks_failed(poster, tmdb_mock, content) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=content)
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.FAILED
+    assert poster.error
+
+
+def test_image_404_marks_failed(poster, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", status=404, content=b"")
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.FAILED
+
+
+def test_failed_poster_can_be_retried(poster, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=b"garbage")
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=_jpeg())
+    download_poster(poster_id=poster.pk)
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.READY
+    assert (poster.attempts, poster.error) == (2, "")
+
+
+def test_ensure_posters_enqueues_pending(
+    poster, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    Poster.objects.create(movie=poster.movie, file_path="/p2.jpg")
+    Poster.objects.create(movie=poster.movie, file_path="/p3.jpg", status=Poster.Status.READY)
+    Poster.objects.create(movie=poster.movie, file_path="/p4.jpg", tmdb_removed=True)
+    with django_capture_on_commit_callbacks(execute=True):
+        ensure_posters(poster.movie)
+    jobs = [
+        j
+        for j in procrastinate_app.connector.jobs.values()
+        if j["task_name"] == "catalog.download_poster"
+    ]
+    assert len(jobs) == 2
+
+
+def _tag(poster) -> str:  # type: ignore[no-untyped-def]
+    tpl = Template('{% load posters %}{% poster_picture poster width=342 alt="The Matrix" %}')
+    return tpl.render(Context({"poster": poster}))
+
+
+def test_poster_picture_renders_sources(poster, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=_jpeg())
+    download_poster(poster_id=poster.pk)
+    poster.refresh_from_db()
+    html = _tag(poster)
+    assert '<source type="image/avif"' in html
+    assert '<source type="image/webp"' in html
+    assert "/media/posters/603/" in html
+    assert " 780w" in html
+    assert 'alt="The Matrix"' in html
+    assert 'width="342" height="513"' in html
+    assert "image.tmdb.org" not in html
+
+
+def test_placeholder_for_pending(poster) -> None:
+    html = _tag(poster)
+    assert "<picture" not in html
+    assert "aspect-[2/3]" in html
+    assert "style=" not in html  # CSP: no inline styles
+
+
+def test_placeholder_for_none() -> None:
+    assert "aspect-[2/3]" in _tag(None)
+    assert "aspect-[2/3]" in _tag("")

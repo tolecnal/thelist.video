@@ -1,0 +1,76 @@
+"""Local poster renditions (spec §10 image pipeline).
+
+The original is downloaded once; we keep only resized copies in AVIF, WebP and JPEG,
+named by a hash of the original so they can be cached forever.
+"""
+
+import hashlib
+import io
+import warnings
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from thelist.catalog.models import Poster
+
+POSTER_WIDTHS = (185, 342, 500, 780)
+FORMATS = ("avif", "webp", "jpg")
+MAX_PIXELS = 40_000_000
+_SAVE = {
+    "avif": ("AVIF", {"quality": 50}),
+    "webp": ("WEBP", {"quality": 75, "method": 6}),
+    "jpg": ("JPEG", {"quality": 80, "progressive": True, "optimize": True}),
+}
+
+
+class InvalidImage(ValueError):
+    """The downloaded bytes are not a usable image (corrupt, truncated, too large)."""
+
+
+def _open(original: bytes) -> Image.Image:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
+        try:
+            img = Image.open(io.BytesIO(original))
+            if img.width * img.height > MAX_PIXELS:
+                raise InvalidImage(f"Image too large ({img.width}x{img.height}).")
+            img.load()
+        except InvalidImage:
+            raise
+        except (
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            Image.DecompressionBombWarning,
+            OSError,
+            SyntaxError,
+            ValueError,
+        ) as e:
+            raise InvalidImage(str(e) or type(e).__name__) from e
+    return ImageOps.exif_transpose(img).convert("RGB")
+
+
+def render_poster(poster: Poster, original: bytes) -> dict[str, dict[str, str]]:
+    """Write all renditions of ``original`` to storage; return ``{fmt: {width: name}}``.
+
+    Widths are never upscaled; an original narrower than the smallest size is kept at
+    its own width. Width keys are strings (the dict is stored as JSON).
+    """
+    img = _open(original)
+    digest = hashlib.sha256(original).hexdigest()[:16]
+    widths = [w for w in POSTER_WIDTHS if w <= img.width] or [img.width]
+    files: dict[str, dict[str, str]] = {fmt: {} for fmt in FORMATS}
+    for width in widths:
+        height = max(1, round(img.height * width / img.width))
+        resized = (
+            img if width == img.width else img.resize((width, height), Image.Resampling.LANCZOS)
+        )
+        for fmt in FORMATS:
+            name = f"posters/{poster.movie.tmdb_id}/{digest}-{width}.{fmt}"
+            if not default_storage.exists(name):
+                buf = io.BytesIO()
+                pil_format, options = _SAVE[fmt]
+                resized.save(buf, pil_format, **options)
+                default_storage.save(name, ContentFile(buf.getvalue()))
+            files[fmt][str(width)] = name
+    return files
