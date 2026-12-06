@@ -1,0 +1,33 @@
+"""Re-encrypt DB-stored secrets with the newest key in FIELD_ENCRYPTION_KEYS.
+
+Rotation: prepend a new key to FIELD_ENCRYPTION_KEYS, deploy, run this command, then
+remove the old key.
+"""
+
+from typing import Any
+
+from allauth.mfa.models import Authenticator
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from thelist.core.crypto import rotate
+
+# allauth encrypts one value per authenticator type through MFAAdapter.encrypt.
+ENCRYPTED_FIELDS = {
+    Authenticator.Type.TOTP: "secret",
+    Authenticator.Type.RECOVERY_CODES: "seed",
+}
+
+
+class Command(BaseCommand):
+    help = "Re-encrypt stored MFA secrets (TOTP keys, recovery-code seeds) with the newest key."
+
+    def handle(self, *args: Any, **options: Any) -> None:
+        count = 0
+        with transaction.atomic():
+            for auth in Authenticator.objects.select_for_update().filter(type__in=ENCRYPTED_FIELDS):
+                field = ENCRYPTED_FIELDS[auth.type]
+                auth.data[field] = rotate(auth.data[field])
+                auth.save(update_fields=["data"])
+                count += 1
+        self.stdout.write(f"Re-encrypted {count} secret(s).")

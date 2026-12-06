@@ -78,3 +78,21 @@ def test_no_external_script_or_style_sources(client) -> None:
     html = client.get("/about/").content.decode()
     assert not re.search(r'<script[^>]+src="https?://', html)
     assert not re.search(r'<link[^>]+href="https?://[^"]+\.css', html)
+
+
+def test_third_party_includes_auth_and_mail_stack() -> None:
+    names = {tp.name for tp in THIRD_PARTY}
+    assert {
+        "django-allauth",
+        "django-anymail",
+        "cryptography",
+        "fido2",
+        "Google Sign-In",
+        "GitHub OAuth",
+    } <= names
+
+
+def test_mail_provider_entry_uses_configured_name(client, settings) -> None:
+    settings.MAIL_PROVIDER_NAME = "Postmark"
+    html = client.get("/about/").content.decode()
+    assert "Postmark" in html

@@ -1,0 +1,8 @@
+{% extends "allauth/layouts/base.html" %}
+{% load i18n %}
+{% block body %}
+  <p class="text-sm"><a class="text-brand-600 hover:underline" href="{% url 'accounts:settings' %}">← {% translate "Account settings" %}</a></p>
+  <div class="space-y-6">
+    {% block content %}{% endblock content %}
+  </div>
+{% endblock body %}

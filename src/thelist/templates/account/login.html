@@ -1,0 +1,24 @@
+{% extends "account/base_entrance.html" %}
+{% load i18n allauth %}
+{% block head_title %}{% translate "Sign in" %}{% endblock head_title %}
+{% block content %}
+  {% element h1 %}{% translate "Sign in" %}{% endelement %}
+  {% if PASSKEY_LOGIN_ENABLED %}
+    {% element button type="submit" form="mfa_login" id="passkey_login" tags="prominent,login,outline,primary" %}
+      {% translate "Sign in with a passkey" %}
+    {% endelement %}
+  {% endif %}
+  {% if SOCIALACCOUNT_ENABLED %}
+    {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
+  {% endif %}
+  {% element p %}
+    {% url 'account_signup_by_passkey' as signup_url %}
+    {% blocktranslate %}New here? <a href="{{ signup_url }}">Create an account with a passkey</a>, or continue with Google or GitHub.{% endblocktranslate %}
+  {% endelement %}
+{% endblock content %}
+{% block extra_body %}
+  {{ block.super }}
+  {% if PASSKEY_LOGIN_ENABLED %}
+    {% include "mfa/webauthn/snippets/login_script.html" with button_id="passkey_login" %}
+  {% endif %}
+{% endblock extra_body %}

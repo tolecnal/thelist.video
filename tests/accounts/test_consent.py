@@ -1,0 +1,114 @@
+import pytest
+from allauth.socialaccount.forms import SignupForm as SocialSignupForm
+from allauth.socialaccount.models import SocialAccount, SocialLogin
+from django.conf import settings
+
+from thelist.accounts.models import PolicyAcceptance, User
+
+CONSENT = {"age_confirmed": "on", "accept_policy": "on"}
+
+
+@pytest.mark.django_db
+def test_signup_requires_age_and_policy(client) -> None:
+    r = client.post("/accounts/signup/passkey/", {"email": "a@example.com"})
+    assert r.status_code == 200
+    errors = r.context["form"].errors
+    assert "age_confirmed" in errors
+    assert "accept_policy" in errors
+    assert not User.objects.exists()
+
+
+@pytest.mark.django_db
+def test_signup_page_shows_consent_fields(client) -> None:
+    html = client.get("/accounts/signup/passkey/").content.decode()
+    assert 'name="age_confirmed"' in html
+    assert 'name="accept_policy"' in html
+    assert "13" in html
+
+
+@pytest.mark.django_db
+def test_passkey_signup_requires_consent(client) -> None:
+    html = client.get("/accounts/signup/passkey/").content.decode()
+    assert 'name="age_confirmed"' in html and 'name="accept_policy"' in html
+    r = client.post("/accounts/signup/passkey/", {"email": "p@example.com"})
+    assert r.status_code == 200
+    assert not User.objects.exists()
+
+
+@pytest.mark.django_db
+def test_signup_records_acceptance(client) -> None:
+    client.post("/accounts/signup/passkey/", {"email": "a@example.com", **CONSENT})
+    acc = PolicyAcceptance.objects.get(user__email="a@example.com")
+    assert acc.version == settings.POLICY_VERSION
+
+
+@pytest.mark.django_db
+def test_social_signup_form_has_consent_fields() -> None:
+    sociallogin = SocialLogin(
+        user=User(email="s@example.com"), account=SocialAccount(provider="github", uid="1")
+    )
+    form = SocialSignupForm(sociallogin=sociallogin)
+    assert "age_confirmed" in form.fields
+    assert "accept_policy" in form.fields
+
+
+@pytest.mark.django_db
+def test_new_policy_version_forces_reacceptance(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.get("/accounts/")
+    assert r.status_code == 302
+    assert r.url.startswith("/accounts/consent/")
+
+
+@pytest.mark.django_db
+def test_current_acceptance_passes_gate(client, user) -> None:
+    client.force_login(user)
+    assert client.get("/accounts/").status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "path", ["/accounts/consent/", "/privacy/", "/terms/", "/about/", "/healthz", "/static/x.css"]
+)
+def test_gate_exempt_paths_do_not_redirect(client, user, settings, path) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    assert client.get(path).status_code != 302
+
+
+@pytest.mark.django_db
+def test_logout_possible_without_acceptance(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.post("/accounts/logout/")
+    assert r.status_code == 302
+    assert "_auth_user_id" not in client.session
+
+
+@pytest.mark.django_db
+def test_accepting_redirects_to_safe_next_only(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.post("/accounts/consent/?next=https://evil.example/", CONSENT)
+    assert r.status_code == 302
+    assert r.url == "/accounts/"
+    assert client.get("/accounts/").status_code == 200
+    assert PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()
+
+
+@pytest.mark.django_db
+def test_accepting_redirects_to_local_next(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.post("/accounts/consent/?next=/about/", CONSENT)
+    assert r.url == "/about/"
+
+
+@pytest.mark.django_db
+def test_consent_form_requires_both_boxes(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.post("/accounts/consent/", {"accept_policy": "on"})
+    assert r.status_code == 200
+    assert not PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()

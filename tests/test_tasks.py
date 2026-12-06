@@ -1,18 +1,12 @@
-from collections.abc import Iterator
-
 import pytest
 from django.core.cache import cache
-from procrastinate import testing
-from procrastinate.contrib.django import procrastinate_app
 
 from thelist.core.tasks import heartbeat, ping
 
 
 @pytest.fixture
-def app() -> Iterator[object]:
-    in_memory = testing.InMemoryConnector()
-    with procrastinate_app.current_app.replace_connector(in_memory) as app:
-        yield app
+def app(procrastinate_app):
+    return procrastinate_app
 
 
 def test_ping_job_runs(app) -> None:

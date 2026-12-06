@@ -39,4 +39,35 @@ THIRD_PARTY: list[ThirdParty] = [
     ThirdParty("HTMX", "https://htmx.org/", "0BSD", "Page interactivity (v2.0.11)"),
     ThirdParty("Alpine.js", "https://alpinejs.dev/", "MIT", "Small UI widgets (CSP build v3.17.6)"),
     ThirdParty("Tailwind CSS", "https://tailwindcss.com/", "MIT", "Styling (v4.3.5)"),
+    ThirdParty("django-allauth", "https://allauth.org/", "MIT", "Sign-in, passkeys, linking"),
+    ThirdParty("fido2", "https://github.com/Yubico/python-fido2", "BSD-2-Clause", "Passkeys"),
+    ThirdParty(
+        "cryptography",
+        "https://cryptography.io/",
+        "Apache-2.0 OR BSD-3-Clause",
+        "Encrypting stored secrets",
+    ),
+    ThirdParty("django-anymail", "https://anymail.dev/", "BSD-3-Clause", "Email delivery"),
+    ThirdParty(
+        "Google Sign-In",
+        "https://developers.google.com/identity",
+        "Google Terms of Service",
+        "Sign in with Google",
+    ),
+    ThirdParty(
+        "GitHub OAuth",
+        "https://docs.github.com/en/apps/oauth-apps",
+        "GitHub Terms of Service",
+        "Sign in with GitHub",
+    ),
 ]
+
+
+def third_party_entries() -> list[ThirdParty]:
+    """THIRD_PARTY plus services chosen by configuration (the mail provider)."""
+    from django.conf import settings
+
+    mail = ThirdParty(
+        settings.MAIL_PROVIDER_NAME, "", "Provider terms", "Delivering account emails"
+    )
+    return [*THIRD_PARTY, mail]

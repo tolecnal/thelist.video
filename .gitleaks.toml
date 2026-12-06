@@ -6,4 +6,8 @@ useDefault = true
 [allowlist]
 description = "Example and test-only values"
 paths = ['''\.env\.example$''']
-regexes = ['''test-secret-key-not-for-production-use''']
+regexes = [
+  '''test-secret-key-not-for-production-use''',
+  '''Qz6v1bN3x0J4y2k8mH5pR7tW9uE1aS3dF6gK0lZxCvB=''',
+  '''YnVpbGQtb25seS1ub3QtYS1yZWFsLWtleS0wMDAwMDA=''',
+]

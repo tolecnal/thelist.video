@@ -4,6 +4,8 @@ Every value comes from the environment. For any variable ``X`` a file path in
 ``X_FILE`` takes precedence (Docker secrets convention).
 """
 
+import base64
+import hashlib
 import json
 import logging
 import os
@@ -40,15 +42,38 @@ DEBUG = env.bool("DJANGO_DEBUG", default=False)
 SECRET_KEY = _required("SECRET_KEY")
 CSRF_TRUSTED_ORIGINS: list[str] = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 
+# Fernet keys for secrets stored in the DB (spec §14), newest first, comma-separated.
+_field_keys = env_secret("FIELD_ENCRYPTION_KEYS") or ""
+FIELD_ENCRYPTION_KEYS: list[str] = [k.strip() for k in _field_keys.split(",") if k.strip()]
+if not FIELD_ENCRYPTION_KEYS:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "Set the FIELD_ENCRYPTION_KEYS environment variable (or FIELD_ENCRYPTION_KEYS_FILE)."
+        )
+    # Development only: a stable key derived from SECRET_KEY.
+    FIELD_ENCRYPTION_KEYS = [
+        base64.urlsafe_b64encode(hashlib.sha256(SECRET_KEY.encode()).digest()).decode()
+    ]
+
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "thelist.accounts.apps.ThelistAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
     "procrastinate.contrib.django",
+    "anymail",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "allauth.socialaccount.providers.github",
+    "allauth.mfa",
+    "thelist.accounts",
     "thelist.core",
+    "thelist.mail",
 ]
 
 MIDDLEWARE = [
@@ -58,6 +83,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
+    "thelist.accounts.middleware.PolicyGateMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -106,6 +133,49 @@ CACHES = {
     }
 }
 
+# Email (spec §8a). The "default" mailer only queues messages; the worker delivers them
+# with the "delivery" mailer: Django's SMTP backend configured by EMAIL_URL, or an anymail
+# provider backend (MAIL_DELIVERY_BACKEND) configured by ANYMAIL_JSON.
+MAIL_DELIVERY_BACKEND = env.str(
+    "MAIL_DELIVERY_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
+)
+
+
+def _smtp_options(url: str) -> dict[str, Any]:
+    cfg = env.email_url_config(url)
+    options: dict[str, Any] = {
+        "host": cfg.get("EMAIL_HOST") or "localhost",
+        "use_tls": bool(cfg.get("EMAIL_USE_TLS")),
+        "use_ssl": bool(cfg.get("EMAIL_USE_SSL")),
+        "timeout": 20,
+    }
+    if cfg.get("EMAIL_PORT"):
+        options["port"] = int(cfg["EMAIL_PORT"])
+    if cfg.get("EMAIL_HOST_USER"):
+        options["username"] = cfg["EMAIL_HOST_USER"]
+        options["password"] = cfg.get("EMAIL_HOST_PASSWORD", "")
+    return options
+
+
+_email_url = env_secret("EMAIL_URL") or ""
+if MAIL_DELIVERY_BACKEND.endswith("smtp.EmailBackend") and not _email_url:
+    # Nothing configured: print mail to the worker's log (development).
+    MAIL_DELIVERY_BACKEND = "django.core.mail.backends.console.EmailBackend"
+MAILERS: dict[str, dict[str, Any]] = {
+    "default": {"BACKEND": "thelist.mail.backends.QueuedEmailBackend"},
+    "delivery": {
+        "BACKEND": MAIL_DELIVERY_BACKEND,
+        "OPTIONS": _smtp_options(_email_url)
+        if MAIL_DELIVERY_BACKEND.endswith("smtp.EmailBackend")
+        else {},
+    },
+}
+ANYMAIL: dict[str, Any] = json.loads(env_secret("ANYMAIL_JSON") or "{}")
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.movie <no-reply@thelist.movie>")
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+# Shown on the About page (and later the privacy policy) as the mail data processor.
+MAIL_PROVIDER_NAME = env.str("MAIL_PROVIDER_NAME", default="SMTP server")
+
 AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
 
 LANGUAGE_CODE = "en"
@@ -136,6 +206,67 @@ STORAGES = {
 }
 
 WHITENOISE_AUTOREFRESH = DEBUG
+
+AUTH_USER_MODEL = "accounts.User"
+
+# Admin access (spec §13): these addresses plus the DB allowlist, verified, with MFA.
+ADMIN_EMAILS: list[str] = [
+    e.strip().lower() for e in env.list("ADMIN_EMAILS", default=[]) if e.strip()
+]
+
+# Authentication (spec §8): Google, GitHub and passkeys. No passwords anywhere.
+AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/accounts/"
+ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
+ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
+# Version of the privacy policy and terms; bumping it makes everyone accept again.
+POLICY_VERSION = "2026-12-06"
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*"]
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_UNIQUE_EMAIL = True
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+ACCOUNT_LOGIN_BY_CODE_ENABLED = False
+ACCOUNT_LOGOUT_ON_GET = False
+
+SOCIALACCOUNT_ADAPTER = "thelist.accounts.adapters.SocialAccountAdapter"
+SOCIALACCOUNT_STORE_TOKENS = False
+ACCOUNT_FORMS = {"login": "thelist.accounts.login_forms.LoginForm"}
+SOCIALACCOUNT_FORMS = {"disconnect": "thelist.accounts.social_forms.DisconnectForm"}
+SOCIALACCOUNT_AUTO_SIGNUP = False  # social sign-ups go through the consent form
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+SOCIALACCOUNT_LOGIN_ON_GET = False
+
+
+def _provider(prefix: str, extra: dict[str, Any]) -> dict[str, Any] | None:
+    client_id = env_secret(f"{prefix}_CLIENT_ID")
+    if not client_id:
+        return None
+    return {
+        "APP": {"client_id": client_id, "secret": env_secret(f"{prefix}_CLIENT_SECRET")},
+        **extra,
+    }
+
+
+SOCIALACCOUNT_PROVIDERS: dict[str, dict[str, Any]] = {
+    name: cfg
+    for name, cfg in {
+        "google": _provider(
+            "GOOGLE", {"SCOPE": ["openid", "email", "profile"], "EMAIL_AUTHENTICATION": True}
+        ),
+        "github": _provider("GITHUB", {"SCOPE": ["read:user", "user:email"]}),
+    }.items()
+    if cfg is not None
+}
+
+MFA_ADAPTER = "thelist.accounts.adapters.MFAAdapter"
+MFA_SUPPORTED_TYPES = ["webauthn", "totp", "recovery_codes"]
+MFA_PASSKEY_LOGIN_ENABLED = True
+MFA_PASSKEY_SIGNUP_ENABLED = True
+MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

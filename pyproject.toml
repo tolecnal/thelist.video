@@ -8,7 +8,10 @@ authors = [
 ]
 requires-python = ">=3.15"
 dependencies = [
+    "cryptography>=51.0.1",
     "django>=6.1.4",
+    "django-allauth[mfa,socialaccount]>=65.23.1",
+    "django-anymail>=15.3",
     "django-environ>=0.14.0",
     "granian>=2.8.10",
     "procrastinate[django]>=3.12.0",
@@ -45,18 +48,22 @@ env = [
     "D:SECRET_KEY=test-secret-key-not-for-production-use-0123456789",
     "D:DATABASE_URL=postgres://thelist:thelist@localhost:55432/thelist",
     "D:CACHE_URL=redis://localhost:6379/0",
+    "D:GOOGLE_CLIENT_ID=test-google-client",
+    "D:GOOGLE_CLIENT_SECRET=test-google-secret",
+    "D:GITHUB_CLIENT_ID=test-github-client",
+    "D:GITHUB_CLIENT_SECRET=test-github-secret",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py315"
-extend-exclude = ["docs"]
+extend-exclude = ["docs", "**/migrations/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S603"]
+"tests/**" = ["S101", "S105", "S106", "S603"]
 
 [tool.mypy]
 python_version = "3.15"
@@ -68,9 +75,14 @@ mypy_path = "src"
 django_settings_module = "thelist.settings"
 
 [[tool.mypy.overrides]]
-module = ["environ", "procrastinate.*"]
+module = ["environ", "procrastinate.*", "allauth.*", "anymail.*", "fido2.*"]
 ignore_missing_imports = true
 
 [tool.djlint]
 profile = "django"
-ignore = "H006,H030,H031"
+ignore = "H006,H030"
+
+[[tool.mypy.overrides]]
+# allauth ships no type information; its adapter base classes are Any.
+module = ["thelist.accounts.adapters", "thelist.accounts.forms", "thelist.accounts.social_forms", "thelist.accounts.login_forms", "thelist.accounts.auth_views"]
+disallow_subclassing_any = false
