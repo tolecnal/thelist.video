@@ -1,0 +1,61 @@
+"""Moderation actions: hide lists, suspend users (spec §11).
+
+Visibility itself is enforced in thelist.lists.access; these functions set the state,
+remove link-preview images and tell suspended users by email.
+"""
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.db import transaction
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
+
+from thelist.accounts.models import User
+from thelist.lists.models import MovieList
+from thelist.lists.tasks import delete_og, queue_og
+
+
+def hide_list(lst: MovieList, reason: str) -> None:
+    lst.hidden_at, lst.hidden_reason = timezone.now(), reason[:500]
+    MovieList.objects.filter(pk=lst.pk).update(
+        hidden_at=lst.hidden_at, hidden_reason=lst.hidden_reason
+    )
+    delete_og(lst)
+
+
+def unhide_list(lst: MovieList) -> None:
+    lst.hidden_at, lst.hidden_reason = None, ""
+    MovieList.objects.filter(pk=lst.pk).update(hidden_at=None, hidden_reason="")
+    queue_og(lst)
+
+
+def _notify(user: User, subject: str, template: str, reason: str = "") -> None:
+    context = {
+        "user": user,
+        "reason": reason,
+        "settings_url": settings.SITE_URL.rstrip("/") + reverse("accounts:settings"),
+    }
+    body = render_to_string(template, context)
+    transaction.on_commit(lambda: send_mail(subject, body, None, [user.email]))
+
+
+def suspend_user(user: User, reason: str) -> None:
+    user.suspended_at, user.suspension_reason = timezone.now(), reason[:500]
+    user.save(update_fields=["suspended_at", "suspension_reason"])
+    for lst in MovieList.objects.filter(owner=user):
+        delete_og(lst)
+    _notify(
+        user,
+        "Your thelist.movie account has been suspended",
+        "accounts/email/suspended.txt",
+        reason,
+    )
+
+
+def unsuspend_user(user: User) -> None:
+    user.suspended_at, user.suspension_reason = None, ""
+    user.save(update_fields=["suspended_at", "suspension_reason"])
+    for lst in MovieList.objects.select_related("owner").filter(owner=user):
+        queue_og(lst)
+    _notify(user, "Your thelist.movie account has been restored", "accounts/email/restored.txt")

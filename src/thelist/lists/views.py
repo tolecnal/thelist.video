@@ -40,7 +40,7 @@ def _not_public(response: HttpResponse) -> HttpResponse:
 
 def _og(request: HttpRequest, lst: MovieList) -> dict[str, str] | None:
     """Open Graph data for public and unlisted lists; private lists get none (spec §15)."""
-    if lst.visibility == V.PRIVATE:
+    if not access.can_have_preview(lst):
         return None
     image = settings.MEDIA_URL + lst.og_image if lst.og_image else static(DEFAULT_OG_IMAGE)
     description = lst.description or _("A movie list by %(name)s on thelist.movie") % {
@@ -54,15 +54,16 @@ def _og(request: HttpRequest, lst: MovieList) -> dict[str, str] | None:
 
 
 def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
+    not_public = lst.visibility != V.PUBLIC or not access.can_have_preview(lst)
     context = {
         "og": _og(request, lst),
         "list": lst,
         "items": access.visible_items(lst),
         "is_owner": request.user.is_authenticated and lst.owner_id == request.user.pk,
-        "noindex": lst.visibility != V.PUBLIC,
+        "noindex": not_public,
     }
     response = render(request, "lists/detail.html", context)
-    if lst.visibility != V.PUBLIC:
+    if not_public:
         _not_public(response)
     return response
 

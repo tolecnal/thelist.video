@@ -44,6 +44,8 @@ class MovieList(models.Model):
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     og_image = models.CharField(max_length=200, blank=True)
     og_hash = models.CharField(max_length=64, blank=True)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_reason = models.CharField(max_length=500, blank=True)
 
     def __str__(self) -> str:
         return self.title

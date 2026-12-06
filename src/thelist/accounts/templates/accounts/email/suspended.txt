@@ -1,0 +1,11 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.public_name %}Hello {{ name }},{% endblocktranslate %}
+
+{% translate "Your thelist.movie account has been suspended by a moderator." %}
+
+{% blocktranslate %}Reason: {{ reason }}{% endblocktranslate %}
+
+{% translate "While suspended, your lists are not visible to anyone. You can still sign in to download your data or delete your account:" %}
+{{ settings_url }}
+
+{% translate "If you think this is a mistake, reply to this email." %}
+{% endautoescape %}

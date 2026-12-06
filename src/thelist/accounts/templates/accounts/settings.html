@@ -4,6 +4,13 @@
 {% block main %}
   <div class="mx-auto max-w-2xl space-y-8">
     <h1 class="text-3xl font-bold tracking-tight">{% translate "Account settings" %}</h1>
+    {% if user.is_suspended %}
+      <div role="alert" class="space-y-1 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <p class="font-semibold">{% translate "Your account has been suspended by a moderator." %}</p>
+        {% if user.suspension_reason %}<p>{% blocktranslate with reason=user.suspension_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>{% endif %}
+        <p>{% translate "Your lists are not visible to anyone. You can still download your data or delete your account." %}</p>
+      </div>
+    {% endif %}
     {% if messages %}
       <ul class="space-y-2">
         {% for message in messages %}
