@@ -1,0 +1,42 @@
+"""Third-party software and services used by thelist.movie, shown on the About page.
+
+Adding a dependency or service? Add an entry here.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ThirdParty:
+    name: str
+    url: str
+    licence: str
+    purpose: str
+
+
+THIRD_PARTY: list[ThirdParty] = [
+    ThirdParty(
+        "TMDB", "https://www.themoviedb.org/", "TMDB API Terms of Use", "Movie data and posters"
+    ),
+    ThirdParty("Python", "https://www.python.org/", "PSF-2.0", "Programming language"),
+    ThirdParty("Django", "https://www.djangoproject.com/", "BSD-3-Clause", "Web framework"),
+    ThirdParty("PostgreSQL", "https://www.postgresql.org/", "PostgreSQL License", "Database"),
+    ThirdParty("psycopg", "https://www.psycopg.org/", "LGPL-3.0", "PostgreSQL driver"),
+    ThirdParty("Valkey", "https://valkey.io/", "BSD-3-Clause", "Cache and rate limiting"),
+    ThirdParty("redis-py", "https://github.com/redis/redis-py", "MIT", "Valkey client"),
+    ThirdParty("Procrastinate", "https://procrastinate.readthedocs.io/", "MIT", "Background jobs"),
+    ThirdParty(
+        "Granian",
+        "https://github.com/emmett-framework/granian",
+        "BSD-3-Clause",
+        "Application server",
+    ),
+    ThirdParty("WhiteNoise", "https://whitenoise.readthedocs.io/", "MIT", "Static file serving"),
+    ThirdParty(
+        "django-environ", "https://github.com/joke2k/django-environ", "MIT", "Configuration"
+    ),
+    ThirdParty("Caddy", "https://caddyserver.com/", "Apache-2.0", "Web server and TLS"),
+    ThirdParty("HTMX", "https://htmx.org/", "0BSD", "Page interactivity (v2.0.11)"),
+    ThirdParty("Alpine.js", "https://alpinejs.dev/", "MIT", "Small UI widgets (CSP build v3.17.6)"),
+    ThirdParty("Tailwind CSS", "https://tailwindcss.com/", "MIT", "Styling (v4.3.5)"),
+]

@@ -1,0 +1,80 @@
+import re
+
+import pytest
+
+from thelist.core.third_party import THIRD_PARTY
+
+TMDB_NOTICE = "This product uses the TMDB API but is not endorsed or certified by TMDB."
+
+pytestmark = pytest.mark.django_db
+
+
+def test_about_has_tmdb_notice_and_logo(client) -> None:
+    html = client.get("/about/").content.decode()
+    assert TMDB_NOTICE in html
+    assert "img/tmdb-logo" in html
+
+
+def test_about_lists_every_third_party(client) -> None:
+    html = client.get("/about/").content.decode()
+    for tp in THIRD_PARTY:
+        assert tp.name in html
+        assert tp.url in html
+        assert tp.licence in html
+
+
+def test_third_party_registry_covers_core_stack() -> None:
+    names = {tp.name for tp in THIRD_PARTY}
+    assert {
+        "Django",
+        "PostgreSQL",
+        "Valkey",
+        "Caddy",
+        "HTMX",
+        "Alpine.js",
+        "Tailwind CSS",
+        "Procrastinate",
+        "Granian",
+        "WhiteNoise",
+        "TMDB",
+    } <= names
+
+
+def test_footer_links_and_attribution_on_every_page(client) -> None:
+    html = client.get("/privacy/").content.decode()
+    for href in ('href="/about/"', 'href="/privacy/"', 'href="/terms/"'):
+        assert href in html
+    assert "not endorsed or certified by TMDB" in html
+
+
+@pytest.mark.parametrize("path", ["/privacy/", "/terms/"])
+def test_legal_placeholders_render(client, path) -> None:
+    assert client.get(path).status_code == 200
+
+
+def test_csp_header_present(client) -> None:
+    csp = client.get("/about/").headers["Content-Security-Policy"]
+    assert "default-src 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert "unsafe-eval" not in csp
+    assert "unsafe-inline" not in csp
+
+
+def test_inline_scripts_carry_the_csp_nonce(client) -> None:
+    r = client.get("/about/")
+    nonce = re.search(r"'nonce-([^']+)'", r.headers["Content-Security-Policy"])
+    assert nonce
+    html = r.content.decode()
+    for tag in re.findall(r"<script\b[^>]*>", html):
+        assert f'nonce="{nonce.group(1)}"' in tag
+
+
+def test_only_necessary_cookies_on_anonymous_page(client) -> None:
+    r = client.get("/about/")
+    assert set(r.cookies) <= {"csrftoken", "sessionid"}
+
+
+def test_no_external_script_or_style_sources(client) -> None:
+    html = client.get("/about/").content.decode()
+    assert not re.search(r'<script[^>]+src="https?://', html)
+    assert not re.search(r'<link[^>]+href="https?://[^"]+\.css', html)

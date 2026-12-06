@@ -2,7 +2,11 @@ import logging
 
 from django.core.cache import cache
 from django.db import connection, transaction
-from django.http import HttpRequest, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.utils.translation import gettext as _
+
+from thelist.core.third_party import THIRD_PARTY
 
 logger = logging.getLogger(__name__)
 
@@ -43,3 +47,16 @@ def readyz(request: HttpRequest) -> JsonResponse:
         },
         status=200 if ok else 503,
     )
+
+
+def about(request: HttpRequest) -> HttpResponse:
+    return render(request, "core/about.html", {"third_party": THIRD_PARTY})
+
+
+def privacy(request: HttpRequest) -> HttpResponse:
+    # Placeholder until the versioned legal texts land (spec §12).
+    return render(request, "core/placeholder.html", {"heading": _("Privacy policy")})
+
+
+def terms(request: HttpRequest) -> HttpResponse:
+    return render(request, "core/placeholder.html", {"heading": _("Terms of use")})
