@@ -1,0 +1,8 @@
+{% load i18n %}
+<section x-data="copyLink" data-copy="{% translate 'Copy link' %}" data-copied="{% translate 'Copied' %}" class="space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+  <label for="share-url" class="block text-sm font-medium">{% translate "Anyone with this link can see the list" %}</label>
+  <div class="flex gap-2">
+    <input id="share-url" x-ref="url" readonly value="{{ request.scheme }}://{{ request.get_host }}{{ list.share_url }}" class="flex-1 rounded border border-zinc-300 bg-transparent px-2 py-1 text-sm dark:border-zinc-700">
+    <button type="button" x-on:click="copy" class="rounded bg-brand-600 px-3 py-1 text-sm text-white hover:bg-brand-700"><span x-text="label">{% translate "Copy link" %}</span></button>
+  </div>
+</section>

@@ -1,0 +1,9 @@
+{% load i18n posters %}
+<li id="item-{{ item.pk }}" data-item="{{ item.pk }}" class="flex items-start gap-4 py-3">
+  <div class="w-16 shrink-0">{% poster_picture item.display_poster width=92 alt=item.movie.title %}</div>
+  <div class="flex-1 space-y-1">
+    <p class="font-medium"><a href="{{ item.movie.get_absolute_url }}" class="hover:underline">{{ item.movie.title }}</a>
+      {% if item.movie.release_date %}<span class="text-sm font-normal text-zinc-500">({{ item.movie.release_date.year }})</span>{% endif %}</p>
+    {% if item.note %}<p class="text-sm text-zinc-600 dark:text-zinc-400">{{ item.note }}</p>{% endif %}
+  </div>
+</li>

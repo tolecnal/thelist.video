@@ -1,16 +1,29 @@
-from typing import Any
+from django.urls import URLPattern, path, register_converter
 
-from django.http import Http404, HttpRequest, HttpResponse
-from django.urls import URLPattern, path
+from thelist.lists import views
 
 app_name = "lists"
 
 
-def _pending(request: HttpRequest, **kwargs: Any) -> HttpResponse:  # replaced in Task 2
-    raise Http404
+class ShortIdConverter:
+    regex = "[a-z2-7]{8}"
 
+    def to_python(self, value: str) -> str:
+        return value
+
+    def to_url(self, value: str) -> str:
+        return value
+
+
+register_converter(ShortIdConverter, "shortid")
+
+L = "l/<slug:slug>-<shortid:short_id>/"
 
 urlpatterns: list[URLPattern] = [
-    path("l/<slug:slug>-<str:short_id>/", _pending, name="detail"),
-    path("u/<str:token>/", _pending, name="shared"),
+    path(L, views.detail, name="detail"),
+    path(L + "edit/", views.edit, name="edit"),
+    path(L + "delete/", views.delete, name="delete"),
+    path(L + "token/", views.regenerate_token, name="regenerate_token"),
+    path("u/<str:token>/", views.shared, name="shared"),
+    path("lists/new/", views.create, name="create"),
 ]

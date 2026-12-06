@@ -1,0 +1,107 @@
+"""List pages and the list editor. Access decisions come from thelist.lists.access."""
+
+from django.contrib.auth.decorators import login_required
+from django.http import (
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponsePermanentRedirect,
+    HttpResponseRedirect,
+)
+from django.shortcuts import render
+from django.utils.cache import patch_cache_control
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST
+
+from thelist.core.ratelimit import ratelimit
+from thelist.core.site_settings import get_setting
+from thelist.lists import access
+from thelist.lists.forms import ListForm
+from thelist.lists.models import MovieList
+
+V = MovieList.Visibility
+
+
+def _edit_url(lst: MovieList) -> str:
+    return lst.get_absolute_url() + "edit/"
+
+
+def _not_public(response: HttpResponse) -> HttpResponse:
+    """Pages of unlisted and private lists: no indexing, no shared caches (spec §15)."""
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    patch_cache_control(response, private=True, no_store=True)
+    return response
+
+
+def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
+    context = {
+        "list": lst,
+        "items": access.visible_items(lst),
+        "is_owner": request.user.is_authenticated and lst.owner_id == request.user.pk,
+        "noindex": lst.visibility != V.PUBLIC,
+    }
+    response = render(request, "lists/detail.html", context)
+    if lst.visibility != V.PUBLIC:
+        _not_public(response)
+    return response
+
+
+def detail(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
+    lst = access.get_list_by_short_id(request.user, short_id)
+    if slug != lst.slug:
+        return HttpResponsePermanentRedirect(lst.get_absolute_url())
+    return _render_list(request, lst)
+
+
+def shared(request: HttpRequest, token: str) -> HttpResponse:
+    lst = access.get_list_by_token(request.user, token)
+    if lst.visibility == V.PUBLIC:
+        return HttpResponsePermanentRedirect(lst.get_absolute_url())
+    return _render_list(request, lst)
+
+
+@login_required
+@ratelimit("write", "ratelimit.write")
+def create(request: HttpRequest) -> HttpResponse:
+    form = ListForm(request.POST or None, initial={"visibility": V.PRIVATE})
+    if request.method == "POST" and form.is_valid():
+        limit = int(get_setting("lists.max_per_user"))
+        if MovieList.objects.filter(owner_id=request.user.pk).count() >= limit:
+            form.add_error(None, _("You can have at most %(n)d lists.") % {"n": limit})
+        else:
+            form.instance.owner = request.user
+            lst = form.save()
+            return HttpResponseRedirect(_edit_url(lst))
+    return _not_public(render(request, "lists/form.html", {"form": form}))
+
+
+@login_required
+@ratelimit("write", "ratelimit.write")
+def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    form = ListForm(request.POST or None, instance=lst)
+    if request.method == "POST" and form.is_valid():
+        lst = form.save()
+        return HttpResponseRedirect(_edit_url(lst))
+    context = {"list": lst, "form": form, "items": access.visible_items(lst)}
+    return _not_public(render(request, "lists/edit.html", context))
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def delete(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    if request.POST.get("confirm") != "yes":
+        return HttpResponseBadRequest(_("Tick the box to confirm deleting this list."))
+    lst.delete()
+    return HttpResponseRedirect("/")
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def regenerate_token(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    lst.regenerate_token()
+    return HttpResponseRedirect(_edit_url(lst))

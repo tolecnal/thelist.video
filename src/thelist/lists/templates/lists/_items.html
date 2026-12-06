@@ -1,0 +1,8 @@
+{% load i18n %}
+<ol id="list-items" class="divide-y divide-zinc-200 dark:divide-zinc-800">
+  {% for item in items %}
+    {% include "lists/_item.html" %}
+  {% empty %}
+    <li class="py-6 text-sm text-zinc-500">{% translate "No movies in this list yet." %}</li>
+  {% endfor %}
+</ol>

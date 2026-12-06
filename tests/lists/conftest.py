@@ -49,3 +49,11 @@ def make_list(db):  # type: ignore[no-untyped-def]
 
 
 __all__ = ["TmdbMock", "tmdb_mock"]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache(db) -> None:  # type: ignore[no-untyped-def]
+    """Rate-limit counters and settings live in Valkey; start each test clean."""
+    from django.core.cache import cache
+
+    cache.clear()
