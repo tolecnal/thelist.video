@@ -1,0 +1,16 @@
+{% load i18n posters %}
+<li data-list-card class="rounded-lg border border-zinc-200 p-4 hover:border-brand-500 dark:border-zinc-800">
+  <a href="{{ list.canonical_url }}" class="block space-y-3">
+    <div class="flex gap-2">
+      {% for item in list.preview_items %}
+        <div class="w-16">{% poster_picture item.display_poster width=92 alt=item.movie.title %}</div>
+      {% endfor %}
+    </div>
+    <p class="font-semibold">{{ list.title }}</p>
+  </a>
+  <p class="text-sm text-zinc-500">
+    {% blocktranslate count n=list.movie_count %}{{ n }} movie{% plural %}{{ n }} movies{% endblocktranslate %}
+    · <a href="{% url 'lists:profile' user_id=list.owner_id %}" class="hover:underline">{{ list.owner.public_name }}</a>
+    {% if show_visibility and list.visibility != "public" %}· {{ list.get_visibility_display }}{% endif %}
+  </p>
+</li>

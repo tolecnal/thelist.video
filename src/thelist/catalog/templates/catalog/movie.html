@@ -36,4 +36,12 @@
       </p>
     </div>
   </article>
+  {% if lists %}
+    <section class="mt-12 space-y-4" aria-labelledby="in-lists">
+      <h2 id="in-lists" class="text-xl font-semibold">{% translate "In public lists" %}</h2>
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for list in lists %}{% include "lists/_list_card.html" %}{% endfor %}
+      </ul>
+    </section>
+  {% endif %}
 {% endblock main %}

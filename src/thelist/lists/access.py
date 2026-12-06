@@ -6,7 +6,7 @@ does not exist. Views, feeds, sitemaps and pages must go through these functions
 
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from django.http import Http404
 
 from thelist.lists.models import ListItem, MovieList
@@ -48,3 +48,21 @@ def get_owned_list(user: Any, short_id: str) -> MovieList:
 def visible_items(lst: MovieList) -> QuerySet[ListItem]:
     """Items to show: adult titles are hidden everywhere (spec §10)."""
     return lst.items.filter(movie__is_adult=False).select_related("movie__default_poster", "poster")
+
+
+def with_cards(lists: QuerySet[MovieList], posters: int = 3) -> QuerySet[MovieList]:
+    """Add what a list card shows: ``movie_count`` and ``preview_items`` (first posters)."""
+    preview = (
+        ListItem.objects.filter(movie__is_adult=False)
+        .select_related("movie__default_poster", "poster")
+        .order_by("position", "pk")
+    )[:posters]
+    return (
+        lists.select_related("owner")
+        .annotate(movie_count=Count("items", filter=Q(items__movie__is_adult=False)))
+        .prefetch_related(Prefetch("items", queryset=preview, to_attr="preview_items"))
+    )
+
+
+def public_lists_with(movie_id: int) -> QuerySet[MovieList]:
+    return public_lists().filter(items__movie_id=movie_id).distinct()

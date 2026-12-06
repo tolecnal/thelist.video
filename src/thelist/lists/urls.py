@@ -26,6 +26,8 @@ urlpatterns: list[URLPattern] = [
     path(L + "token/", views.regenerate_token, name="regenerate_token"),
     path("u/<str:token>/", views.shared, name="shared"),
     path("lists/new/", views.create, name="create"),
+    path("", views.home, name="home"),
+    path("p/<int:user_id>/", views.profile, name="profile"),
 ]
 
 E = "lists/<shortid:short_id>/"

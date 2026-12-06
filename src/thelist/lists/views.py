@@ -9,12 +9,13 @@ from django.http import (
     HttpResponsePermanentRedirect,
     HttpResponseRedirect,
 )
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 from django.templatetags.static import static
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
+from thelist.accounts.models import User
 from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
 from thelist.lists import access
@@ -128,3 +129,34 @@ def regenerate_token(request: HttpRequest, slug: str, short_id: str) -> HttpResp
     lst = access.get_owned_list(request.user, short_id)
     lst.regenerate_token()
     return HttpResponseRedirect(_edit_url(lst))
+
+
+HOME_LISTS = 24
+
+
+def home(request: HttpRequest) -> HttpResponse:
+    context = {"lists": access.with_cards(access.public_lists())[:HOME_LISTS]}
+    if request.user.is_authenticated:
+        mine = MovieList.objects.filter(owner_id=request.user.pk).order_by("-updated_at")
+        context["my_lists"] = access.with_cards(mine)
+    return render(request, "lists/home.html", context)
+
+
+def profile(request: HttpRequest, user_id: int) -> HttpResponse:
+    person = get_object_or_404(User, pk=user_id, is_active=True)
+    lists = access.with_cards(access.public_lists().filter(owner=person))
+    return render(request, "lists/profile.html", {"person": person, "lists": lists})
+
+
+def robots_txt(request: HttpRequest) -> HttpResponse:
+    sitemap = request.build_absolute_uri("/sitemap.xml")
+    lines = [
+        "User-agent: *",
+        "Disallow: /accounts/",
+        "Disallow: /admin/",
+        "Disallow: /movies/search/",
+        "Disallow: /lists/",
+        f"Sitemap: {sitemap}",
+        "",
+    ]
+    return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")

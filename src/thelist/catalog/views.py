@@ -17,7 +17,9 @@ from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tmdb import TmdbError
 from thelist.core.ratelimit import ratelimit
+from thelist.lists import access
 
+MOVIE_LISTS = 12
 BUSY = _("TMDB is busy right now. Please try again in a moment.")
 
 
@@ -72,6 +74,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "minutes": minutes,
         "og_url": request.build_absolute_uri(movie.get_absolute_url()),
         "og_image": _og_image(request, movie),
+        "lists": access.with_cards(access.public_lists_with(movie.pk))[:MOVIE_LISTS],
     }
     return render(request, "catalog/movie.html", context)
 

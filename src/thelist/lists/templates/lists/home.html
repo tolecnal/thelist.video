@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block meta %}<meta name="description" content="{% translate 'Make movie lists and share them.' %}">{% endblock meta %}
+{% block main %}
+  <div class="space-y-12">
+    {% if user.is_authenticated %}
+      <section id="your-lists" class="space-y-4" aria-labelledby="your-lists-heading">
+        <div class="flex items-baseline justify-between">
+          <h2 id="your-lists-heading" class="text-xl font-semibold">{% translate "Your lists" %}</h2>
+          <a href="{% url 'lists:create' %}" class="rounded bg-brand-600 px-3 py-1 text-sm text-white hover:bg-brand-700">{% translate "New list" %}</a>
+        </div>
+        {% if my_lists %}
+          <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {% for list in my_lists %}{% include "lists/_list_card.html" with show_visibility=True %}{% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-sm text-zinc-500">{% translate "You have no lists yet." %}</p>
+        {% endif %}
+      </section>
+    {% endif %}
+    <section class="space-y-4" aria-labelledby="recent-heading">
+      <h1 id="recent-heading" class="text-2xl font-bold">{% translate "Recently updated lists" %}</h1>
+      {% if lists %}
+        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {% for list in lists %}{% include "lists/_list_card.html" %}{% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-sm text-zinc-500">{% translate "No public lists yet." %}</p>
+      {% endif %}
+    </section>
+  </div>
+{% endblock main %}
