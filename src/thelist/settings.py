@@ -103,7 +103,10 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_DIRS = [PACKAGE_DIR / "static", BASE_DIR / "build" / "static"]
+# build/static holds compiled Tailwind CSS; it only exists after the CSS build step.
+STATICFILES_DIRS = [
+    d for d in (PACKAGE_DIR / "static", BASE_DIR / "build" / "static") if d.exists()
+]
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(env.str("MEDIA_ROOT", default="/data/media"))
 STORAGES = {

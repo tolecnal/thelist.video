@@ -15,3 +15,13 @@ uv run pytest
 ```
 
 Configuration is by environment variables; see `.env.example`.
+
+Models changed? Create a migration, and make sure none are missing:
+
+```bash
+uv run python manage.py makemigrations
+uv run python manage.py makemigrations --check --dry-run   # must print "No changes detected"
+```
+
+Containers apply migrations at startup with `manage.py migrate_locked`, which holds a
+Postgres advisory lock so parallel replicas don't race.
