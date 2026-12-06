@@ -106,3 +106,10 @@ def test_third_party_includes_httpx_pillow_tmdb() -> None:
 def test_third_party_includes_sortable() -> None:
     [sortable] = [tp for tp in THIRD_PARTY if tp.name == "SortableJS"]
     assert sortable.licence == "MIT" and "1.15.7" in sortable.purpose
+
+
+def test_third_party_includes_restic_and_sentry() -> None:
+    from thelist.core.third_party import THIRD_PARTY
+
+    names = {t.name for t in THIRD_PARTY}
+    assert {"restic", "Sentry SDK"} <= names

@@ -76,6 +76,13 @@ THIRD_PARTY: list[ThirdParty] = [
         "GitHub Terms of Service",
         "Sign in with GitHub",
     ),
+    ThirdParty("restic", "https://restic.net/", "BSD-2-Clause", "Encrypted backups"),
+    ThirdParty(
+        "Sentry SDK",
+        "https://github.com/getsentry/sentry-python",
+        "MIT",
+        "Optional error tracking (off unless configured)",
+    ),
 ]
 
 

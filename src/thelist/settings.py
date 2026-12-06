@@ -336,3 +336,14 @@ LOGGING = {
     "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["stdout"], "level": env.str("LOG_LEVEL", default="INFO")},
 }
+
+# Optional error tracking (thelist.core.errors): off unless SENTRY_DSN is set.
+SENTRY_DSN = env.str("SENTRY_DSN", default="")
+if SENTRY_DSN:
+    from thelist.core.errors import init_sentry
+
+    init_sentry(
+        SENTRY_DSN,
+        env.str("SENTRY_ENVIRONMENT", default="production"),
+        env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0),
+    )
