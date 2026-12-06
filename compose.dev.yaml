@@ -6,7 +6,9 @@ services:
       DJANGO_DEBUG: "1"
     volumes:
       - ./src/thelist:/app/.venv/lib/python3.15/site-packages/thelist
-      - ./build/static:/app/build/static:ro
+      # The source mount hides the CSS baked into the image; mount the locally built one
+      # (bin/tailwindcss ... -o build/static/css/app.css --watch).
+      - ./build/static/css:/app/.venv/lib/python3.15/site-packages/thelist/static/css:ro
       - media:/data/media
   worker:
     environment:

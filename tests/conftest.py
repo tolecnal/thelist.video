@@ -30,7 +30,10 @@ def settings_prod() -> dict[str, object]:
         "'CSRF_COOKIE_SECURE', 'SECURE_HSTS_SECONDS', 'DEBUG']; "
         "print(json.dumps({n: getattr(s, n) for n in names}))"
     )
-    r = load_settings({"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB}, code=code)
+    r = load_settings(
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.movie"},
+        code=code,
+    )
     assert r.returncode == 0, r.stderr
     data = json.loads(r.stdout)
     data["SECURE_PROXY_SSL_HEADER"] = tuple(data["SECURE_PROXY_SSL_HEADER"])

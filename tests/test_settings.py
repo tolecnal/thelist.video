@@ -17,7 +17,7 @@ def test_secret_file_is_read(tmp_path) -> None:
     f = tmp_path / "sk"
     f.write_text("s" * 50 + "\n")
     r = load_settings(
-        {"SECRET_KEY_FILE": str(f), "DATABASE_URL": PROD_DB},
+        {"SECRET_KEY_FILE": str(f), "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "x"},
         code="import django; django.setup(); from django.conf import settings; "
         "print(settings.SECRET_KEY)",
     )
@@ -42,9 +42,41 @@ def test_forwarded_https_not_redirected(client, settings) -> None:
 
 def test_static_root_from_env() -> None:
     r = load_settings(
-        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "STATIC_ROOT": "/app/staticfiles"},
+        {
+            "SECRET_KEY": "k" * 50,
+            "DATABASE_URL": PROD_DB,
+            "ALLOWED_HOSTS": "x",
+            "STATIC_ROOT": "/app/staticfiles",
+        },
         code="import django; django.setup(); from django.conf import settings; "
         "print(settings.STATIC_ROOT)",
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "/app/staticfiles"
+
+
+def test_database_uses_pool_not_persistent_connections(settings) -> None:
+    db = settings.DATABASES["default"]
+    assert db["CONN_MAX_AGE"] == 0
+    assert db["OPTIONS"]["pool"]["timeout"] <= 1.5
+    assert db["OPTIONS"]["connect_timeout"] == 2
+
+
+def test_loopback_hosts_always_allowed_for_container_healthcheck() -> None:
+    code = (
+        "import django; django.setup(); from django.conf import settings; "
+        "print(','.join(settings.ALLOWED_HOSTS))"
+    )
+    r = load_settings(
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.movie"},
+        code=code,
+    )
+    assert r.returncode == 0, r.stderr
+    hosts = r.stdout.strip().split(",")
+    assert {"thelist.movie", "127.0.0.1", "localhost"} <= set(hosts)
+
+
+def test_empty_allowed_hosts_in_production_fails() -> None:
+    r = load_settings({"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB})
+    assert r.returncode != 0
+    assert "ImproperlyConfigured" in r.stderr and "ALLOWED_HOSTS" in r.stderr

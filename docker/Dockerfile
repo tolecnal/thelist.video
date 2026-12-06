@@ -3,15 +3,20 @@
 # ---- Stage 1: compile Tailwind CSS with the standalone CLI (no Node in the final image)
 FROM debian:trixie-slim AS css
 ARG TAILWIND_VERSION=4.3.5
+# From the release's sha256sums.txt; update together with TAILWIND_VERSION.
+ARG TAILWIND_SHA256_X64=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
+ARG TAILWIND_SHA256_ARM64=ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad
 ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
- && arch="$([ "$TARGETARCH" = "arm64" ] && echo arm64 || echo x64)" \
+ && if [ "$TARGETARCH" = "arm64" ]; then arch=arm64; sum="$TAILWIND_SHA256_ARM64"; \
+    else arch=x64; sum="$TAILWIND_SHA256_X64"; fi \
  && curl -fsSLo /usr/local/bin/tailwindcss \
     "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-${arch}" \
+ && echo "${sum}  /usr/local/bin/tailwindcss" | sha256sum -c - \
  && chmod +x /usr/local/bin/tailwindcss
 WORKDIR /src
 COPY assets ./assets
@@ -40,7 +45,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
  && find /app/.venv/lib/python3.15/site-packages/django -mindepth 1 -type d -path '*/locale/*' \
       -prune ! -name en ! -name __pycache__ -exec rm -rf {} +
 COPY manage.py ./
-RUN SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build \
+RUN SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build ALLOWED_HOSTS=build \
     STATIC_ROOT=/app/staticfiles /app/.venv/bin/python manage.py collectstatic --noinput
 
 # ---- Stage 3: runtime

@@ -794,7 +794,7 @@ dependencies = [
     { name = "django-environ" },
     { name = "granian" },
     { name = "procrastinate", extra = ["django"] },
-    { name = "psycopg", extra = ["binary"] },
+    { name = "psycopg", extra = ["binary", "pool"] },
     { name = "redis" },
     { name = "whitenoise" },
 ]
@@ -819,7 +819,7 @@ requires-dist = [
     { name = "django-environ", specifier = ">=0.14.0" },
     { name = "granian", specifier = ">=2.8.10" },
     { name = "procrastinate", extras = ["django"], specifier = ">=3.12.0" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
     { name = "redis", specifier = ">=8.2.0" },
     { name = "whitenoise", specifier = ">=6.12.0" },
 ]

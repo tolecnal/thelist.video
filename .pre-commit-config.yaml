@@ -46,7 +46,7 @@ repos:
         files: \.py$
       - id: mypy
         name: mypy
-        entry: env SECRET_KEY=pre-commit DATABASE_URL=postgres://u:p@localhost/x uv run mypy src
+        entry: env DJANGO_DEBUG=1 SECRET_KEY=pre-commit DATABASE_URL=postgres://u:p@localhost/x uv run mypy src
         language: system
         pass_filenames: false
         files: \.py$
