@@ -1,16 +1,41 @@
+from allauth.socialaccount.models import SocialAccount
+from django import forms
+from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.translation import gettext as _
 
 from thelist.accounts.consent import record_acceptance
 from thelist.accounts.forms import ConsentForm
+from thelist.accounts.models import User
+
+PROVIDER_NAMES = {"google": "Google", "github": "GitHub"}
+
+
+class DisplayNameForm(forms.ModelForm):  # type: ignore[type-arg]
+    class Meta:
+        model = User
+        fields = ("display_name",)
 
 
 @login_required
 def account_settings(request: HttpRequest) -> HttpResponse:
-    return render(request, "accounts/settings.html")
+    user = request.user
+    form = DisplayNameForm(request.POST or None, instance=user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, _("Display name saved."))
+        return HttpResponseRedirect(reverse("accounts:settings"))
+    linked = set(SocialAccount.objects.filter(user=user).values_list("provider", flat=True))
+    providers = [
+        {"id": pid, "name": PROVIDER_NAMES.get(pid, pid.title()), "linked": pid in linked}
+        for pid in settings.SOCIALACCOUNT_PROVIDERS
+    ]
+    return render(request, "accounts/settings.html", {"form": form, "providers": providers})
 
 
 @login_required

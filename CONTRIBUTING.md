@@ -40,3 +40,15 @@ against the new schema:
 3. *Contract*: drop old columns only in a later release, once no running code reads them.
 
 CI fails if a model change has no migration (`makemigrations --check --dry-run`).
+
+## Rotating the encryption key
+
+1. Generate a new key and put it **first** in `FIELD_ENCRYPTION_KEYS` (keep the old one after it).
+2. Deploy.
+3. Run `docker compose run --rm app manage rotate_encryption_keys`.
+4. Remove the old key from `FIELD_ENCRYPTION_KEYS` and deploy again.
+
+## Policy changes
+
+Changing the privacy policy or terms? Bump `POLICY_VERSION` in `src/thelist/settings.py`.
+Signed-in users are asked to accept the new version before they can continue.

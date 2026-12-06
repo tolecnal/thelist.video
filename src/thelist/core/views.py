@@ -6,7 +6,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils.translation import gettext as _
 
-from thelist.core.third_party import THIRD_PARTY
+from thelist.core.third_party import third_party_entries
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ def readyz(request: HttpRequest) -> JsonResponse:
 
 
 def about(request: HttpRequest) -> HttpResponse:
-    return render(request, "core/about.html", {"third_party": THIRD_PARTY})
+    return render(request, "core/about.html", {"third_party": third_party_entries()})
 
 
 def privacy(request: HttpRequest) -> HttpResponse:

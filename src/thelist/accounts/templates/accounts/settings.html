@@ -1,6 +1,64 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n socialaccount %}
 {% block title %}{% translate "Account settings" %} · thelist.movie{% endblock %}
 {% block main %}
-  <h1 class="text-3xl font-bold tracking-tight">{% translate "Account settings" %}</h1>
+  <div class="mx-auto max-w-2xl space-y-8">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Account settings" %}</h1>
+    {% if messages %}
+      <ul class="space-y-2">
+        {% for message in messages %}
+          <li class="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-2 text-sm dark:border-zinc-800 dark:bg-zinc-900">{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+      <h2 class="text-lg font-semibold">{% translate "Profile" %}</h2>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">
+        {% translate "Your display name is shown on your public lists. Your email address is never shown." %}
+      </p>
+      <form method="post" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+        {% csrf_token %}
+        <div class="flex-1 space-y-1">
+          <label for="{{ form.display_name.id_for_label }}" class="block text-sm font-medium">{% translate "Display name" %}</label>
+          <input type="text"
+                 name="display_name"
+                 id="{{ form.display_name.id_for_label }}"
+                 maxlength="60"
+                 value="{{ form.display_name.value|default:'' }}"
+                 placeholder="{{ user.public_name }}"
+                 class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+          {% if form.display_name.errors %}<div class="text-sm text-red-600">{{ form.display_name.errors }}</div>{% endif %}
+        </div>
+        <button type="submit" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">{% translate "Save" %}</button>
+      </form>
+    </section>
+    <section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+      <h2 class="text-lg font-semibold">{% translate "Sign-in methods" %}</h2>
+      <ul class="space-y-2 text-sm">
+        {% for p in providers %}
+          <li class="flex items-center justify-between gap-4">
+            <span>{{ p.name }}</span>
+            {% if p.linked %}
+              <span class="text-zinc-500">{% translate "Connected" %}</span>
+            {% else %}
+              <a class="text-brand-600 hover:underline" href="{% provider_login_url p.id process='connect' %}">{% blocktranslate with name=p.name %}Connect {{ name }}{% endblocktranslate %}</a>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="flex flex-wrap gap-4 text-sm">
+        <a class="text-brand-600 hover:underline" href="{% url 'mfa_index' %}">{% translate "Passkeys and two-factor authentication" %}</a>
+        <a class="text-brand-600 hover:underline" href="{% url 'socialaccount_connections' %}">{% translate "Manage connected accounts" %}</a>
+        <a class="text-brand-600 hover:underline" href="{% url 'account_email' %}">{% translate "Email addresses" %}</a>
+      </div>
+    </section>
+    <section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+      <h2 class="text-lg font-semibold">{% translate "Your data" %}</h2>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Coming in a later release." %}</p>
+      <div class="flex flex-wrap gap-3">
+        <button type="button" disabled class="cursor-not-allowed rounded-lg border border-zinc-300 px-4 py-2 text-sm opacity-60 dark:border-zinc-700">{% translate "Download my data" %}</button>
+        <button type="button" disabled class="cursor-not-allowed rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 opacity-60 dark:border-red-800 dark:text-red-300">{% translate "Delete account" %}</button>
+      </div>
+    </section>
+  </div>
 {% endblock main %}

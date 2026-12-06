@@ -173,6 +173,8 @@ MAILERS: dict[str, dict[str, Any]] = {
 ANYMAIL: dict[str, Any] = json.loads(env_secret("ANYMAIL_JSON") or "{}")
 DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.movie <no-reply@thelist.movie>")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
+# Shown on the About page (and later the privacy policy) as the mail data processor.
+MAIL_PROVIDER_NAME = env.str("MAIL_PROVIDER_NAME", default="SMTP server")
 
 AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
 
