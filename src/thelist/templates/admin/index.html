@@ -1,0 +1,6 @@
+{% extends "admin/index.html" %}
+{% load static %}
+{% block content %}
+  <p><a href="{% url 'admin:dashboard' %}" class="button">Dashboard</a></p>
+  {{ block.super }}
+{% endblock %}
