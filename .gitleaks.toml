@@ -1,0 +1,9 @@
+title = "thelist gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example and test-only values"
+paths = ['''\.env\.example$''']
+regexes = ['''test-secret-key-not-for-production-use''']

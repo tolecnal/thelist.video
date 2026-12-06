@@ -1,0 +1,52 @@
+# Mirrors the GitLab CI lint and secret checks. Install: uv run pre-commit install
+# Vendored upstream files stay byte-identical.
+exclude: ^src/thelist/static/(vendor/|img/)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-added-large-files
+      - id: detect-private-key
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: https://github.com/djlint/djLint
+    rev: v1.54.5
+    hooks:
+      - id: djlint-django
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.15.1
+    hooks:
+      - id: hadolint-docker
+  - repo: local
+    hooks:
+      - id: makemigrations-check
+        name: django migrations are up to date
+        entry: >-
+          env DJANGO_DEBUG=1 SECRET_KEY=pre-commit DATABASE_URL=postgres://u:p@localhost/x
+          uv run python manage.py makemigrations --check --dry-run
+        language: system
+        pass_filenames: false
+        files: \.py$
+      - id: mypy
+        name: mypy
+        entry: env SECRET_KEY=pre-commit DATABASE_URL=postgres://u:p@localhost/x uv run mypy src
+        language: system
+        pass_filenames: false
+        files: \.py$

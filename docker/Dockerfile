@@ -50,7 +50,12 @@ ENV PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     STATIC_ROOT=/app/staticfiles \
     MEDIA_ROOT=/data/media
-RUN addgroup -g 10001 app \
+# Patch OS packages; drop pip/ensurepip (not needed at runtime, and their vendored libs carry CVEs).
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache \
+ && python -m pip uninstall -y --root-user-action=ignore pip \
+ && rm -rf /usr/local/lib/python3.15/ensurepip \
+ && addgroup -g 10001 app \
  && adduser -u 10001 -G app -H -D -s /sbin/nologin app \
  && mkdir -p /data/media \
  && chown app:app /data/media
