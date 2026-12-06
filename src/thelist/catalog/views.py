@@ -64,4 +64,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
     )
     if slug != movie.slug:
         return HttpResponsePermanentRedirect(movie.get_absolute_url())
-    return render(request, "catalog/movie.html", {"movie": movie})
+    hours, minutes = divmod(movie.runtime or 0, 60)
+    return render(
+        request, "catalog/movie.html", {"movie": movie, "hours": hours, "minutes": minutes}
+    )

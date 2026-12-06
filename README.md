@@ -71,3 +71,20 @@ uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_
 Admins: list their email addresses in `ADMIN_EMAILS` (or add them under *Admin allowlist* in the
 admin). They must have verified that address and set up a passkey or authenticator app;
 everyone else gets a 404 on `/admin/`.
+
+## TMDB setup
+
+Movie data and posters come from [TMDB](https://www.themoviedb.org/). Create a free account,
+request an API key under **Settings → API**, and copy the **API Read Access Token** (the long
+one, not the short "API key") into `TMDB_READ_TOKEN` in `.env`.
+
+- The free API is for non-commercial use. Ads, subscriptions or affiliate links need a
+  commercial agreement with TMDB first.
+- All TMDB traffic goes through `thelist.catalog.tmdb`, limited to 20 requests/second by
+  default. Admins can change that, the refresh interval (7 days) and the search rate limit
+  (30/minute) under **Site settings** in the admin.
+- Posters are downloaded once and served from `MEDIA_ROOT` in AVIF, WebP and JPEG; pages never
+  load images from TMDB.
+- The worker refreshes cached movies daily from TMDB's changes feed and re-checks every movie
+  within the refresh interval. Movies TMDB has removed are flagged under **Movies** in the
+  admin (filter "TMDB missing"), never deleted.

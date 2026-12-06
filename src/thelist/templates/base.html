@@ -26,6 +26,7 @@
         <nav class="flex items-center gap-4 text-sm">
           {% block nav %}{% endblock %}
           {% if user.is_authenticated %}
+            <a href="{% url 'catalog:search' %}" class="hover:text-brand-600">{% translate "Search" %}</a>
             <a href="{% url 'accounts:settings' %}" class="hover:text-brand-600">{{ user.public_name }}</a>
             <form method="post" action="{% url 'account_logout' %}">
               {% csrf_token %}

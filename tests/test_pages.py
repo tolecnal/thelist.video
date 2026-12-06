@@ -96,3 +96,8 @@ def test_mail_provider_entry_uses_configured_name(client, settings) -> None:
     settings.MAIL_PROVIDER_NAME = "Postmark"
     html = client.get("/about/").content.decode()
     assert "Postmark" in html
+
+
+def test_third_party_includes_httpx_pillow_tmdb() -> None:
+    names = {tp.name for tp in THIRD_PARTY}
+    assert {"httpx", "Pillow", "TMDB"} <= names

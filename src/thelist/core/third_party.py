@@ -47,6 +47,10 @@ THIRD_PARTY: list[ThirdParty] = [
         "Apache-2.0 OR BSD-3-Clause",
         "Encrypting stored secrets",
     ),
+    ThirdParty("httpx", "https://www.python-httpx.org/", "BSD-3-Clause", "Talking to the TMDB API"),
+    ThirdParty(
+        "Pillow", "https://python-pillow.github.io/", "MIT-CMU", "Poster images (AVIF, WebP)"
+    ),
     ThirdParty("django-anymail", "https://anymail.dev/", "BSD-3-Clause", "Email delivery"),
     ThirdParty(
         "Google Sign-In",
