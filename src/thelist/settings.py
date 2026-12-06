@@ -77,6 +77,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.sitemaps",
     "django.contrib.humanize",
     "procrastinate.contrib.django",
     "anymail",
@@ -89,6 +90,7 @@ INSTALLED_APPS = [
     "thelist.accounts",
     "thelist.core",
     "thelist.catalog",
+    "thelist.lists",
     "thelist.mail",
 ]
 

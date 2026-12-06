@@ -101,3 +101,8 @@ def test_mail_provider_entry_uses_configured_name(client, settings) -> None:
 def test_third_party_includes_httpx_pillow_tmdb() -> None:
     names = {tp.name for tp in THIRD_PARTY}
     assert {"httpx", "Pillow", "TMDB"} <= names
+
+
+def test_third_party_includes_sortable() -> None:
+    [sortable] = [tp for tp in THIRD_PARTY if tp.name == "SortableJS"]
+    assert sortable.licence == "MIT" and "1.15.7" in sortable.purpose

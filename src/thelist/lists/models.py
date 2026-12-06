@@ -1,0 +1,92 @@
+"""Movie lists (spec §9). Who may see a list is decided only in thelist.lists.access."""
+
+import secrets
+from typing import Any
+
+from django.conf import settings
+from django.db import models
+from django.urls import reverse
+from django.utils.text import slugify
+
+from thelist.catalog.models import Movie, Poster
+
+_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
+
+
+def new_short_id() -> str:
+    return "".join(secrets.choice(_ALPHABET) for _ in range(8))
+
+
+def new_share_token() -> str:
+    return secrets.token_urlsafe(16)
+
+
+class MovieList(models.Model):
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public"
+        UNLISTED = "unlisted", "Unlisted (anyone with the link)"
+        PRIVATE = "private", "Private (only you)"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lists"
+    )
+    title = models.CharField(max_length=120)
+    slug = models.SlugField(max_length=80, blank=True)
+    short_id = models.CharField(max_length=8, unique=True, default=new_short_id, editable=False)
+    description = models.TextField(max_length=2000, blank=True)
+    visibility = models.CharField(
+        max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE
+    )
+    share_token = models.CharField(
+        max_length=40, unique=True, default=new_share_token, editable=False
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+    og_image = models.CharField(max_length=200, blank=True)
+    og_hash = models.CharField(max_length=64, blank=True)
+
+    def __str__(self) -> str:
+        return self.title
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.slug = slugify(self.title)[:80].strip("-") or "list"
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self) -> str:
+        return reverse("lists:detail", kwargs={"slug": self.slug, "short_id": self.short_id})
+
+    def share_url(self) -> str:
+        return reverse("lists:shared", kwargs={"token": self.share_token})
+
+    def canonical_url(self) -> str:
+        if self.visibility == self.Visibility.UNLISTED:
+            return self.share_url()
+        return self.get_absolute_url()
+
+    def regenerate_token(self) -> None:
+        self.share_token = new_share_token()
+        self.save(update_fields=["share_token", "updated_at"])
+
+
+class ListItem(models.Model):
+    list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="items")
+    movie = models.ForeignKey(Movie, on_delete=models.PROTECT, related_name="list_items")
+    position = models.PositiveIntegerField(default=0)
+    note = models.CharField(max_length=500, blank=True)
+    poster = models.ForeignKey(
+        Poster, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "pk")
+        constraints = (
+            models.UniqueConstraint(fields=("list", "movie"), name="listitem_unique_movie"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.list_id}#{self.position}: {self.movie_id}"
+
+    @property
+    def display_poster(self) -> Poster | None:
+        return self.poster or self.movie.default_poster

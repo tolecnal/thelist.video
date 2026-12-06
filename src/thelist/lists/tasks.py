@@ -1,0 +1,78 @@
+"""Background work for lists: link-preview images (spec §15)."""
+
+import contextlib
+import logging
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from procrastinate.contrib.django import app
+from procrastinate.exceptions import AlreadyEnqueued
+
+from thelist.lists import og
+from thelist.lists.models import MovieList
+
+logger = logging.getLogger(__name__)
+
+
+def _remove_file(name: str) -> None:
+    if name:
+        with contextlib.suppress(Exception):
+            default_storage.delete(name)
+
+
+def delete_og(lst: MovieList) -> None:
+    """Remove every preview image of the list now (private and deleted lists have none).
+
+    Goes by file name prefix, not ``lst.og_image``: a render that raced this request may
+    have written a newer file than the one this instance knows about.
+    """
+    files: list[str] = []
+    with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+        _, files = default_storage.listdir("og")
+    for name in files:
+        if name.startswith(f"{lst.short_id}-"):
+            _remove_file(f"og/{name}")
+    MovieList.objects.filter(pk=lst.pk).update(og_image="", og_hash="")
+    lst.og_image = lst.og_hash = ""
+
+
+def queue_og(lst: MovieList) -> None:
+    """Refresh the preview after commit; a private list loses its preview at once."""
+    if lst.visibility == MovieList.Visibility.PRIVATE:
+        delete_og(lst)
+        return
+
+    def _defer() -> None:
+        with contextlib.suppress(AlreadyEnqueued):
+            render_og.configure(queueing_lock=f"og-{lst.pk}").defer(list_id=lst.pk)
+
+    transaction.on_commit(_defer)
+
+
+@app.task(name="lists.render_og")
+def render_og(list_id: int) -> None:
+    lst = MovieList.objects.filter(pk=list_id).first()
+    if lst is None:
+        return
+    if lst.visibility == MovieList.Visibility.PRIVATE:
+        if lst.og_image:
+            delete_og(lst)
+        return
+    digest = og.og_hash(lst)
+    if digest == lst.og_hash and lst.og_image and default_storage.exists(lst.og_image):
+        return
+    name = default_storage.save(
+        f"og/{lst.short_id}-{digest[:12]}.jpg", ContentFile(og.render_og(lst))
+    )
+    old = lst.og_image
+    updated = (
+        MovieList.objects.filter(pk=lst.pk)
+        .exclude(visibility=MovieList.Visibility.PRIVATE)
+        .update(og_image=name, og_hash=digest)
+    )
+    if not updated:  # deleted or made private while we rendered
+        _remove_file(name)
+        return
+    if old and old != name:
+        _remove_file(old)

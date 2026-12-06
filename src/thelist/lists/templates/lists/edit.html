@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Edit" %}: {{ list.title }} · thelist.movie{% endblock %}
+{% block meta %}
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+{% endblock meta %}
+{% block main %}
+  <div class="space-y-8">
+    <div class="flex flex-wrap items-baseline justify-between gap-4">
+      <h1 class="text-2xl font-bold">{{ list.title }}</h1>
+      <a href="{{ list.canonical_url }}" class="text-sm text-brand-600 hover:underline">{% translate "View list" %}</a>
+    </div>
+    {% block editor %}
+      <section class="space-y-4" aria-labelledby="items-heading">
+        <h2 id="items-heading" class="text-lg font-semibold">{% translate "Movies" %}</h2>
+        <div class="space-y-2">
+          <label for="add-q" class="block text-sm font-medium">{% translate "Add a movie" %}</label>
+          <input id="add-q" type="search" name="q" autocomplete="off" placeholder="{% translate 'Search TMDB' %}"
+                 hx-get="{% url 'lists:item_search' short_id=list.short_id %}" hx-trigger="input changed delay:400ms, search"
+                 hx-target="#add-results" hx-sync="this:replace"
+                 class="w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700">
+          <div id="add-results" aria-live="polite"></div>
+        </div>
+        <p id="list-message" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
+        {% include "lists/_items.html" %}
+      </section>
+    {% endblock editor %}
+    <section class="space-y-4" aria-labelledby="details-heading">
+      <h2 id="details-heading" class="text-lg font-semibold">{% translate "Details" %}</h2>
+      <form method="post" class="max-w-xl space-y-4">
+        {% csrf_token %}
+        {% include "lists/_fields.html" %}
+        <button type="submit" class="rounded bg-brand-600 px-4 py-2 text-white hover:bg-brand-700">{% translate "Save" %}</button>
+      </form>
+    </section>
+    {% if list.visibility == "unlisted" %}
+      <section class="space-y-2">
+        {% include "lists/_share.html" %}
+        <form method="post" action="{% url 'lists:regenerate_token' slug=list.slug short_id=list.short_id %}">
+          {% csrf_token %}
+          <button type="submit" class="text-sm text-brand-600 hover:underline">{% translate "Get a new link (the old one stops working)" %}</button>
+        </form>
+      </section>
+    {% endif %}
+    <section class="space-y-2 border-t border-zinc-200 pt-6 dark:border-zinc-800" aria-labelledby="delete-heading">
+      <h2 id="delete-heading" class="text-lg font-semibold">{% translate "Delete list" %}</h2>
+      <form method="post" action="{% url 'lists:delete' slug=list.slug short_id=list.short_id %}" class="space-y-2">
+        {% csrf_token %}
+        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required> {% translate "Yes, delete this list and everything in it" %}</label>
+        <button type="submit" class="rounded border border-red-600 px-3 py-1 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950">{% translate "Delete" %}</button>
+      </form>
+    </section>
+  </div>
+{% endblock main %}
+{% block scripts %}
+  <script src="{% static 'vendor/sortable.min.js' %}" nonce="{{ csp_nonce }}"></script>
+{% endblock scripts %}

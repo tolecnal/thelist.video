@@ -86,6 +86,11 @@ def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
     )
     response = render(request, template, {"retry_after": retry_after}, status=429)
     response["Retry-After"] = str(retry_after)
+    if request.headers.get("HX-Request"):
+        # Show the message in the page's status area; replacing the request's own target
+        # (say, a whole list) would leave later requests with nothing to aim at.
+        response["HX-Retarget"] = "#flash"
+        response["HX-Reswap"] = "innerHTML"
     return response
 
 

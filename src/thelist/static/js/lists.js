@@ -1,0 +1,54 @@
+// List page components, registered with Alpine.js (CSP build: no inline expressions).
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("copyLink", () => ({
+    copied: false,
+    init() {
+      this.labels = { copy: this.$el.dataset.copy, copied: this.$el.dataset.copied };
+    },
+    copy() {
+      const input = this.$refs.url;
+      input.select();
+      navigator.clipboard.writeText(input.value).then(() => {
+        this.copied = true;
+        setTimeout(() => (this.copied = false), 2000);
+      });
+    },
+    label() {
+      return this.copied ? this.labels.copied : this.labels.copy;
+    },
+  }));
+
+  // Drag-to-reorder for the list editor. Move up/down buttons do the same without a mouse.
+  window.Alpine.data("sortableList", () => ({
+    init() {
+      const el = this.$el;
+      window.Sortable.create(el, {
+        handle: ".drag-handle",
+        animation: 150,
+        onEnd: (event) => {
+          if (event.oldIndex === event.newIndex) return;
+          const ids = Array.from(el.querySelectorAll(":scope > li[data-item]")).map(
+            (li) => li.dataset.item,
+          );
+          const token = document.querySelector('meta[name="csrf-token"]').content;
+          window.htmx.ajax("POST", el.dataset.url, {
+            values: { item: ids },
+            target: "#list-items",
+            swap: "outerHTML",
+            headers: { "X-CSRFToken": token },
+          });
+        },
+      });
+    },
+  }));
+
+  // Poster picker: a native <dialog>; htmx loads the grid into it.
+  window.Alpine.data("posterPicker", () => ({
+    open() {
+      this.$refs.dialog.showModal();
+    },
+    close() {
+      this.$refs.dialog.close();
+    },
+  }));
+});

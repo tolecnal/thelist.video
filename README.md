@@ -88,3 +88,41 @@ one, not the short "API key") into `TMDB_READ_TOKEN` in `.env`.
 - The worker refreshes cached movies daily from TMDB's changes feed and re-checks every movie
   within the refresh interval. Movies TMDB has removed are flagged under **Movies** in the
   admin (filter "TMDB missing"), never deleted.
+
+## Running on a LAN test box
+
+To reach the Compose stack from other machines on your network, set in `.env`
+(replace the host name and IP with yours):
+
+```
+SITE_ADDRESS=myhost, 192.168.1.20, localhost
+CADDY_GLOBAL_OPTIONS=local_certs
+CADDY_DEFAULT_SNI=192.168.1.20
+ALLOWED_HOSTS=myhost,192.168.1.20,localhost,127.0.0.1
+CSRF_TRUSTED_ORIGINS=https://myhost,https://192.168.1.20,https://localhost
+```
+
+Caddy then issues certificates from its own CA. Browsers only allow passkeys over HTTPS they
+trust and on a host *name* (not an IP), so on the machine you browse from:
+
+1. Make `myhost` resolve to the server (DNS, or a line in `/etc/hosts`).
+2. Trust Caddy's root certificate:
+   `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt thelist-root.crt`,
+   then import it into the OS or browser trust store.
+3. Open `https://myhost/`.
+
+Without `EMAIL_URL`, sign-up verification codes are printed in the worker log
+(`docker compose logs worker`).
+
+## Lists and sharing
+
+- Each list is **public** (`/l/<slug>-<id>/`, on the home page, profiles, movie pages and
+  in `sitemap.xml`), **unlisted** (`/u/<token>/`, anyone with the link, `noindex`) or
+  **private** (owner only; everyone else gets a 404). "Get a new link" in the editor
+  replaces an unlisted list's token, so a leaked link stops working.
+- Limits are site settings in the admin: `lists.max_per_user` (200), `lists.max_items`
+  (500) and the write rate `ratelimit.write` (60/m).
+- Link previews: the worker renders a 1200x630 image (`media/og/`) for public and unlisted
+  lists whenever the title or the first four movies or posters change, and deletes it when
+  a list goes private or is deleted. To rebuild one by hand:
+  `docker compose exec app python manage.py shell -c "from thelist.lists.tasks import render_og; render_og(list_id=<pk>)"`.

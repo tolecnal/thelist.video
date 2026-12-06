@@ -1,0 +1,299 @@
+"""List editor actions on items. Every endpoint is owner-only (404 for anyone else)."""
+
+from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseRedirect,
+)
+from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from thelist.catalog.importer import AdultTitleRejected, import_movie
+from thelist.catalog.models import Movie, Poster
+from thelist.catalog.search import search_movies
+from thelist.catalog.tasks import ensure_posters
+from thelist.catalog.tmdb import TmdbError
+from thelist.core.ratelimit import ratelimit
+from thelist.core.site_settings import get_setting
+from thelist.lists import access
+from thelist.lists.forms import NoteForm
+from thelist.lists.models import ListItem, MovieList
+from thelist.lists.og import OG_ITEMS
+from thelist.lists.tasks import queue_og
+
+BUSY = _("TMDB is busy right now. Please try again in a moment.")
+
+
+class ListFull(Exception):
+    pass
+
+
+class AlreadyInList(Exception):
+    pass
+
+
+def _touch(lst: MovieList) -> None:
+    MovieList.objects.filter(pk=lst.pk).update(updated_at=timezone.now())
+
+
+def add_movie(lst: MovieList, movie: Movie) -> ListItem:
+    """Append ``movie`` to the end of ``lst``. Raises ListFull or AlreadyInList."""
+    with transaction.atomic():
+        # Lock the list so concurrent adds can't both pass the limit or share a position.
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        if lst.items.filter(movie=movie).exists():
+            raise AlreadyInList
+        if lst.items.count() >= int(get_setting("lists.max_items")):
+            raise ListFull
+        last = lst.items.aggregate(m=Max("position"))["m"]
+        try:
+            with transaction.atomic():
+                item = ListItem.objects.create(
+                    list=lst, movie=movie, position=0 if last is None else last + 1
+                )
+        except IntegrityError as e:
+            raise AlreadyInList from e
+    _touch(lst)
+    return item
+
+
+def renumber(lst: MovieList) -> None:
+    """Make positions 0..n-1 in the current order."""
+    items = list(lst.items.all())
+    for i, item in enumerate(items):
+        item.position = i
+    ListItem.objects.bulk_update(items, ["position"])
+
+
+def _is_htmx(request: HttpRequest) -> bool:
+    return bool(request.headers.get("HX-Request"))
+
+
+def _items_response(
+    request: HttpRequest, lst: MovieList, message: str = "", status: int = 200
+) -> HttpResponse:
+    if not _is_htmx(request):
+        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+    context = {
+        "list": lst,
+        "items": access.visible_items(lst),
+        "editing": True,
+        "partial": True,
+        "message": message,
+    }
+    return render(request, "lists/_items.html", context, status=status)
+
+
+@login_required
+@require_GET
+@ratelimit("search", "ratelimit.search")
+def search(request: HttpRequest, short_id: str) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    q = request.GET.get("q", "")
+    status, error, results = 200, None, []
+    try:
+        results = search_movies(q)
+    except TmdbError:
+        status, error = 503, BUSY
+    in_list = set(lst.items.values_list("movie__tmdb_id", flat=True))
+    context = {"list": lst, "q": q, "results": results, "error": error, "in_list": in_list}
+    return render(request, "lists/_add_results.html", context, status=status)
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def add(request: HttpRequest, short_id: str) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    try:
+        tmdb_id = int(request.POST.get("tmdb_id", ""))
+    except ValueError:
+        return HttpResponseBadRequest()
+    try:
+        movie = import_movie(tmdb_id)
+    except AdultTitleRejected:
+        return _items_response(request, lst, _("This title can't be added."))
+    except TmdbError:
+        return _items_response(request, lst, BUSY, status=503)
+    try:
+        add_movie(lst, movie)
+    except AlreadyInList:
+        message = _("%(title)s is already in this list.") % {"title": movie.title}
+        return _items_response(request, lst, message)
+    except ListFull:
+        limit = int(get_setting("lists.max_items"))
+        return _items_response(
+            request, lst, _("A list can hold at most %(n)d movies.") % {"n": limit}
+        )
+    queue_og(lst)
+    return _items_response(request, lst, _("Added %(title)s.") % {"title": movie.title})
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def remove(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        item = get_object_or_404(ListItem.objects.select_related("movie"), pk=item_id, list=lst)
+        item.delete()
+        renumber(lst)
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst, _("Removed %(title)s.") % {"title": item.movie.title})
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst = access.get_owned_list(request.user, short_id)
+    item = get_object_or_404(
+        ListItem.objects.select_related("movie__default_poster", "poster"), pk=item_id, list=lst
+    )
+    form = NoteForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest(_("A note can be at most 500 characters."))
+    item.note = form.cleaned_data["note"]
+    item.save(update_fields=["note"])
+    _touch(lst)
+    if not _is_htmx(request):
+        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+
+
+def _ordered_ids(raw: list[str]) -> list[int] | None:
+    if not raw or not all(v.isdigit() for v in raw):
+        return None
+    ids = [int(v) for v in raw]
+    return ids if len(set(ids)) == len(ids) else None
+
+
+def _save_order(items: list[ListItem]) -> None:
+    for i, item in enumerate(items):
+        item.position = i
+    ListItem.objects.bulk_update(items, ["position"])
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def order(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Set the whole order at once. The ids must be exactly this list's items."""
+    lst = access.get_owned_list(request.user, short_id)
+    ids = _ordered_ids(request.POST.getlist("item"))
+    if ids is None:
+        return HttpResponseBadRequest()
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        items = lst.items.select_related("movie").in_bulk()
+        # The editor only shows visible items; hidden (adult-flagged) ones keep their
+        # relative order at the end.
+        hidden = [i for i in lst.items.filter(movie__is_adult=True)]
+        if set(ids) != set(items) - {h.pk for h in hidden}:
+            return HttpResponseBadRequest()
+        _save_order([items[i] for i in ids] + hidden)
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst)
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def move(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    """Keyboard-friendly reordering: swap an item with its neighbour."""
+    lst = access.get_owned_list(request.user, short_id)
+    step = {"up": -1, "down": 1}.get(request.POST.get("direction", ""))
+    if step is None:
+        return HttpResponseBadRequest()
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        items = list(lst.items.all())
+        index = next((i for i, it in enumerate(items) if it.pk == item_id), None)
+        if index is None:
+            raise Http404
+        target = index + step
+        if 0 <= target < len(items):
+            items[index], items[target] = items[target], items[index]
+        _save_order(items)
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst)
+
+
+PICKER_MAX = 60
+
+
+def _picker_item(request: HttpRequest, short_id: str, item_id: int) -> tuple[MovieList, ListItem]:
+    lst = access.get_owned_list(request.user, short_id)
+    item = get_object_or_404(
+        ListItem.objects.select_related("movie__default_poster", "poster"), pk=item_id, list=lst
+    )
+    return lst, item
+
+
+def _picker(request: HttpRequest, lst: MovieList, item: ListItem) -> HttpResponse:
+    options = (
+        item.movie.posters.exclude(status=Poster.Status.FAILED)
+        .filter(Q(tmdb_removed=False) | Q(pk=item.poster_id))
+        .order_by("-vote_average", "pk")[:PICKER_MAX]
+    )
+    context = {
+        "list": lst,
+        "item": item,
+        "options": options,
+        "pending": any(p.status == Poster.Status.PENDING for p in options),
+    }
+    return render(request, "lists/_poster_picker.html", context)
+
+
+@ratelimit("search", "ratelimit.search")
+def _open_picker(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst, item = _picker_item(request, short_id, item_id)
+    ensure_posters(item.movie)
+    return _picker(request, lst, item)
+
+
+@ratelimit("write", "ratelimit.write")
+def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    lst, item = _picker_item(request, short_id, item_id)
+    value = request.POST.get("poster", "")
+    if value == "default":
+        item.poster = None
+    else:
+        chosen = (
+            item.movie.posters.filter(pk=int(value), status=Poster.Status.READY).first()
+            if value.isdigit()
+            else None
+        )
+        if chosen is None:
+            return HttpResponseBadRequest()
+        item.poster = chosen
+    item.save(update_fields=["poster"])
+    _touch(lst)
+    if lst.items.filter(position__lt=item.position).count() < OG_ITEMS:
+        queue_og(lst)
+    if not _is_htmx(request):
+        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def posters(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    """GET: the poster grid for one item (``?poll=1`` re-polls while posters download,
+    without queueing downloads again). POST: choose one, or ``default``."""
+    if request.method == "POST":
+        return _choose_poster(request, short_id, item_id)
+    if "poll" in request.GET:
+        return _picker(request, *_picker_item(request, short_id, item_id))
+    return _open_picker(request, short_id, item_id)

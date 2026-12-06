@@ -10,6 +10,9 @@ DEFAULTS: dict[str, int | str] = {
     "tmdb.requests_per_second": 20,
     "catalog.refresh_interval_days": 7,
     "ratelimit.search": "30/m",
+    "ratelimit.write": "60/m",
+    "lists.max_per_user": 200,
+    "lists.max_items": 500,
 }
 
 # Keys whose value is a rate string, validated with parse_rate.

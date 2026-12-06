@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ list.title }} · thelist.movie{% endblock %}
+{% block meta %}
+  {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  {% if list.description %}<meta name="description" content="{{ list.description|truncatechars:200 }}">{% endif %}
+  {% if og %}
+    <meta property="og:site_name" content="thelist.movie">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ list.title }}">
+    <meta property="og:description" content="{{ og.description|truncatechars:200 }}">
+    <meta property="og:url" content="{{ og.url }}">
+    <meta property="og:image" content="{{ og.image }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+  {% endif %}
+{% endblock meta %}
+{% block main %}
+  <article class="space-y-6">
+    <header class="space-y-2">
+      <div class="flex flex-wrap items-baseline justify-between gap-4">
+        <h1 class="text-3xl font-bold tracking-tight">{{ list.title }}</h1>
+        {% if is_owner %}
+          <a href="{% url 'lists:edit' slug=list.slug short_id=list.short_id %}" class="text-sm text-brand-600 hover:underline">{% translate "Edit" %}</a>
+        {% endif %}
+      </div>
+      <p class="text-sm text-zinc-500">{% url 'lists:profile' user_id=list.owner_id as profile_url %}{% blocktranslate with name=list.owner.public_name %}A list by <a href="{{ profile_url }}" class="hover:underline">{{ name }}</a>{% endblocktranslate %}</p>
+      {% if list.description %}<div class="max-w-prose text-zinc-700 dark:text-zinc-300">{{ list.description|linebreaks }}</div>{% endif %}
+    </header>
+    {% if is_owner and list.visibility == "unlisted" %}{% include "lists/_share.html" %}{% endif %}
+    {% include "lists/_items.html" %}
+  </article>
+{% endblock main %}

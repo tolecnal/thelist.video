@@ -1,0 +1,20 @@
+{% load i18n %}
+{% if form.non_field_errors %}
+  <div role="alert" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{{ form.non_field_errors|join:" " }}</div>
+{% endif %}
+<div class="space-y-1">
+  <label for="{{ form.title.id_for_label }}" class="block text-sm font-medium">{% translate "Title" %}</label>
+  <input type="text" name="title" id="{{ form.title.id_for_label }}" value="{{ form.title.value|default:'' }}" maxlength="120" required class="w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700">
+  {% for e in form.title.errors %}<p class="text-sm text-red-600">{{ e }}</p>{% endfor %}
+</div>
+<div class="space-y-1">
+  <label for="{{ form.description.id_for_label }}" class="block text-sm font-medium">{% translate "Description" %}</label>
+  <textarea name="description" id="{{ form.description.id_for_label }}" rows="3" maxlength="2000" class="w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700">{{ form.description.value|default:'' }}</textarea>
+  {% for e in form.description.errors %}<p class="text-sm text-red-600">{{ e }}</p>{% endfor %}
+</div>
+<fieldset class="space-y-1">
+  <legend class="text-sm font-medium">{% translate "Who can see it" %}</legend>
+  {% for radio in form.visibility %}
+    <label class="flex items-center gap-2 text-sm">{{ radio.tag }} {{ radio.choice_label }}</label>
+  {% endfor %}
+</fieldset>
