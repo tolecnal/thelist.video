@@ -9,8 +9,11 @@ from allauth.mfa.models import Authenticator
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
+from thelist.accounts.models import User
 from thelist.core import crypto
 
 LAST_METHOD_MESSAGE = _(
@@ -33,6 +36,25 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
         others = [a for a in accounts if a.pk != account.pk]
         if not others and not _has_passkey(account.user_id):
             raise ValidationError(LAST_METHOD_MESSAGE)
+
+    def pre_social_login(self, request: HttpRequest, sociallogin: SocialLogin) -> None:
+        """Release an address held by an abandoned, never-usable account.
+
+        Someone can start a sign-up with another person's address and never confirm it.
+        When the address's owner arrives with a provider that verified it, delete that
+        account if it has no verified address and no way to sign in; the owner then signs
+        up normally. Accounts with any sign-in method are left alone.
+        """
+        if sociallogin.is_existing:
+            return
+        verified = {e.email.lower() for e in sociallogin.email_addresses if e.verified}
+        for email in verified:
+            abandoned = User.objects.filter(email__iexact=email).exclude(
+                Q(emailaddress__verified=True)
+                | Q(socialaccount__isnull=False)
+                | Q(authenticator__isnull=False)
+            )
+            abandoned.delete()
 
     def can_authenticate_by_email(self, login: SocialLogin, email: str) -> bool:
         """Only link to an existing account whose own copy of the address is verified.

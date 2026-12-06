@@ -84,5 +84,5 @@ ignore = "H006,H030"
 
 [[tool.mypy.overrides]]
 # allauth ships no type information; its adapter base classes are Any.
-module = ["thelist.accounts.adapters", "thelist.accounts.forms", "thelist.accounts.social_forms"]
+module = ["thelist.accounts.adapters", "thelist.accounts.forms", "thelist.accounts.social_forms", "thelist.accounts.login_forms", "thelist.accounts.auth_views"]
 disallow_subclassing_any = false

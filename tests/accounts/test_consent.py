@@ -10,7 +10,7 @@ CONSENT = {"age_confirmed": "on", "accept_policy": "on"}
 
 @pytest.mark.django_db
 def test_signup_requires_age_and_policy(client) -> None:
-    r = client.post("/accounts/signup/", {"email": "a@example.com"})
+    r = client.post("/accounts/signup/passkey/", {"email": "a@example.com"})
     assert r.status_code == 200
     errors = r.context["form"].errors
     assert "age_confirmed" in errors
@@ -20,7 +20,7 @@ def test_signup_requires_age_and_policy(client) -> None:
 
 @pytest.mark.django_db
 def test_signup_page_shows_consent_fields(client) -> None:
-    html = client.get("/accounts/signup/").content.decode()
+    html = client.get("/accounts/signup/passkey/").content.decode()
     assert 'name="age_confirmed"' in html
     assert 'name="accept_policy"' in html
     assert "13" in html
@@ -37,7 +37,7 @@ def test_passkey_signup_requires_consent(client) -> None:
 
 @pytest.mark.django_db
 def test_signup_records_acceptance(client) -> None:
-    client.post("/accounts/signup/", {"email": "a@example.com", **CONSENT})
+    client.post("/accounts/signup/passkey/", {"email": "a@example.com", **CONSENT})
     acc = PolicyAcceptance.objects.get(user__email="a@example.com")
     assert acc.version == settings.POLICY_VERSION
 

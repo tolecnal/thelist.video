@@ -25,7 +25,7 @@ def test_login_page_uses_site_layout(client) -> None:
 
 @pytest.mark.django_db
 def test_signup_page_has_no_password_field(client) -> None:
-    html = client.get("/accounts/signup/").content.decode()
+    html = client.get("/accounts/signup/passkey/").content.decode()
     assert 'name="email"' in html
     assert 'type="password"' not in html
 

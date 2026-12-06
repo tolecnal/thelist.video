@@ -83,3 +83,32 @@ def test_verified_provider_email_does_not_link_unverified_local_account(make_use
     squatter = make_user("victim@example.com", verified=False)
     provider_login("google", email="victim@example.com", verified=True)
     assert not SocialAccount.objects.filter(user=squatter).exists()
+
+
+@pytest.mark.django_db
+def test_verified_provider_login_releases_abandoned_unverified_account(make_user) -> None:
+    from thelist.accounts.models import User
+
+    squatter = make_user("owner@example.com", verified=False)
+    provider_login("google", email="owner@example.com", verified=True)
+    assert not User.objects.filter(pk=squatter.pk).exists()
+
+
+@pytest.mark.django_db
+def test_unverified_account_in_use_is_kept(make_user, passkey_for) -> None:
+    from thelist.accounts.models import User
+
+    holder = make_user("owner@example.com", verified=False)
+    passkey_for(holder)
+    provider_login("google", email="owner@example.com", verified=True)
+    assert User.objects.filter(pk=holder.pk).exists()
+    assert not SocialAccount.objects.filter(user=holder).exists()
+
+
+@pytest.mark.django_db
+def test_unverified_provider_login_does_not_release_account(make_user) -> None:
+    from thelist.accounts.models import User
+
+    squatter = make_user("owner@example.com", verified=False)
+    provider_login("google", email="owner@example.com", verified=False)
+    assert User.objects.filter(pk=squatter.pk).exists()

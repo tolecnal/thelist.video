@@ -233,6 +233,7 @@ ACCOUNT_LOGOUT_ON_GET = False
 
 SOCIALACCOUNT_ADAPTER = "thelist.accounts.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_STORE_TOKENS = False
+ACCOUNT_FORMS = {"login": "thelist.accounts.login_forms.LoginForm"}
 SOCIALACCOUNT_FORMS = {"disconnect": "thelist.accounts.social_forms.DisconnectForm"}
 SOCIALACCOUNT_AUTO_SIGNUP = False  # social sign-ups go through the consent form
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True

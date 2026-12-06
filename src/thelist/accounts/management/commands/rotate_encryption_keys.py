@@ -12,17 +12,22 @@ from django.db import transaction
 
 from thelist.core.crypto import rotate
 
+# allauth encrypts one value per authenticator type through MFAAdapter.encrypt.
+ENCRYPTED_FIELDS = {
+    Authenticator.Type.TOTP: "secret",
+    Authenticator.Type.RECOVERY_CODES: "seed",
+}
+
 
 class Command(BaseCommand):
-    help = "Re-encrypt stored secrets (MFA TOTP secrets) with the newest encryption key."
+    help = "Re-encrypt stored MFA secrets (TOTP keys, recovery-code seeds) with the newest key."
 
     def handle(self, *args: Any, **options: Any) -> None:
         count = 0
         with transaction.atomic():
-            for auth in Authenticator.objects.select_for_update().filter(
-                type=Authenticator.Type.TOTP
-            ):
-                auth.data["secret"] = rotate(auth.data["secret"])
+            for auth in Authenticator.objects.select_for_update().filter(type__in=ENCRYPTED_FIELDS):
+                field = ENCRYPTED_FIELDS[auth.type]
+                auth.data[field] = rotate(auth.data[field])
                 auth.save(update_fields=["data"])
                 count += 1
         self.stdout.write(f"Re-encrypted {count} secret(s).")
