@@ -41,3 +41,28 @@ def test_scrub_removes_cookies_and_auth() -> None:
     assert "cookies" not in out["request"]
     assert out["request"]["headers"] == {"Accept": "*/*"}
     assert out["user"] == {"id": 7}
+
+
+def test_sentry_collects_no_frame_locals_or_query_data() -> None:
+    code = (
+        "import django; django.setup(); import sentry_sdk; "
+        "dc = sentry_sdk.get_client().options['data_collection']; "
+        "print(dc['stack_frame_variables'], dc['database_query_data'])"
+    )
+    r = load_settings({**BASE, "SENTRY_DSN": "https://public@sentry.example.invalid/1"}, code=code)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ["False", "False"]
+
+
+def test_scrub_redacts_share_tokens() -> None:
+    from thelist.core.errors import scrub
+
+    event = {
+        "request": {"url": "https://thelist.movie/u/SeCrEtToKeN123/"},
+        "transaction": "/u/SeCrEtToKeN123/",
+        "breadcrumbs": {"values": [{"message": "GET /u/SeCrEtToKeN123/ 200"}]},
+    }
+    out = scrub(event, {})
+    assert out is not None
+    assert "SeCrEtToKeN123" not in str(out)
+    assert out["request"]["url"] == "https://thelist.movie/u/[Filtered]/"

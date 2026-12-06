@@ -30,8 +30,21 @@ q "$SCRATCH_URL" "CREATE TABLE selftest (v text); INSERT INTO selftest VALUES ('
 mkdir -p "$MEDIA_DIR/og"
 echo poster > "$MEDIA_DIR/og/sample.jpg"
 
+echo "--- the cron job's shell can load the saved environment"
+BACKUP_ENV_FILE="$WORK/cron.env" entrypoint.sh write-env
+# busybox crond runs jobs with /bin/sh (ash), not bash.
+sh -c ". '$WORK/cron.env' && [ \"\$RESTIC_REPOSITORY\" = '$RESTIC_REPOSITORY' ]" \
+  || fail "cron cannot load the saved environment"
+
+echo "--- an old snapshot from another host is pruned"
+restic init > /dev/null
+echo old | restic backup --stdin --stdin-filename db.dump --tag db --host stray \
+  --time "$(date -u -d @$(( $(date +%s) - 40 * 86400 )) '+%Y-%m-%d %H:%M:%S')" > /dev/null
+
 echo "--- backup"
 backup.sh
+[ "$(restic snapshots --host stray --json | grep -o '"short_id"' | wc -l)" -eq 0 ] \
+  || fail "40-day-old snapshot from another host survived forget"
 [ "$(q "$SCRATCH_URL" "SELECT status FROM core_backuprun ORDER BY id DESC LIMIT 1")" = success ] \
   || fail "backup run not recorded as success"
 [ "$(q "$SCRATCH_URL" "SELECT db_bytes > 0 FROM core_backuprun ORDER BY id DESC LIMIT 1")" = t ] \
@@ -39,6 +52,13 @@ backup.sh
 
 echo "--- restore refuses without RESTORE_CONFIRM"
 if RESTORE_DATABASE_URL="$SCRATCH_URL" restore.sh 2> /dev/null; then fail "restore ran unconfirmed"; fi
+
+echo "--- restoring one snapshot id alone is refused before anything changes"
+db_id="$(restic snapshots --tag db --latest 1 --json | grep -o '"short_id":"[^"]*"' | head -1 | cut -d'"' -f4)"
+if RESTORE_CONFIRM=yes RESTORE_DATABASE_URL="$SCRATCH_URL" restore.sh "$db_id" 2> /dev/null; then
+  fail "restore.sh accepted a db snapshot id without a media snapshot id"
+fi
+[ "$(q "$SCRATCH_URL" "SELECT v FROM selftest")" = hello ] || fail "refused restore changed the db"
 
 echo "--- lose data, then restore"
 q "$SCRATCH_URL" "DROP TABLE selftest"

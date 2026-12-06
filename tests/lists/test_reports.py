@@ -189,3 +189,15 @@ def test_report_survives_reporter_deletion(owner, reporter, make_list) -> None:
     gdpr.delete_account(reporter)
     rep = Report.objects.get()
     assert rep.reporter is None and rep.list == lst
+
+
+def test_export_hides_titles_of_lists_no_longer_public(owner, reporter, make_list) -> None:
+    lst = make_list(owner, "LATER-PRIVATE")
+    _report(_as(reporter), lst)
+    MovieList.objects.filter(pk=lst.pk).update(visibility=V.PRIVATE)
+    hidden = make_list(owner, "LATER-HIDDEN")
+    _report(_as(reporter), hidden)
+    moderation.hide_list(hidden, "x")
+    blob = str(gdpr.build_export(reporter)["reports_made"])
+    assert "LATER-PRIVATE" not in blob and "LATER-HIDDEN" not in blob
+    assert "(no longer public)" in blob

@@ -46,6 +46,7 @@ SUSPENDED_ALLOWED = (
     "/accounts/export/",
     "/accounts/reauthenticate/",
     "/accounts/2fa/reauthenticate/",
+    "/accounts/2fa/webauthn/reauthenticate/",
     "/privacy/",
     "/terms/",
     "/about/",
@@ -67,7 +68,7 @@ class SuspendedUserMiddleware:
         if (
             user.is_authenticated
             and getattr(user, "suspended_at", None) is not None
-            and request.path != reverse("accounts:settings")
+            and not (request.path == reverse("accounts:settings") and request.method == "GET")
             and not request.path.startswith(SUSPENDED_ALLOWED)
         ):
             target = reverse("accounts:settings")

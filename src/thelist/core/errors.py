@@ -4,9 +4,16 @@ No personal data leaves the server: no cookies, no auth headers, and of the user
 the numeric id.
 """
 
+import re
 from typing import Any
 
 SECRET_HEADERS = {"cookie", "authorization"}
+# /u/<token>/ links grant access to unlisted lists: never send the token.
+SHARE_TOKEN = re.compile(r"/u/[^/?#\s]+")
+
+
+def _redact(value: Any) -> Any:
+    return SHARE_TOKEN.sub("/u/[Filtered]", value) if isinstance(value, str) else value
 
 
 def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
@@ -15,6 +22,15 @@ def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
     headers = request.get("headers")
     if isinstance(headers, dict):
         request["headers"] = {k: v for k, v in headers.items() if k.lower() not in SECRET_HEADERS}
+    if "url" in request:
+        request["url"] = _redact(request["url"])
+    if "transaction" in event:
+        event["transaction"] = _redact(event["transaction"])
+    crumbs = event.get("breadcrumbs")
+    values = crumbs.get("values", []) if isinstance(crumbs, dict) else crumbs or []
+    for crumb in values:
+        if isinstance(crumb, dict) and "message" in crumb:
+            crumb["message"] = _redact(crumb["message"])
     user = event.get("user")
     if isinstance(user, dict):
         event["user"] = {"id": user["id"]} if "id" in user else {}
@@ -36,6 +52,8 @@ def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
             "user_info": False,
             "cookies": {"mode": "off"},
             "http_bodies": [],
+            "stack_frame_variables": False,  # locals hold emails and export payloads
+            "database_query_data": False,  # query parameters hold emails
         },
         before_send=scrub,  # type: ignore[arg-type]
         integrations=[DjangoIntegration()],

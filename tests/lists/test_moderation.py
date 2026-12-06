@@ -173,3 +173,16 @@ def test_owner_view_of_hidden_list_not_cacheable(owner, make_list) -> None:
     moderation.hide_list(lst, "x")
     r = _as(owner).get(lst.get_absolute_url())
     assert "no-store" in r["Cache-Control"] and r["X-Robots-Tag"] == "noindex, nofollow"
+
+
+def test_suspended_user_can_reach_passkey_reauthentication(owner) -> None:
+    moderation.suspend_user(owner, "x")
+    r = _as(owner).get("/accounts/2fa/webauthn/reauthenticate/")
+    assert not (r.status_code == 302 and r["Location"] == "/accounts/")
+
+
+def test_suspended_user_cannot_change_display_name(owner) -> None:
+    moderation.suspend_user(owner, "x")
+    _as(owner).post("/accounts/", {"display_name": "Spam Name"})
+    owner.refresh_from_db()
+    assert owner.display_name != "Spam Name"

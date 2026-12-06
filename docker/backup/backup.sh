@@ -5,6 +5,7 @@ set -euo pipefail
 
 : "${DATABASE_URL:?}" "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD:?}"
 MEDIA_DIR="${MEDIA_DIR:-/data/media}"
+HOST="${BACKUP_HOST:-thelist}"  # fixed: container hostnames change on every recreate
 ERR="$(mktemp)"
 RUN_ID=""
 
@@ -30,15 +31,18 @@ echo "backup: run $RUN_ID started"
 restic cat config > /dev/null 2>>"$ERR" || restic init 2>>"$ERR"
 
 # --stdin-from-command: if pg_dump fails, restic saves no snapshot and fails too.
-summary="$(restic backup --json --tag db --stdin-filename db.dump \
+summary="$(restic backup --json --host "$HOST" --tag db --stdin-filename db.dump \
   --stdin-from-command -- pg_dump -Fc "$DATABASE_URL" 2>>"$ERR" | grep '"message_type":"summary"')"
 db_bytes="$(printf '%s' "$summary" | grep -o '"total_bytes_processed":[0-9]*' | cut -d: -f2)"
 
 mkdir -p "$MEDIA_DIR"
-restic backup --tag media "$MEDIA_DIR" > /dev/null 2>>"$ERR"
+restic backup --host "$HOST" --tag media "$MEDIA_DIR" > /dev/null 2>>"$ERR"
 
-# Two --tag flags mean "db OR media"; one "db,media" flag would mean both, i.e. nothing.
-restic forget --keep-daily 30 --prune --tag db --tag media > /dev/null 2>>"$ERR"
+# One snapshot per day for 30 days (the privacy policy promises 30), grouped by tag
+# only, so snapshots made under another hostname age out too. Two --tag flags mean
+# "db OR media"; one "db,media" flag would mean both, i.e. nothing.
+restic forget --keep-within-daily 30d --group-by tags --prune --tag db --tag media \
+  > /dev/null 2>>"$ERR"
 
 printf "UPDATE core_backuprun SET status = 'success', finished_at = now(), db_bytes = :bytes WHERE id = :id;\n" \
   | sql -v bytes="${db_bytes:-0}" -v id="$RUN_ID"

@@ -12,6 +12,9 @@ case "$role" in
       --workers "${WEB_WORKERS:-2}" thelist.asgi:application
     ;;
   worker)
+    # Same advisory lock as the app: whichever starts first migrates, so periodic
+    # jobs never run against the old schema after a deploy.
+    python manage.py migrate_locked
     exec python manage.py procrastinate worker
     ;;
   manage)

@@ -7,7 +7,8 @@ The `backup` service (`docker/backup`) runs `backup.sh` every night at `BACKUP_C
 2. creates the restic repository if it does not exist yet;
 3. streams `pg_dump -Fc` into restic as `db.dump` (tag `db`);
 4. backs up the media volume (`/data/media`, tag `media`);
-5. keeps one snapshot per day for 30 days (`restic forget --keep-daily 30 --prune`);
+5. keeps one snapshot per day for 30 days and removes older ones
+   (`restic forget --keep-within-daily 30d --group-by tags --prune`);
 6. marks the row `success` with the dump size, or `failed` with the end of the error output.
 
 restic encrypts everything client-side with `RESTIC_PASSWORD` before it leaves the host.
@@ -52,8 +53,9 @@ docker compose run --rm backup selftest.sh
 1. Install Docker, clone the repository, and copy the old `.env` (or write a new one
    with the same `RESTIC_*` and `AWS_*` values and the same `SECRET_KEY`).
 2. Start only the database: `docker compose up -d postgres`.
-3. Restore the database and the media volume from the latest snapshot (or pass a
-   snapshot id from `restic snapshots` as the argument):
+3. Restore the database and the media volume from the latest snapshots. To go back
+   further, pass two ids from `restic snapshots`: a `db` snapshot and a `media`
+   snapshot (`restore.sh <db-id> <media-id>`); both are checked before anything changes:
 
    ```sh
    docker compose run --rm \
@@ -61,7 +63,7 @@ docker compose run --rm backup selftest.sh
      -e RESTORE_DATABASE_URL="$(grep ^DATABASE_URL= .env | cut -d= -f2-)" \
      -e RESTORE_TARGET=/restore \
      -v thelist_media:/restore/data/media \
-     backup restore.sh latest
+     backup restore.sh
    ```
 
    `restore.sh` refuses to run without `RESTORE_CONFIRM=yes`: it replaces what is in
