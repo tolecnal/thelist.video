@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ heading }} · thelist.movie{% endblock %}
+{% block main %}
+  <article class="prose-legal mx-auto max-w-prose space-y-6 leading-relaxed">
+    <header class="space-y-2">
+      <h1 class="text-3xl font-bold tracking-tight">{{ heading }}</h1>
+      <p class="text-sm text-zinc-500">{% blocktranslate %}Version {{ version }}{% endblocktranslate %}</p>
+      <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        {% translate "This text is a general starting point written for an EU/EEA audience. It is not legal advice." %}
+      </p>
+    </header>
+    {% block legal %}{% endblock legal %}
+  </article>
+{% endblock main %}

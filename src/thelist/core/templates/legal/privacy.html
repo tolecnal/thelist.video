@@ -1,0 +1,61 @@
+{% extends "legal/_base.html" %}
+{% load i18n %}
+{% block legal %}
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Who is responsible" %}</h2>
+    <p>{% translate "thelist.movie is run by a private individual based in Norway, who is the data controller for the personal data described here." %}
+      {% blocktranslate with email=contact_email %}You can reach the controller at <a class="text-brand-600 hover:underline" href="mailto:{{ email }}">{{ email }}</a>.{% endblocktranslate %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "What we store and why" %}</h2>
+    <ul class="list-disc space-y-1 pl-6">
+      <li>{% translate "Your account: email address, display name, when you joined and last signed in. Needed to provide the service (contract)." %}</li>
+      <li>{% translate "How you sign in: the Google or GitHub account id you linked, and your passkeys (public keys only) or other two-factor devices. Needed to sign you in securely (contract)." %}</li>
+      <li>{% translate "Your lists, the movies in them, your notes and poster choices, and whether each list is public, unlisted or private (contract)." %}</li>
+      <li>{% translate "Which version of this policy and the terms you accepted, and when (legal obligation and contract)." %}</li>
+      <li>{% translate "Reports you send about lists, kept so moderators can act on them (legitimate interest in keeping the site safe)." %}</li>
+      <li>{% translate "Short-lived security data such as rate-limit counters, which expire within minutes (legitimate interest in preventing abuse)." %}</li>
+    </ul>
+    <p>{% translate "Your email address is never shown to other people. Public lists show your display name only." %}</p>
+    <p>{% translate "You must be 13 or older to create an account." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Cookies" %}</h2>
+    <p>{% translate "We only use strictly necessary cookies: one to keep you signed in and one to protect forms (CSRF). There are no analytics, advertising or tracking cookies, so there is no cookie banner." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Logs and metrics" %}</h2>
+    <p>{% translate "We measure how fast pages and our calls to TMDB are, per minute, without any user identifiers or IP addresses. Where an IP address appears in a log it is shortened first (the last part is removed). Metrics are kept for 90 days." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Who processes data for us" %}</h2>
+    <ul class="list-disc space-y-1 pl-6">
+      <li>{% translate "Our hosting provider, which runs the servers and stores the database." %}</li>
+      <li>{% translate "Our backup storage provider, which holds encrypted backups. Backups are kept for 30 days." %}</li>
+      <li>{% translate "Google and GitHub, if you choose to sign in with them (identity providers)." %}</li>
+      <li>{% translate "TMDB (The Movie Database), from which we fetch movie data and posters. We do not send them your personal data." %}</li>
+      <li>{% translate "Our email provider, which delivers sign-up codes and account notices." %}</li>
+      <li>{% translate "An error-tracking service, if enabled, which receives technical error reports without personal data." %}</li>
+    </ul>
+    <p>{% translate "Some of these providers may process data outside the EU/EEA. Where they do, they rely on the European Commission's standard contractual clauses or an adequacy decision." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "How long we keep it" %}</h2>
+    <p>{% translate "We keep your data until you delete your account. Deleting it removes your account, lists, notes, linked sign-in methods and link-preview images straight away. Copies in encrypted backups disappear when those backups expire after 30 days. Data exports you download are deleted from our side after 7 days." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Your rights" %}</h2>
+    <p>{% translate "Under the GDPR you have the right of access, rectification, erasure, restriction, data portability, and to object to processing based on legitimate interest." %}</p>
+    <ul class="list-disc space-y-1 pl-6">
+      <li>{% translate "Download all your data as a file from account settings (access and portability)." %}</li>
+      <li>{% translate "Change your display name and lists at any time (rectification)." %}</li>
+      <li>{% translate "Delete your account from account settings (erasure)." %}</li>
+      <li>{% translate "For anything else, email the address above." %}</li>
+    </ul>
+    <p>{% translate "If you think we handle your data wrongly, you can complain to the Norwegian Data Protection Authority (Datatilsynet) or the authority where you live." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Changes" %}</h2>
+    <p>{% translate "When this policy changes in a way that matters, it gets a new version and you will be asked to accept it the next time you sign in." %}</p>
+  </section>
+{% endblock legal %}
