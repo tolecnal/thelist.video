@@ -192,11 +192,12 @@ def test_private_list_invisible_everywhere(
     ac = _signed_in(admin)
     changelist = ac.get("/admin/lists/movielist/")
     assert changelist.status_code == 200
-    assert "SECRET-TITLE" in changelist.content.decode()
+    assert "(private list)" in changelist.content.decode()
     change = ac.get(f"/admin/lists/movielist/{lst.pk}/change/")
     assert change.status_code == 200
     for html in (changelist.content.decode(), change.content.decode()):
         assert "SECRET-MOVIE" not in html
+        assert "SECRET-TITLE" not in html
 
 
 @pytest.fixture

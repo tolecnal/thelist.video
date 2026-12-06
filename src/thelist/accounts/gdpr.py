@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from thelist.accounts.models import User
-from thelist.lists.models import MovieList
+from thelist.lists.models import MovieList, Report
 from thelist.lists.tasks import delete_og
 
 
@@ -99,5 +99,14 @@ def build_export(user: User) -> dict[str, Any]:
             for p in user.policy_acceptances.order_by("accepted_at")
         ],
         "lists": lists,
-        "reports_made": [],
+        "reports_made": [
+            {
+                "list": r.list.title,
+                "reason": r.reason,
+                "details": r.details,
+                "created_at": _iso(r.created_at),
+                "resolution": r.resolution,
+            }
+            for r in Report.objects.filter(reporter=user).select_related("list")
+        ],
     }

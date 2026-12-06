@@ -1,8 +1,14 @@
 """List pages and the list editor. Access decisions come from thelist.lists.access."""
 
+import contextlib
+
+from django import forms
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError, transaction
 from django.http import (
+    Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
@@ -20,7 +26,7 @@ from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
 from thelist.lists import access
 from thelist.lists.forms import ListForm
-from thelist.lists.models import MovieList
+from thelist.lists.models import MovieList, Report
 from thelist.lists.tasks import delete_og, queue_og
 
 V = MovieList.Visibility
@@ -169,3 +175,31 @@ def robots_txt(request: HttpRequest) -> HttpResponse:
         "",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
+
+
+class ReportForm(forms.Form):
+    reason = forms.ChoiceField(choices=Report.Reason.choices)
+    details = forms.CharField(max_length=500, required=False)
+
+
+@login_required
+@require_POST
+@ratelimit("report", "ratelimit.report")
+def report(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
+    """Report a public list to the moderators (spec §11)."""
+    lst = access.get_list_by_short_id(None, short_id)  # public and visible, as anyone sees it
+    if lst.owner_id == request.user.pk:
+        raise Http404
+    form = ReportForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest(_("Choose a reason (details up to 500 characters)."))
+    already = Report.objects.filter(
+        list=lst, reporter_id=request.user.pk, resolved_at__isnull=True
+    ).exists()
+    if not already:
+        with contextlib.suppress(IntegrityError), transaction.atomic():
+            Report.objects.create(list=lst, reporter_id=request.user.pk, **form.cleaned_data)
+    if not request.headers.get("HX-Request"):
+        messages.success(request, _("Thanks, a moderator will look at it."))
+        return HttpResponseRedirect(lst.get_absolute_url())
+    return render(request, "lists/_report.html", {"list": lst, "thanks": True})

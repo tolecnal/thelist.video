@@ -36,5 +36,8 @@
     {% endif %}
     {% if is_owner and list.visibility == "unlisted" %}{% include "lists/_share.html" %}{% endif %}
     {% include "lists/_items.html" %}
+    {% if user.is_authenticated and not is_owner and list.visibility == "public" %}
+      <div id="report">{% include "lists/_report.html" %}</div>
+    {% endif %}
   </article>
 {% endblock main %}

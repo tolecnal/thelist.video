@@ -24,6 +24,7 @@ urlpatterns: list[URLPattern] = [
     path(L + "edit/", views.edit, name="edit"),
     path(L + "delete/", views.delete, name="delete"),
     path(L + "token/", views.regenerate_token, name="regenerate_token"),
+    path(L + "report/", views.report, name="report"),
     path("u/<str:token>/", views.shared, name="shared"),
     path("lists/new/", views.create, name="create"),
     path("", views.home, name="home"),

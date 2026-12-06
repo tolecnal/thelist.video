@@ -7,12 +7,13 @@ remove link-preview images and tell suspended users by email.
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import QuerySet
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
 from thelist.accounts.models import User
-from thelist.lists.models import MovieList
+from thelist.lists.models import MovieList, Report
 from thelist.lists.tasks import delete_og, queue_og
 
 
@@ -22,6 +23,15 @@ def hide_list(lst: MovieList, reason: str) -> None:
         hidden_at=lst.hidden_at, hidden_reason=lst.hidden_reason
     )
     delete_og(lst)
+    Report.objects.filter(list=lst, resolved_at__isnull=True).update(
+        resolved_at=lst.hidden_at, resolution=Report.Resolution.HIDDEN
+    )
+
+
+def dismiss_reports(reports: QuerySet[Report]) -> int:
+    return reports.filter(resolved_at__isnull=True).update(
+        resolved_at=timezone.now(), resolution=Report.Resolution.DISMISSED
+    )
 
 
 def unhide_list(lst: MovieList) -> None:
