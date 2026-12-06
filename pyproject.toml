@@ -42,7 +42,7 @@ addopts = "-ra"
 env = [
     "D:DJANGO_DEBUG=1",
     "D:SECRET_KEY=test-secret-key-not-for-production-use-0123456789",
-    "D:DATABASE_URL=postgres://thelist:thelist@localhost:5432/thelist",
+    "D:DATABASE_URL=postgres://thelist:thelist@localhost:55432/thelist",
     "D:CACHE_URL=redis://localhost:6379/0",
 ]
 

@@ -1,5 +1,3 @@
-import pytest
-
 from tests.conftest import PROD_DB, load_settings
 
 
@@ -36,7 +34,6 @@ def test_production_security_flags(settings_prod) -> None:
     assert settings_prod["SECURE_HSTS_SECONDS"] == 31536000
 
 
-@pytest.mark.xfail(strict=True, reason="/healthz arrives in Task 2")
 def test_forwarded_https_not_redirected(client, settings) -> None:
     settings.SECURE_SSL_REDIRECT = True
     r = client.get("/healthz", HTTP_X_FORWARDED_PROTO="https")
