@@ -33,6 +33,8 @@ E = "lists/<shortid:short_id>/"
 urlpatterns += [
     path(E + "search/", item_views.search, name="item_search"),
     path(E + "items/", item_views.add, name="item_add"),
+    path(E + "items/order/", item_views.order, name="item_order"),
+    path(E + "items/<int:item_id>/move/", item_views.move, name="item_move"),
     path(E + "items/<int:item_id>/remove/", item_views.remove, name="item_remove"),
     path(E + "items/<int:item_id>/note/", item_views.note, name="item_note"),
 ]

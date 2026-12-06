@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.http import (
+    Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
@@ -165,3 +166,60 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
     return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+
+
+def _ordered_ids(raw: list[str]) -> list[int] | None:
+    if not raw or not all(v.isdigit() for v in raw):
+        return None
+    ids = [int(v) for v in raw]
+    return ids if len(set(ids)) == len(ids) else None
+
+
+def _save_order(items: list[ListItem]) -> None:
+    for i, item in enumerate(items):
+        item.position = i
+    ListItem.objects.bulk_update(items, ["position"])
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def order(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Set the whole order at once. The ids must be exactly this list's items."""
+    lst = access.get_owned_list(request.user, short_id)
+    ids = _ordered_ids(request.POST.getlist("item"))
+    if ids is None:
+        return HttpResponseBadRequest()
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        items = lst.items.in_bulk()
+        if set(ids) != set(items):
+            return HttpResponseBadRequest()
+        _save_order([items[i] for i in ids])
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst)
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def move(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    """Keyboard-friendly reordering: swap an item with its neighbour."""
+    lst = access.get_owned_list(request.user, short_id)
+    step = {"up": -1, "down": 1}.get(request.POST.get("direction", ""))
+    if step is None:
+        return HttpResponseBadRequest()
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        items = list(lst.items.all())
+        index = next((i for i, it in enumerate(items) if it.pk == item_id), None)
+        if index is None:
+            raise Http404
+        target = index + step
+        if 0 <= target < len(items):
+            items[index], items[target] = items[target], items[index]
+        _save_order(items)
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst)

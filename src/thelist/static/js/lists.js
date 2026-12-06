@@ -17,4 +17,28 @@ document.addEventListener("alpine:init", () => {
       return this.copied ? this.labels.copied : this.labels.copy;
     },
   }));
+
+  // Drag-to-reorder for the list editor. Move up/down buttons do the same without a mouse.
+  window.Alpine.data("sortableList", () => ({
+    init() {
+      const el = this.$el;
+      window.Sortable.create(el, {
+        handle: ".drag-handle",
+        animation: 150,
+        onEnd: (event) => {
+          if (event.oldIndex === event.newIndex) return;
+          const ids = Array.from(el.querySelectorAll(":scope > li[data-item]")).map(
+            (li) => li.dataset.item,
+          );
+          const token = document.querySelector('meta[name="csrf-token"]').content;
+          window.htmx.ajax("POST", el.dataset.url, {
+            values: { item: ids },
+            target: "#list-items",
+            swap: "outerHTML",
+            headers: { "X-CSRFToken": token },
+          });
+        },
+      });
+    },
+  }));
 });

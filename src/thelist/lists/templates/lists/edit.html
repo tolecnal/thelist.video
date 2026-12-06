@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 {% block title %}{% translate "Edit" %}: {{ list.title }} · thelist.movie{% endblock %}
-{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock meta %}
+{% block meta %}
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+{% endblock meta %}
 {% block main %}
   <div class="space-y-8">
     <div class="flex flex-wrap items-baseline justify-between gap-4">
@@ -50,3 +53,6 @@
     </section>
   </div>
 {% endblock main %}
+{% block scripts %}
+  <script src="{% static 'vendor/sortable.min.js' %}" nonce="{{ csp_nonce }}"></script>
+{% endblock scripts %}

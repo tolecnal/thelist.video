@@ -1,6 +1,6 @@
 {% load i18n %}
 {% if partial %}<p id="list-message" role="status" hx-swap-oob="true" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400">{{ message }}</p>{% endif %}
-<ol id="list-items" class="divide-y divide-zinc-200 dark:divide-zinc-800">
+<ol id="list-items"{% if editing %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}"{% endif %} class="divide-y divide-zinc-200 dark:divide-zinc-800">
   {% for item in items %}
     {% include "lists/_item.html" %}
   {% empty %}
