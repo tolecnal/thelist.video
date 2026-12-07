@@ -9,7 +9,22 @@ HOST="${BACKUP_HOST:-thelist}"  # fixed: container hostnames change on every rec
 ERR="$(mktemp)"
 RUN_ID=""
 
-sql() { psql "$DATABASE_URL" -qtAX -v ON_ERROR_STOP=1 "$@"; }
+# Strip password out of DATABASE_URL into PGPASSWORD so credentials never appear in argv (/proc).
+_rest="${DATABASE_URL#*://}"
+if [[ "$_rest" == *@* ]]; then
+  _auth="${_rest%%@*}"
+  _hostpart="${_rest#*@}"
+  if [[ "$_auth" == *:* ]]; then
+    export PGPASSWORD="${_auth#*:}"
+    DB_CONN="${DATABASE_URL%%://*}://${_auth%%:*}@${_hostpart}"
+  else
+    DB_CONN="$DATABASE_URL"
+  fi
+else
+  DB_CONN="$DATABASE_URL"
+fi
+
+sql() { psql "$DB_CONN" -qtAX -v ON_ERROR_STOP=1 "$@"; }
 
 finish() {
   status=$?
@@ -32,7 +47,7 @@ restic cat config > /dev/null 2>>"$ERR" || restic init 2>>"$ERR"
 
 # --stdin-from-command: if pg_dump fails, restic saves no snapshot and fails too.
 summary="$(restic backup --json --host "$HOST" --tag db --stdin-filename db.dump \
-  --stdin-from-command -- pg_dump -Fc "$DATABASE_URL" 2>>"$ERR" | grep '"message_type":"summary"')"
+  --stdin-from-command -- pg_dump -Fc "$DB_CONN" 2>>"$ERR" | grep '"message_type":"summary"')"
 db_bytes="$(printf '%s' "$summary" | grep -o '"total_bytes_processed":[0-9]*' | cut -d: -f2)"
 
 mkdir -p "$MEDIA_DIR"

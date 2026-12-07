@@ -17,8 +17,14 @@ services:
       - ./src/thelist:/app/.venv/lib/python3.15/site-packages/thelist
       - media:/data/media
   postgres:
+    networks:
+      - db
+      - egress
     ports:
       - "127.0.0.1:55432:5432"
   valkey:
+    networks:
+      - cache
+      - egress
     ports:
       - "127.0.0.1:56379:6379"

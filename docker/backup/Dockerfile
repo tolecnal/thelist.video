@@ -21,7 +21,11 @@ RUN apk upgrade --no-cache \
  && echo "${sum}  /tmp/restic.bz2" | sha256sum -c - \
  && bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic \
  && rm /tmp/restic.bz2 \
- && chmod 0755 /usr/local/bin/restic
+ && chmod 0755 /usr/local/bin/restic \
+ && addgroup -g 10002 backup \
+ && adduser -u 10002 -G backup -h /var/cache/restic -D -s /bin/sh backup \
+ && mkdir -p /var/cache/restic \
+ && chown backup:backup /var/cache/restic
 
 COPY --chmod=0755 backup.sh restore.sh selftest.sh entrypoint.sh /usr/local/bin/
 

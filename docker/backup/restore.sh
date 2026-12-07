@@ -20,6 +20,21 @@ else
 fi
 TARGET="${RESTORE_TARGET:-/}"
 
+# Strip password out of RESTORE_DATABASE_URL into PGPASSWORD so credentials stay out of argv.
+_rest="${RESTORE_DATABASE_URL#*://}"
+if [[ "$_rest" == *@* ]]; then
+  _auth="${_rest%%@*}"
+  _hostpart="${_rest#*@}"
+  if [[ "$_auth" == *:* ]]; then
+    export PGPASSWORD="${_auth#*:}"
+    RESTORE_CONN="${RESTORE_DATABASE_URL%%://*}://${_auth%%:*}@${_hostpart}"
+  else
+    RESTORE_CONN="$RESTORE_DATABASE_URL"
+  fi
+else
+  RESTORE_CONN="$RESTORE_DATABASE_URL"
+fi
+
 # Check both snapshots before changing anything.
 for pair in "db:$DB_SNAPSHOT" "media:$MEDIA_SNAPSHOT"; do
   tag="${pair%%:*}" snap="${pair#*:}"
@@ -31,7 +46,7 @@ done
 
 echo "restore: database from snapshot $DB_SNAPSHOT"
 restic dump --tag db "$DB_SNAPSHOT" /db.dump \
-  | pg_restore --clean --if-exists --no-owner --exit-on-error -d "$RESTORE_DATABASE_URL"
+  | pg_restore --clean --if-exists --no-owner --exit-on-error -d "$RESTORE_CONN"
 
 echo "restore: media from snapshot $MEDIA_SNAPSHOT into $TARGET"
 restic restore "$MEDIA_SNAPSHOT" --tag media --target "$TARGET"
