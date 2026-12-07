@@ -6,9 +6,10 @@ stages:
   - build
   - deploy
 
+# Dependency scanning: GitLab's template is Ultimate-only and creates no job on this
+# instance; pip-audit (security stage) checks the Python dependencies instead.
 include:
   - template: Jobs/SAST.gitlab-ci.yml
-  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
 workflow:
@@ -26,14 +27,15 @@ variables:
   UV_LINK_MODE: copy
   # Run GitLab's SAST / dependency / secret scanners in merge request pipelines too.
   AST_ENABLE_MR_PIPELINES: "true"
-  # Settings need these to import; they are not real secrets.
-  DJANGO_DEBUG: "1"
-  SECRET_KEY: ci-only-not-a-secret
-  DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
-  CACHE_URL: redis://valkey:6379/0
 
 .uv:
   image: $PYTHON_IMAGE
+  variables:
+    # Settings need these to import; they are not real secrets.
+    DJANGO_DEBUG: "1"
+    SECRET_KEY: ci-only-not-a-secret
+    DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
+    CACHE_URL: redis://valkey:6379/0
   before_script:
     - pip install --quiet --root-user-action=ignore "uv==${UV_VERSION}"
     - uv sync --locked

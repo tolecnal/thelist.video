@@ -1,0 +1,86 @@
+"""Ops and CI configuration: media headers, CI variable scope, Tailwind checksum updates."""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _ci() -> dict:
+    return yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
+
+
+def _checksum_module():  # type: ignore[no-untyped-def]
+    path = ROOT / "bin/update_tailwind_checksums.py"
+    spec = importlib.util.spec_from_file_location("update_tailwind_checksums", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_media_served_with_nosniff_and_csp() -> None:
+    caddy = (ROOT / "docker/Caddyfile").read_text()
+    media = caddy.split("handle_path /media/*", 1)[1].split("}", 1)[0]
+    assert "X-Content-Type-Options nosniff" in media
+    assert "Content-Security-Policy \"default-src 'none'; img-src 'self'; sandbox\"" in media
+
+
+def test_no_dead_dependency_scanning_include() -> None:
+    includes = _ci()["include"]
+    assert not any("Dependency-Scanning" in str(entry) for entry in includes)
+
+
+def test_django_vars_scoped_to_uv_jobs() -> None:
+    ci = _ci()
+    django_vars = {"DJANGO_DEBUG", "SECRET_KEY", "DATABASE_URL", "CACHE_URL"}
+    assert not django_vars & set(ci["variables"])
+    assert django_vars <= set(ci[".uv"]["variables"])
+
+
+DOCKERFILE = """FROM alpine AS css
+ARG TAILWIND_VERSION=4.3.5
+# From the release's sha256sums.txt; update together with TAILWIND_VERSION.
+ARG TAILWIND_SHA256_X64=aaaa
+ARG TAILWIND_SHA256_ARM64=bbbb
+RUN echo hi
+"""
+SUMS = "".join(
+    f"{digit * 64}  ./tailwindcss-linux-{arch}\n"
+    for digit, arch in (("1", "x64"), ("2", "arm64"), ("3", "x64-musl"))
+)
+
+
+def test_tailwind_checksum_update() -> None:
+    mod = _checksum_module()
+    out = mod.update(DOCKERFILE, SUMS)
+    assert "ARG TAILWIND_SHA256_X64=" + "1" * 64 in out
+    assert "ARG TAILWIND_SHA256_ARM64=" + "2" * 64 in out
+    rest = [line for line in out.splitlines() if "SHA256" not in line]
+    assert rest == [line for line in DOCKERFILE.splitlines() if "SHA256" not in line]
+    with pytest.raises(SystemExit):
+        mod.update(DOCKERFILE, SUMS.splitlines()[0] + "\n")
+
+
+def test_tailwind_version_read_from_dockerfile() -> None:
+    assert _checksum_module().version(DOCKERFILE) == "4.3.5"
+
+
+def test_renovate_runs_checksum_update() -> None:
+    config = json.loads((ROOT / "renovate.json").read_text())
+    rules = [
+        r
+        for r in config["packageRules"]
+        if "tailwindlabs/tailwindcss" in r.get("matchDepNames", [])
+    ]
+    assert rules, "no Renovate rule for the Tailwind CLI"
+    tasks = rules[0]["postUpgradeTasks"]
+    assert any(
+        re.search(r"python3 bin/update_tailwind_checksums\.py", c) for c in tasks["commands"]
+    )
+    assert tasks["fileFilters"] == ["docker/Dockerfile"]
