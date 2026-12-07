@@ -141,3 +141,11 @@ def test_movie_page_without_login_has_no_menu(client, owner, make_list, make_mov
     movie = make_movie(603, "The Matrix")
     make_list(owner, "Mine")
     assert "quick-add" not in client.get(movie.get_absolute_url()).content.decode()
+
+
+def test_quick_add_without_htmx_shows_error_on_movie_page(oc, owner, make_list, make_movie) -> None:  # type: ignore[no-untyped-def]
+    SiteSetting.objects.update_or_create(key="lists.max_items", defaults={"value": "1"})
+    lst = make_list(owner, "Mine", movies=[make_movie(1)])
+    make_movie(603, "The Matrix")
+    r = oc.post(f"/lists/{lst.short_id}/items/quick-add/", {"tmdb_id": 603}, follow=True)
+    assert "A list can hold at most 1 movies." in r.content.decode()

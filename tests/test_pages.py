@@ -160,8 +160,9 @@ def test_base_links_favicons(client) -> None:
 
 
 def test_root_favicon_redirects(client) -> None:
+    # Temporary: the target is a content-hashed file that changes when the icon is redrawn.
     r = client.get("/favicon.ico")
-    assert r.status_code == 301
+    assert r.status_code == 302
     assert r["Location"].endswith("img/favicon.ico")
 
 

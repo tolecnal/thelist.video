@@ -1,8 +1,6 @@
 from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
-from django.templatetags.static import static
 from django.urls import URLPattern, URLResolver, include, path
-from django.views.generic import RedirectView
 
 from thelist.core import views
 from thelist.lists.sitemaps import SITEMAPS
@@ -14,11 +12,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("about/", views.about, name="about"),
     path("robots.txt", robots_txt, name="robots"),
     # Browsers ask for /favicon.ico before reading any page.
-    path(
-        "favicon.ico",
-        RedirectView.as_view(url=static("img/favicon.ico"), permanent=True),
-        name="favicon",
-    ),
+    path("favicon.ico", views.favicon, name="favicon"),
     path(
         "sitemap.xml",
         sitemap,

@@ -53,3 +53,20 @@ def test_list_item_pending_poster_polls(client, make_user, make_movie, make_list
     client.force_login(owner)
     html = client.get(lst.get_absolute_url() + "edit/").content.decode()
     assert "/movies/posters/" in html
+
+
+def test_rate_limited_poll_is_silent(client, make_movie) -> None:  # type: ignore[no-untyped-def]
+    """Polls nobody asked for must never put a rate-limit banner on the page."""
+    from django.core.cache import cache
+
+    from thelist.core.models import SiteSetting
+
+    cache.clear()
+    SiteSetting.objects.update_or_create(key="ratelimit.poll", defaults={"value": "1/m"})
+    p = make_movie(6).default_poster
+    url = f"/movies/posters/{p.pk}/?w=64&n=1"
+    client.get(url, headers={"HX-Request": "true"})
+    r = client.get(url, headers={"HX-Request": "true"})
+    assert r.status_code == 204
+    assert "HX-Retarget" not in r.headers
+    assert r.content == b""

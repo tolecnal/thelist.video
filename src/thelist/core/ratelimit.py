@@ -133,9 +133,18 @@ def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
 
 
 def ratelimit(
-    group: str, rate_setting: str, *, methods: tuple[str, ...] | None = None
+    group: str,
+    rate_setting: str,
+    *,
+    methods: tuple[str, ...] | None = None,
+    quiet: bool = False,
 ) -> Callable[[Callable[..., HttpResponse]], Callable[..., HttpResponse]]:
-    """Limit a view. With ``methods``, only requests using those methods count."""
+    """Limit a view. With ``methods``, only requests using those methods count.
+
+    ``quiet``: answer an over-limit request with an empty 204 (htmx swaps nothing, and a
+    polling chain simply stops) instead of the "too many requests" message. For requests
+    the page makes by itself, such as polls, where a banner would only confuse.
+    """
 
     def decorator(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
         @wraps(view)
@@ -155,6 +164,8 @@ def ratelimit(
                 logger.warning("rate limiter unavailable; allowing request", exc_info=True)
                 return view(request, *args, **kwargs)
             if max(counts) > limit:
+                if quiet:
+                    return HttpResponse(status=204)
                 return too_many(request, window - now % window)
             return view(request, *args, **kwargs)
 

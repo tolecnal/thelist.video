@@ -3,8 +3,9 @@ import logging
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection, transaction
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.utils.translation import gettext as _
 
 from thelist.core.third_party import third_party_entries
@@ -69,3 +70,10 @@ def privacy(request: HttpRequest) -> HttpResponse:
 
 def terms(request: HttpRequest) -> HttpResponse:
     return _legal(request, "legal/terms.html", _("Terms of use"))
+
+
+def favicon(request: HttpRequest) -> HttpResponse:
+    """Browsers ask for /favicon.ico before reading any page. Resolved per request (the
+    static manifest may not exist when the URLconf loads) and temporary (the target's
+    content-hashed name changes whenever the icon is redrawn)."""
+    return HttpResponseRedirect(static("img/favicon.ico"))

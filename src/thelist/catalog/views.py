@@ -97,7 +97,7 @@ def _og_image(request: HttpRequest, movie: Movie) -> str:
     return request.build_absolute_uri(settings.MEDIA_URL + name) if name else ""
 
 
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("poll", "ratelimit.poll", quiet=True)
 def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
     """One poster's markup, for a placeholder that asks whether its poster is ready yet."""
     poster = get_object_or_404(Poster, pk=poster_id)
@@ -111,7 +111,7 @@ def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
     return render(request, "catalog/_poster.html", context)
 
 
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("poll", "ratelimit.poll", quiet=True)
 def thumb_fragment(request: HttpRequest, tmdb_id: int) -> HttpResponse:
     """A search thumbnail's markup, for a placeholder that asks whether it is stored yet.
     Never queues anything: only a search, with TMDB's own poster path, does."""
