@@ -49,7 +49,7 @@ def _og(request: HttpRequest, lst: MovieList) -> dict[str, str] | None:
     if not access.can_have_preview(lst):
         return None
     image = settings.MEDIA_URL + lst.og_image if lst.og_image else static(DEFAULT_OG_IMAGE)
-    description = lst.description or _("A movie list by %(name)s on thelist.movie") % {
+    description = lst.description or _("A movie list by %(name)s on thelist.video") % {
         "name": lst.owner.public_name
     }
     return {

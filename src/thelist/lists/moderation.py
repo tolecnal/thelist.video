@@ -61,7 +61,7 @@ def suspend_user(user: User, reason: str) -> None:
     user.save(update_fields=["suspended_at", "suspension_reason"])
     delete_og_many(list(MovieList.objects.filter(owner=user)))
     with _site_language():
-        subject = _("Your thelist.movie account has been suspended")
+        subject = _("Your thelist.video account has been suspended")
         _notify(user, subject, "accounts/email/suspended.txt", reason)
 
 
@@ -71,5 +71,5 @@ def unsuspend_user(user: User) -> None:
     for lst in MovieList.objects.select_related("owner").filter(owner=user):
         queue_og(lst)
     with _site_language():
-        subject = _("Your thelist.movie account has been restored")
+        subject = _("Your thelist.video account has been restored")
         _notify(user, subject, "accounts/email/restored.txt")

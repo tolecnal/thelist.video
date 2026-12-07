@@ -39,7 +39,7 @@ def settings_prod() -> dict[str, object]:
         "print(json.dumps({n: getattr(s, n) for n in names}))"
     )
     r = load_settings(
-        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.movie"},
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.video"},
         code=code,
     )
     assert r.returncode == 0, r.stderr

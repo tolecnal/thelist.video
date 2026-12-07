@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{{ list.title }} · thelist.movie{% endblock %}
+{% block title %}{{ list.title }} · thelist.video{% endblock %}
 {% block meta %}
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
   {% if list.description %}<meta name="description" content="{{ list.description|truncatechars:200 }}">{% endif %}
   {% if og %}
-    <meta property="og:site_name" content="thelist.movie">
+    <meta property="og:site_name" content="thelist.video">
     <meta property="og:type" content="website">
     <meta property="og:title" content="{{ list.title }}">
     <meta property="og:description" content="{{ og.description|truncatechars:200 }}">

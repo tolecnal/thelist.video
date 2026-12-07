@@ -27,8 +27,8 @@ def test_sends_bearer_and_user_agent(tmdb_mock) -> None:
     tmdb_mock.client().movie(603)
     req = tmdb_mock.requests[0]
     assert req.headers["Authorization"] == "Bearer test-token"
-    assert req.headers["User-Agent"].startswith("thelist.movie/")
-    assert "+https://thelist.movie/about/" in req.headers["User-Agent"]
+    assert req.headers["User-Agent"].startswith("thelist.video/")
+    assert "+https://thelist.video/about/" in req.headers["User-Agent"]
 
 
 def test_search_sends_include_adult_false(tmdb_mock) -> None:
@@ -258,3 +258,24 @@ def test_api_failures_do_not_pause_images(tmdb_mock) -> None:
     with pytest.raises(TmdbUnavailable):
         client.movie(603)  # API breaker open
     assert client.image("/p1.jpg") == b"jpegbytes"
+
+
+def test_image_requests_carry_no_token(tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/t/p/original/x.jpg", content=b"img")
+    tmdb_mock.add("GET", "/3/movie/603", json=movie_payload())
+    client = tmdb_mock.client()
+    client.image("/x.jpg")
+    client.movie(603)
+    image_req, api_req = tmdb_mock.requests
+    assert "Authorization" not in image_req.headers
+    assert image_req.headers.get("Accept") != "application/json"
+    assert image_req.headers["User-Agent"].startswith("thelist.video/")
+    assert api_req.headers["Authorization"] == "Bearer test-token"
+
+
+def test_get_client_shares_one_image_pool(settings) -> None:
+    settings.TMDB_READ_TOKEN = "t"
+    a = tmdb.get_client(interactive=False)
+    b = tmdb.get_client(interactive=False)
+    assert a.image_http is b.image_http
+    assert a.image_http is not a.http

@@ -102,6 +102,7 @@ def search(request: HttpRequest, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     q = request.GET.get("q", "")
     status, error, results = 200, None, []
+    reason = ""
     try:
         results = search_movies(q)
     except TmdbError as e:

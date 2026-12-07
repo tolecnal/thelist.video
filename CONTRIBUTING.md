@@ -53,9 +53,10 @@ CI fails if a model change has no migration (`makemigrations --check --dry-run`)
 Changing the privacy policy or terms? Bump `POLICY_VERSION` in `src/thelist/settings.py`.
 Signed-in users are asked to accept the new version before they can continue.
 
-## Updating the Tailwind CLI
+## Updating the Tailwind CLI and restic
 
-The Dockerfile pins the Tailwind CLI version and its SHA256 checksums. When Renovate bumps
-`TAILWIND_VERSION`, it runs `python3 bin/update_tailwind_checksums.py` to refresh the
-checksums in the same merge request. If your Renovate setup doesn't allow that command, the
-image build fails on the checksum check: run the script yourself and commit the result.
+`docker/Dockerfile` pins the Tailwind CLI, and `docker/backup/Dockerfile` pins restic, each
+with its release's SHA256 checksums. When Renovate bumps `TAILWIND_VERSION` or
+`RESTIC_VERSION`, it runs `python3 bin/update_checksums.py tailwind` (or `restic`) to refresh
+the checksums in the same merge request. If your Renovate setup doesn't allow that command,
+the image build fails on the checksum check: run the script yourself and commit the result.

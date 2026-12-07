@@ -1,5 +1,7 @@
 # thelist.movie — Design
 
+> Renamed 2026-12-07: the site is thelist.video. Read thelist.movie below as thelist.video.
+
 Date: 2026-12-06
 Status: approved 2026-12-06
 

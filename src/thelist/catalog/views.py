@@ -35,6 +35,7 @@ def _is_htmx(request: HttpRequest) -> bool:
 def search(request: HttpRequest) -> HttpResponse:
     q = request.GET.get("q", "")
     status, error, results = 200, None, []
+    reason = ""
     try:
         results = search_movies(q)
     except TmdbError as e:

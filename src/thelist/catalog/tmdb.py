@@ -31,7 +31,7 @@ from thelist.catalog.models import TmdbCall
 
 API_BASE = "https://api.themoviedb.org"
 IMAGE_BASE = "https://image.tmdb.org/t/p/original"
-USER_AGENT = f"thelist.movie/{version('thelist')} (+https://thelist.movie/about/)"
+USER_AGENT = f"thelist.video/{version('thelist')} (+https://thelist.video/about/)"
 MAX_CHANGES_DAYS = 14
 BACKOFF_BASE = 0.5
 
@@ -91,6 +91,7 @@ class TmdbClient:
         breaker: CircuitBreaker | None = None,
         image_breaker: CircuitBreaker | None = None,
         http: httpx.Client | None = None,
+        image_http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         max_wait: float = 30.0,
         timeout: float = 20.0,
@@ -100,6 +101,8 @@ class TmdbClient:
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.http = http or _new_http(token, timeout, transport)
+        # image.tmdb.org is a public CDN: it gets no API token.
+        self.image_http = image_http or _new_image_http(timeout, transport)
         self.bucket = bucket or TokenBucket()
         self.breaker = breaker or CircuitBreaker()
         self.image_breaker = image_breaker or CircuitBreaker("tmdb-images")
@@ -137,7 +140,8 @@ class TmdbClient:
         return ids
 
     def image(self, file_path: str) -> bytes:
-        return self._request("image", f"{IMAGE_BASE}{file_path}", None, self.image_breaker).content
+        url = f"{IMAGE_BASE}{file_path}"
+        return self._request("image", url, None, self.image_breaker, self.image_http).content
 
     # -- internals ----------------------------------------------------------------
 
@@ -181,8 +185,14 @@ class TmdbClient:
         return float(BACKOFF_BASE * (1 << attempt)) + random.uniform(0, BACKOFF_BASE)  # noqa: S311
 
     def _request(
-        self, label: str, url: str, params: dict[str, Any] | None, breaker: CircuitBreaker
+        self,
+        label: str,
+        url: str,
+        params: dict[str, Any] | None,
+        breaker: CircuitBreaker,
+        http: httpx.Client | None = None,
     ) -> httpx.Response:
+        http = http or self.http
         started = time.perf_counter()
         status, size, retries, sent = 0, 0, 0, False
         t0 = self.clock()
@@ -194,7 +204,7 @@ class TmdbClient:
                 self._gate(breaker)
                 sent = True
                 try:
-                    response = self.http.get(url, params=params)
+                    response = http.get(url, params=params)
                 except httpx.RequestError as e:  # timeouts, connection and decoding errors
                     status = 0
                     self._failure(breaker)
@@ -258,21 +268,28 @@ def _new_http(token: str, timeout: float, transport: httpx.BaseTransport | None)
     )
 
 
-_pools: dict[tuple[str, bool], httpx.Client] = {}
+def _new_image_http(timeout: float, transport: httpx.BaseTransport | None) -> httpx.Client:
+    return httpx.Client(transport=transport, timeout=timeout, headers={"User-Agent": USER_AGENT})
+
+
+_pools: dict[tuple[str, str, bool], httpx.Client] = {}
 _pools_lock = threading.Lock()
 
 
-def _shared_http(token: str, interactive: bool, timeout: float) -> httpx.Client:
+def _shared(
+    kind: str, token: str, interactive: bool, factory: Callable[[], httpx.Client]
+) -> httpx.Client:
     """One connection pool per process and kind of client (httpx.Client is thread-safe)."""
     with _pools_lock:
-        key = (token, interactive)
+        key = (kind, token, interactive)
         if key not in _pools:
-            _pools[key] = _new_http(token, timeout, None)
+            _pools[key] = factory()
         return _pools[key]
 
 
 def get_client(*, interactive: bool) -> TmdbClient:
     options = client_options(interactive=interactive)
-    token = settings.TMDB_READ_TOKEN
-    http = _shared_http(token, interactive, options["timeout"])
-    return TmdbClient(token, http=http, **options)
+    token, timeout = settings.TMDB_READ_TOKEN, options["timeout"]
+    http = _shared("api", token, interactive, lambda: _new_http(token, timeout, None))
+    image_http = _shared("image", "", interactive, lambda: _new_image_http(timeout, None))
+    return TmdbClient(token, http=http, image_http=image_http, **options)

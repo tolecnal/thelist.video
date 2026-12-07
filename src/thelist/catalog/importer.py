@@ -11,7 +11,7 @@ from thelist.catalog.models import Movie, Poster
 
 
 class AdultTitleRejected(Exception):
-    """TMDB flags the title as adult; thelist.movie never stores or shows those."""
+    """TMDB flags the title as adult; thelist.video never stores or shows those."""
 
 
 def _date(value: Any) -> date | None:

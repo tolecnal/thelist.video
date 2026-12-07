@@ -58,17 +58,53 @@ def _warn_untrusted(remote: str) -> None:
 
 
 def client_ip(request: HttpRequest) -> str:
-    """The client's IP. X-Forwarded-For is believed only from our own proxy (Caddy)."""
+    """The client's IP. X-Forwarded-For is believed only from our own proxy (Caddy).
+
+    Each proxy appends the address it got the request from, so the list is read from the
+    right. Only front proxies (FRONT_PROXY_CIDRS, e.g. NPM) are skipped; the first other
+    address is the client. Entries left of it were written by the client and are ignored.
+    """
     remote = str(request.META.get("REMOTE_ADDR", ""))
     if not _trusted(remote):
         if request.META.get("HTTP_X_FORWARDED_FOR"):
             _warn_untrusted(remote)
         return remote
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
-    try:
-        return str(ipaddress.ip_address(forwarded))
-    except ValueError:
+    hops = [h.strip() for h in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")]
+    hops = [h for h in hops if h]
+    if not hops:
         return remote
+    client = ""
+    for hop in reversed(hops):
+        try:
+            ip = ipaddress.ip_address(hop)
+        except ValueError:
+            return remote
+        client = str(ip)
+        if not any(ip in net for net in settings.FRONT_PROXIES):
+            break
+    _warn_private(client)
+    return client
+
+
+# Private client addresses seen in X-Forwarded-For (logged once each).
+_warned_private: set[str] = set()
+
+
+def _warn_private(addr: str) -> None:
+    """A private "client" may be a front proxy that isn't in FRONT_PROXY_CIDRS (or that Caddy
+    doesn't trust): then every user shares its rate-limit counters. Say so, once per address.
+    LAN visitors are private too, so this is a hint, not an error."""
+    try:
+        private = ipaddress.ip_address(addr).is_private
+    except ValueError:
+        return
+    if private and addr not in _warned_private and len(_warned_private) < 100:
+        _warned_private.add(addr)
+        logger.warning(
+            "Client address %s from X-Forwarded-For is private. If it is a proxy in front of "
+            "Caddy, add it to FRONT_PROXY_CIDRS, or all its users share one rate limit.",
+            truncate_ip(addr),
+        )
 
 
 def _counts(keys: list[str], window: int) -> list[int]:

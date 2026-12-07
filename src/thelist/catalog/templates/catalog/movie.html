@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load i18n posters %}
-{% block title %}{{ movie.title }}{% if movie.release_date %} ({{ movie.release_date.year }}){% endif %} · thelist.movie{% endblock %}
+{% block title %}{{ movie.title }}{% if movie.release_date %} ({{ movie.release_date.year }}){% endif %} · thelist.video{% endblock %}
 {% block meta %}
   {% if movie.overview %}<meta name="description" content="{{ movie.overview|truncatechars:200 }}">{% endif %}
-  <meta property="og:site_name" content="thelist.movie">
+  <meta property="og:site_name" content="thelist.video">
   <meta property="og:type" content="video.movie">
   <meta property="og:title" content="{{ movie.title }}">
   {% if movie.overview %}<meta property="og:description" content="{{ movie.overview|truncatechars:200 }}">{% endif %}

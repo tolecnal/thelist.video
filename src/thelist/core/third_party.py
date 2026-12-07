@@ -1,4 +1,4 @@
-"""Third-party software and services used by thelist.movie, shown on the About page.
+"""Third-party software and services used by thelist.video, shown on the About page.
 
 Adding a dependency or service? Add an entry here.
 """

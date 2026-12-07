@@ -247,3 +247,40 @@ def test_max_pixels_16mp(poster) -> None:
     with pytest.raises(InvalidImage):
         render_poster(poster, _jpeg(5000, 4000))
     render_poster(poster, _jpeg(4000, 4000))
+
+
+def test_failed_write_leaves_no_temp_file(settings, monkeypatch) -> None:
+    import os
+
+    from thelist.catalog import images
+
+    def boom(src, dst):  # type: ignore[no-untyped-def]
+        raise OSError("disk full")
+
+    monkeypatch.setattr(images.os, "replace", boom)
+    with pytest.raises(OSError, match="disk full"):
+        images._write_atomic("posters/1/a-92.webp", b"data")
+    directory = default_storage.path("posters/1")
+    assert [n for n in os.listdir(directory) if n.startswith(".tmp-")] == []
+
+
+def test_write_is_fsynced(monkeypatch) -> None:
+    from thelist.catalog import images
+
+    calls: list[int] = []
+    real = images.os.fsync
+    monkeypatch.setattr(images.os, "fsync", lambda fd: (calls.append(fd), real(fd)))
+    images._write_atomic("posters/2/a-92.webp", b"data")
+    assert calls
+
+
+def test_new_poster_dir_uses_upload_dir_permissions(settings) -> None:
+    import os
+    import stat
+
+    from thelist.catalog import images
+
+    settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o750
+    images._write_atomic("posters/3/a-92.webp", b"data")
+    for d in ("posters", "posters/3"):
+        assert stat.S_IMODE(os.stat(default_storage.path(d)).st_mode) == 0o750
