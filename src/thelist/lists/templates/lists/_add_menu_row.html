@@ -1,0 +1,25 @@
+{% load i18n %}
+<form method="post"
+      action="{% url 'lists:item_quick_add' short_id=list.short_id %}"
+      hx-post="{% url 'lists:item_quick_add' short_id=list.short_id %}"
+      hx-swap="outerHTML"
+      class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
+  {% csrf_token %}
+  <input type="hidden" name="tmdb_id" value="{{ tmdb_id }}">
+  <span class="min-w-0 flex-1 truncate">
+    {{ list.title }}
+    <span class="text-xs text-zinc-500">{{ list.get_visibility_display }}</span>
+  </span>
+  {% if in_list %}
+    <span class="text-sm text-zinc-500">✓ {% translate "In this list" %}</span>
+  {% else %}
+    <button type="submit"
+            class="text-sm font-medium text-brand-600 hover:underline"
+            aria-label="{% blocktranslate with title=list.title %}Add to {{ title }}{% endblocktranslate %}">
+      {% translate "Add" %}
+    </button>
+  {% endif %}
+  {% if error %}
+    <p role="alert" class="w-full text-sm text-amber-700 dark:text-amber-300">{{ error }}</p>
+  {% endif %}
+</form>

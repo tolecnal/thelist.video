@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import (
@@ -43,7 +45,8 @@ def search(request: HttpRequest) -> HttpResponse:
         queue_thumbs(results)
     except TmdbError as e:
         status, error, reason = 503, BUSY, str(e)
-    context = {"q": q, "results": results, "error": error}
+    has_lists = request.user.lists.exists()  # type: ignore[union-attr]
+    context = {"q": q, "results": results, "error": error, "has_lists": has_lists}
     template = "catalog/_results.html" if _is_htmx(request) else "catalog/search.html"
     response = render(request, template, context, status=status)
     return unavailable(response, reason) if status == 503 else response
@@ -81,6 +84,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "og_url": request.build_absolute_uri(movie.get_absolute_url()),
         "og_image": _og_image(request, movie),
         "lists": access.with_cards(access.public_lists_with(movie.pk))[:MOVIE_LISTS],
+        "add_menu": _add_menu(request, movie),
     }
     return render(request, "catalog/movie.html", context)
 
@@ -118,3 +122,13 @@ def thumb_fragment(request: HttpRequest, tmdb_id: int) -> HttpResponse:
         return HttpResponseBadRequest()
     context = thumb_context(tmdb_id, width, polls, pending=True)
     return render(request, "catalog/_poster.html", context)
+
+
+def _add_menu(request: HttpRequest, movie: Movie) -> dict[str, Any] | None:
+    """The add-to-lists menu on a movie page, for a signed-in user with lists."""
+    if not request.user.is_authenticated:
+        return None
+    from thelist.lists.item_views import add_menu_context
+
+    context = add_menu_context(request.user, movie.tmdb_id)
+    return context if context["lists"].exists() else None

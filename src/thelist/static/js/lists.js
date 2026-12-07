@@ -63,3 +63,18 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 });
+
+// Add-to-list menus (<details data-menu>): Esc or a click elsewhere closes an open one.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const open = document.activeElement?.closest("details[data-menu][open]")
+    || document.querySelector("details[data-menu][open]");
+  if (!open) return;
+  open.open = false;
+  open.querySelector("summary")?.focus();
+});
+document.addEventListener("click", (event) => {
+  for (const menu of document.querySelectorAll("details[data-menu][open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});

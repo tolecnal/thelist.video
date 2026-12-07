@@ -34,6 +34,12 @@
         {% endif %}
         <a href="https://www.themoviedb.org/movie/{{ movie.tmdb_id }}" class="text-brand-600 hover:underline" rel="noopener">{% translate "Data from TMDB" %}</a>
       </p>
+      {% if add_menu.lists %}
+        <section class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800" aria-labelledby="add-to-lists">
+          <h2 id="add-to-lists" class="mb-2 font-semibold">{% translate "Add to your lists" %}</h2>
+          <div aria-live="polite">{% include "lists/_add_menu.html" with lists=add_menu.lists tmdb_id=add_menu.tmdb_id %}</div>
+        </section>
+      {% endif %}
     </div>
   </article>
   {% if lists %}

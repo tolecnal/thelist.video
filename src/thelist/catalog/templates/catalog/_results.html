@@ -10,6 +10,9 @@
           <p class="font-medium">{{ r.title }}</p>
           {% if r.year %}<p class="text-sm text-zinc-500">{{ r.year }}</p>{% endif %}
         </div>
+        {% if has_lists %}
+          {% include "lists/_add_menu_button.html" with tmdb_id=r.tmdb_id movie_url=r.movie.get_absolute_url %}
+        {% endif %}
         {% if r.movie %}
           <a href="{{ r.movie.get_absolute_url }}" class="text-sm text-brand-600 hover:underline">{% translate "View" %}</a>
         {% else %}

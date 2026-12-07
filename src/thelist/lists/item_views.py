@@ -1,10 +1,13 @@
 """List editor actions on items. Every endpoint is owner-only (404 for anyone else)."""
 
 import re
+from dataclasses import dataclass
+from typing import Any
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Q
+from django.db.models import Exists, Max, OuterRef, Q
 from django.http import (
     Http404,
     HttpRequest,
@@ -123,26 +126,79 @@ def add(request: HttpRequest, short_id: str) -> HttpResponse:
         tmdb_id = int(request.POST.get("tmdb_id", ""))
     except ValueError:
         return HttpResponseBadRequest()
+    outcome = import_and_add(lst, tmdb_id)
+    response = _items_response(request, lst, outcome.message, status=outcome.status)
+    return unavailable(response, outcome.reason) if outcome.status == 503 else response
+
+
+@dataclass(frozen=True)
+class AddOutcome:
+    movie: Movie | None
+    in_list: bool  # the movie is in the list now (just added, or already there)
+    message: str
+    status: int = 200
+    reason: str = ""  # why TMDB was unavailable, for the log
+
+
+def import_and_add(lst: MovieList, tmdb_id: int) -> AddOutcome:
+    """Import the movie if needed and append it to ``lst``; shared by every add path."""
     try:
         movie = import_movie(tmdb_id)
     except AdultTitleRejected:
-        return _items_response(request, lst, _("This title can't be added."))
+        return AddOutcome(None, False, _("This title can't be added."))
     except TmdbNotFound:
-        return _items_response(request, lst, _("We couldn't find that movie on TMDB."))
+        return AddOutcome(None, False, _("We couldn't find that movie on TMDB."))
     except TmdbError as e:
-        return unavailable(_items_response(request, lst, str(BUSY), status=503), str(e))
+        return AddOutcome(None, False, str(BUSY), 503, str(e))
     try:
         add_movie(lst, movie)
     except AlreadyInList:
         message = _("%(title)s is already in this list.") % {"title": movie.title}
-        return _items_response(request, lst, message)
+        return AddOutcome(movie, True, message)
     except ListFull:
         limit = int(get_setting("lists.max_items"))
-        return _items_response(
-            request, lst, _("A list can hold at most %(n)d movies.") % {"n": limit}
-        )
+        return AddOutcome(movie, False, _("A list can hold at most %(n)d movies.") % {"n": limit})
     queue_og(lst)
-    return _items_response(request, lst, _("Added %(title)s.") % {"title": movie.title})
+    return AddOutcome(movie, True, _("Added %(title)s.") % {"title": movie.title})
+
+
+@login_required
+@require_GET
+def my_lists(request: HttpRequest, tmdb_id: int) -> HttpResponse:
+    """The signed-in user's lists, each marked with whether it has this movie."""
+    return render(request, "lists/_add_menu.html", add_menu_context(request.user, tmdb_id))
+
+
+def add_menu_context(user: Any, tmdb_id: int) -> dict[str, Any]:
+    has_it = ListItem.objects.filter(list=OuterRef("pk"), movie__tmdb_id=tmdb_id)
+    lists = (
+        MovieList.objects.filter(owner=user)
+        .annotate(in_list=Exists(has_it))
+        .order_by("-created_at")
+    )
+    return {"lists": lists, "tmdb_id": tmdb_id}
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def quick_add(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Add one movie to one list from the add-to-lists menu; answers with that menu row."""
+    lst = access.get_owned_list(request.user, short_id)
+    try:
+        tmdb_id = int(request.POST.get("tmdb_id", ""))
+    except ValueError:
+        return HttpResponseBadRequest()
+    outcome = import_and_add(lst, tmdb_id)
+    if not _is_htmx(request):
+        level = messages.SUCCESS if outcome.in_list else messages.ERROR
+        messages.add_message(request, level, outcome.message)
+        target = outcome.movie.get_absolute_url() if outcome.movie else "/movies/search/"
+        return HttpResponseRedirect(target)
+    error = "" if outcome.in_list else outcome.message
+    context = {"list": lst, "tmdb_id": tmdb_id, "in_list": outcome.in_list, "error": error}
+    response = render(request, "lists/_add_menu_row.html", context, status=outcome.status)
+    return unavailable(response, outcome.reason) if outcome.status == 503 else response
 
 
 @login_required
