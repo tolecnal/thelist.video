@@ -13,6 +13,7 @@ DEFAULTS: dict[str, int | str] = {
     "ratelimit.write": "60/m",
     "ratelimit.export": "3/h",
     "ratelimit.report": "5/h",
+    "ratelimit.poll": "300/m",  # pending posters asking whether they are ready
     "lists.max_per_user": 200,
     "lists.max_items": 500,
 }

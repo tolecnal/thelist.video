@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
+from thelist.catalog.templatetags.posters import poster_context
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
@@ -88,3 +89,17 @@ def _og_image(request: HttpRequest, movie: Movie) -> str:
         return ""
     name = (poster.files.get("jpg") or {}).get("500")
     return request.build_absolute_uri(settings.MEDIA_URL + name) if name else ""
+
+
+@ratelimit("poll", "ratelimit.poll")
+def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
+    """One poster's markup, for a placeholder that asks whether its poster is ready yet."""
+    poster = get_object_or_404(Poster, pk=poster_id)
+    try:
+        width = min(780, max(16, int(request.GET.get("w", "92"))))
+        polls = max(0, int(request.GET.get("n", "1")))
+    except ValueError:
+        return HttpResponseBadRequest()
+    alt = request.GET.get("alt", "")[:200]
+    context = poster_context(poster, width, alt, polls)
+    return render(request, "catalog/_poster.html", context)

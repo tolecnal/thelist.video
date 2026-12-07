@@ -5,5 +5,7 @@
   </picture>
 {% else %}
   {# Sized by attributes, not style=: the CSP forbids inline styles. #}
+  {% if poll_url %}<span class="contents" hx-get="{{ poll_url }}" hx-trigger="load delay:3s" hx-swap="outerHTML">{% endif %}
   <svg width="{{ width }}" height="{{ height }}" viewBox="0 0 2 3" class="aspect-[2/3] h-auto max-w-full shrink-0 rounded bg-zinc-200 dark:bg-zinc-800" role="img" aria-label="{{ alt }}"></svg>
+  {% if poll_url %}</span>{% endif %}
 {% endif %}
