@@ -16,8 +16,8 @@ def _ci() -> dict:
 
 
 def _checksum_module():  # type: ignore[no-untyped-def]
-    path = ROOT / "bin/update_tailwind_checksums.py"
-    spec = importlib.util.spec_from_file_location("update_tailwind_checksums", path)
+    path = ROOT / "bin/update_checksums.py"
+    spec = importlib.util.spec_from_file_location("update_checksums", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -58,17 +58,17 @@ SUMS = "".join(
 
 def test_tailwind_checksum_update() -> None:
     mod = _checksum_module()
-    out = mod.update(DOCKERFILE, SUMS)
+    out = mod.update(DOCKERFILE, SUMS, mod.TARGETS["tailwind"], "4.3.5")
     assert "ARG TAILWIND_SHA256_X64=" + "1" * 64 in out
     assert "ARG TAILWIND_SHA256_ARM64=" + "2" * 64 in out
     rest = [line for line in out.splitlines() if "SHA256" not in line]
     assert rest == [line for line in DOCKERFILE.splitlines() if "SHA256" not in line]
     with pytest.raises(SystemExit):
-        mod.update(DOCKERFILE, SUMS.splitlines()[0] + "\n")
+        mod.update(DOCKERFILE, SUMS.splitlines()[0] + "\n", mod.TARGETS["tailwind"], "4.3.5")
 
 
 def test_tailwind_version_read_from_dockerfile() -> None:
-    assert _checksum_module().version(DOCKERFILE) == "4.3.5"
+    assert _checksum_module().version(DOCKERFILE, "TAILWIND_VERSION") == "4.3.5"
 
 
 def test_renovate_runs_checksum_update() -> None:
@@ -81,9 +81,38 @@ def test_renovate_runs_checksum_update() -> None:
     assert rules, "no Renovate rule for the Tailwind CLI"
     tasks = rules[0]["postUpgradeTasks"]
     assert any(
-        re.search(r"python3 bin/update_tailwind_checksums\.py", c) for c in tasks["commands"]
+        re.search(r"python3 bin/update_checksums\.py tailwind$", c) for c in tasks["commands"]
     )
     assert tasks["fileFilters"] == ["docker/Dockerfile"]
+
+
+RESTIC_DOCKERFILE = """FROM postgres:19-alpine
+ARG RESTIC_VERSION=0.21.0
+ARG RESTIC_SHA256_AMD64=aaaa
+ARG RESTIC_SHA256_ARM64=bbbb
+"""
+
+
+def test_restic_checksums_updated() -> None:
+    mod = _checksum_module()
+    sums = "".join(
+        f"{d * 64}  restic_0.21.0_linux_{arch}.bz2\n"
+        for d, arch in (("4", "amd64"), ("5", "arm64"), ("6", "386"))
+    )
+    target = mod.TARGETS["restic"]
+    assert mod.version(RESTIC_DOCKERFILE, target.version_arg) == "0.21.0"
+    out = mod.update(RESTIC_DOCKERFILE, sums, target, "0.21.0")
+    assert "ARG RESTIC_SHA256_AMD64=" + "4" * 64 in out
+    assert "ARG RESTIC_SHA256_ARM64=" + "5" * 64 in out
+
+
+def test_renovate_runs_checksum_script_for_restic() -> None:
+    config = json.loads((ROOT / "renovate.json").read_text())
+    rules = [r for r in config["packageRules"] if "restic/restic" in r.get("matchDepNames", [])]
+    assert rules, "no Renovate rule for restic"
+    tasks = rules[0]["postUpgradeTasks"]
+    assert tasks["commands"] == ["python3 bin/update_checksums.py restic"]
+    assert tasks["fileFilters"] == ["docker/backup/Dockerfile"]
 
 
 def test_backup_image_built_and_scanned() -> None:

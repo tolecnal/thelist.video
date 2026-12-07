@@ -1,74 +1,54 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    "docker:pinDigests",
-    ":semanticCommits"
-  ],
-  "schedule": [
-    "before 6am on monday"
-  ],
-  "lockFileMaintenance": {
-    "enabled": true
-  },
+  "extends": ["config:recommended", "docker:pinDigests", ":semanticCommits"],
+  "schedule": ["before 6am on monday"],
+  "lockFileMaintenance": { "enabled": true },
   "packageRules": [
     {
       "description": "Group Python dependency updates weekly",
-      "matchManagers": [
-        "pep621"
-      ],
+      "matchManagers": ["pep621"],
       "groupName": "python dependencies"
     },
     {
       "description": "Group CI and pre-commit tool updates",
-      "matchManagers": [
-        "gitlabci",
-        "pre-commit"
-      ],
+      "matchManagers": ["gitlabci", "pre-commit"],
       "groupName": "ci tooling"
     },
     {
       "description": "Tailwind CLI: refresh the pinned checksums in the same MR",
-      "matchDepNames": [
-        "tailwindlabs/tailwindcss"
-      ],
+      "matchDepNames": ["tailwindlabs/tailwindcss"],
       "postUpgradeTasks": {
-        "commands": [
-          "python3 bin/update_tailwind_checksums.py"
-        ],
-        "fileFilters": [
-          "docker/Dockerfile"
-        ],
+        "commands": ["python3 bin/update_checksums.py tailwind"],
+        "fileFilters": ["docker/Dockerfile"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "restic: refresh the pinned checksums in the same MR",
+      "matchDepNames": ["restic/restic"],
+      "postUpgradeTasks": {
+        "commands": ["python3 bin/update_checksums.py restic"],
+        "fileFilters": ["docker/backup/Dockerfile"],
         "executionMode": "update"
       }
     }
   ],
-  "pre-commit": {
-    "enabled": true
-  },
+  "pre-commit": { "enabled": true },
   "customManagers": [
     {
       "customType": "regex",
       "description": "Tailwind standalone CLI version in the Dockerfile",
-      "managerFilePatterns": [
-        "/^docker/Dockerfile$/"
-      ],
-      "matchStrings": [
-        "ARG TAILWIND_VERSION=(?<currentValue>\\S+)"
-      ],
+      "managerFilePatterns": ["/^docker/Dockerfile$/"],
+      "matchStrings": ["ARG TAILWIND_VERSION=(?<currentValue>\\S+)"],
       "depNameTemplate": "tailwindlabs/tailwindcss",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.*)$"
     },
     {
       "customType": "regex",
-      "description": "restic release version in the backup Dockerfile (update RESTIC_SHA256_* by hand from the release's SHA256SUMS)",
-      "managerFilePatterns": [
-        "/^docker/backup/Dockerfile$/"
-      ],
-      "matchStrings": [
-        "ARG RESTIC_VERSION=(?<currentValue>\\S+)"
-      ],
+      "description": "restic release version in the backup Dockerfile",
+      "managerFilePatterns": ["/^docker/backup/Dockerfile$/"],
+      "matchStrings": ["ARG RESTIC_VERSION=(?<currentValue>\\S+)"],
       "depNameTemplate": "restic/restic",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.*)$"
