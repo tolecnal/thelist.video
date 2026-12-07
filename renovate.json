@@ -59,6 +59,19 @@
       "depNameTemplate": "tailwindlabs/tailwindcss",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "restic release version in the backup Dockerfile (update RESTIC_SHA256_* by hand from the release's SHA256SUMS)",
+      "managerFilePatterns": [
+        "/^docker/backup/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG RESTIC_VERSION=(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "restic/restic",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
     }
   ]
 }

@@ -107,3 +107,17 @@ def test_non_uv_jobs_using_selftest_have_database_url() -> None:
             continue
         if any("selftest.sh" in line for line in job["script"]):
             assert "DATABASE_URL" in job.get("variables", {}), name
+
+
+def test_backup_image_takes_restic_from_release_and_upgrades_packages() -> None:
+    """Alpine's restic is built with an old Go; the release binary is current (Trivy)."""
+    text = (ROOT / "docker/backup/Dockerfile").read_text()
+    assert "apk add --no-cache restic" not in text
+    assert "ARG RESTIC_VERSION=" in text
+    assert "sha256sum -c" in text
+    assert "apk upgrade --no-cache" in text
+    # gosu ships with the postgres image (built with an old Go); our entrypoint never uses it.
+    assert "rm /usr/local/bin/gosu" in text
+    renovate = json.loads((ROOT / "renovate.json").read_text())
+    managers = renovate["customManagers"]
+    assert any(m.get("depNameTemplate") == "restic/restic" for m in managers)
