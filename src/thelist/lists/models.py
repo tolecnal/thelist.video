@@ -24,9 +24,9 @@ def new_share_token() -> str:
 
 class MovieList(models.Model):
     class Visibility(models.TextChoices):
-        PUBLIC = "public", "Public"
-        UNLISTED = "unlisted", "Unlisted (anyone with the link)"
-        PRIVATE = "private", "Private (only you)"
+        PUBLIC = "public", _("Public")
+        UNLISTED = "unlisted", _("Unlisted (anyone with the link)")
+        PRIVATE = "private", _("Private (only you)")
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lists"

@@ -44,6 +44,17 @@ document.addEventListener("alpine:init", () => {
 
   // Poster picker: a native <dialog>; htmx loads the grid into it.
   window.Alpine.data("posterPicker", () => ({
+    init() {
+      // However the dialog closes (button, Esc, choosing a poster), empty the grid:
+      // htmx stops polling for posters once its element has left the page.
+      this.$refs.dialog.addEventListener("close", () => this.$refs.grid.replaceChildren());
+      // After a poster is chosen the whole item is swapped in again: give focus back
+      // to its "Poster" button instead of losing it to the top of the page.
+      if (this.$el.hasAttribute("data-focus-opener")) this.focusOpener();
+    },
+    focusOpener() {
+      this.$refs.opener.focus();
+    },
     open() {
       this.$refs.dialog.showModal();
     },

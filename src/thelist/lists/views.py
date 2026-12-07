@@ -98,7 +98,7 @@ def save_list(form: ListForm) -> MovieList:
 
 
 @login_required
-@ratelimit("write", "ratelimit.write")
+@ratelimit("write", "ratelimit.write", methods=("POST",))
 def create(request: HttpRequest) -> HttpResponse:
     form = ListForm(request.POST or None, initial={"visibility": V.PRIVATE})
     if request.method == "POST" and form.is_valid():
@@ -114,7 +114,7 @@ def create(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
-@ratelimit("write", "ratelimit.write")
+@ratelimit("write", "ratelimit.write", methods=("POST",))
 def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     form = ListForm(request.POST or None, instance=lst)

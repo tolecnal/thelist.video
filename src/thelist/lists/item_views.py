@@ -1,5 +1,7 @@
 """List editor actions on items. Every endpoint is owner-only (404 for anyone else)."""
 
+import re
+
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
@@ -172,11 +174,18 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     _touch(lst)
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
-    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+    # The picker's dialog goes away with the swapped item: send focus back to its opener.
+    context = {"list": lst, "item": item, "editing": True, "focus_poster": True}
+    return render(request, "lists/_item.html", context)
+
+
+def _is_id(value: str) -> bool:
+    """ASCII digits only: str.isdigit() also accepts "²", which int() rejects."""
+    return re.fullmatch(r"[0-9]+", value) is not None
 
 
 def _ordered_ids(raw: list[str]) -> list[int] | None:
-    if not raw or not all(v.isdigit() for v in raw):
+    if not raw or not all(_is_id(v) for v in raw):
         return None
     ids = [int(v) for v in raw]
     return ids if len(set(ids)) == len(ids) else None
@@ -277,7 +286,7 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
     else:
         chosen = (
             item.movie.posters.filter(pk=int(value), status=Poster.Status.READY).first()
-            if value.isdigit()
+            if _is_id(value)
             else None
         )
         if chosen is None:
@@ -289,7 +298,9 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
         queue_og(lst)
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
-    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+    # The picker's dialog goes away with the swapped item: send focus back to its opener.
+    context = {"list": lst, "item": item, "editing": True, "focus_poster": True}
+    return render(request, "lists/_item.html", context)
 
 
 @login_required

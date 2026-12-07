@@ -171,3 +171,8 @@ def test_rate_limited_htmx_write_goes_to_flash_not_items(oc, lst) -> None:
     assert r.status_code == 429
     assert r["HX-Retarget"] == "#flash" and r["HX-Reswap"] == "innerHTML"
     assert 'id="flash"' in oc.get(lst.get_absolute_url() + "edit/").content.decode()
+
+
+def test_order_rejects_superscript_digits(oc, lst) -> None:
+    url = f"/lists/{lst.short_id}/items/order/"
+    assert oc.post(url, {"item": ["²", *map(str, _ids(lst)[1:])]}, headers=HX).status_code == 400

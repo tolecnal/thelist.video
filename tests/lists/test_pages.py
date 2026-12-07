@@ -209,3 +209,36 @@ def test_title_required_and_capped(owner) -> None:
     assert c.post("/lists/new/", {"title": "", "visibility": "private"}).status_code == 200
     assert c.post("/lists/new/", {"title": "x" * 121, "visibility": "private"}).status_code == 200
     assert not MovieList.objects.exists()
+
+
+def test_visibility_labels_lazy() -> None:
+    from django.utils.functional import Promise
+
+    from thelist.lists.models import MovieList
+
+    for choice in MovieList.Visibility:
+        assert isinstance(choice.label, Promise)
+
+
+def test_status_message_swaps_inner_html(owner, make_list, make_movie) -> None:
+    lst = make_list(owner, movies=[make_movie(1)])
+    r = _as(owner).post(
+        f"/lists/{lst.short_id}/items/", {"tmdb_id": 1}, headers={"HX-Request": "true"}
+    )
+    html = r.content.decode()
+    # innerHTML keeps the role=status node in place, so screen readers announce the text.
+    assert '<p id="list-message" hx-swap-oob="innerHTML">' in html
+
+
+def test_form_get_does_not_use_write_budget(owner, make_list) -> None:
+    from django.core.cache import cache
+
+    cache.clear()
+    SiteSetting.objects.update_or_create(key="ratelimit.write", defaults={"value": "1/m"})
+    c = _as(owner)
+    lst = make_list(owner, "Budget")
+    assert c.get("/lists/new/").status_code == 200
+    assert c.get("/lists/new/").status_code == 200
+    assert c.get(lst.get_absolute_url() + "edit/").status_code == 200
+    r = c.post("/lists/new/", {"title": "Fresh", "visibility": "private"})
+    assert r.status_code == 302
