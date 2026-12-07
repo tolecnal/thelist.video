@@ -1,5 +1,5 @@
 {% extends "account/base_entrance.html" %}
-{% load i18n allauth %}
+{% load i18n allauth socialaccount %}
 {% block head_title %}{% translate "Sign in" %}{% endblock head_title %}
 {% block content %}
   {% element h1 %}{% translate "Sign in" %}{% endelement %}
@@ -13,7 +13,18 @@
   {% endif %}
   {% element p %}
     {% url 'account_signup_by_passkey' as signup_url %}
-    {% blocktranslate %}New here? <a href="{{ signup_url }}">Create an account with a passkey</a>, or continue with Google or GitHub.{% endblocktranslate %}
+    {% get_providers as providers %}
+    {% if providers|length >= 2 %}
+      {% with first=providers.0.name second=providers.1.name %}
+        {% blocktranslate %}New here? <a href="{{ signup_url }}">Create an account with a passkey</a>, or continue with {{ first }} or {{ second }}.{% endblocktranslate %}
+      {% endwith %}
+    {% elif providers %}
+      {% with name=providers.0.name %}
+        {% blocktranslate %}New here? <a href="{{ signup_url }}">Create an account with a passkey</a>, or continue with {{ name }}.{% endblocktranslate %}
+      {% endwith %}
+    {% else %}
+      {% blocktranslate %}New here? <a href="{{ signup_url }}">Create an account with a passkey</a>.{% endblocktranslate %}
+    {% endif %}
   {% endelement %}
 {% endblock content %}
 {% block extra_body %}

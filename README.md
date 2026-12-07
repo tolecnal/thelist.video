@@ -49,17 +49,32 @@ docker compose run --rm app manage createsuperuser
 
 ## Sign-in setup
 
-Sign-in uses Google, GitHub and passkeys (no passwords). Create one OAuth app per provider and
-put its credentials in `.env`:
+Sign-in uses Google, GitHub and passkeys (no passwords). Each provider is optional: one without
+a client id is hidden from the sign-in page, and the page names only the providers you set up.
+The site needs no inbound internet access for this: the browser does the redirects, and the
+server only needs outbound HTTPS to the provider. It does need a real host name (below).
 
-- **Google** ([console](https://console.cloud.google.com/apis/credentials)): OAuth client of type
-  "Web application", authorised redirect URI `https://<host>/accounts/google/login/callback/`.
-  Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
-- **GitHub** ([settings](https://github.com/settings/developers)): OAuth App with callback URL
-  `https://<host>/accounts/github/login/callback/`. Set `GITHUB_CLIENT_ID` and
-  `GITHUB_CLIENT_SECRET`.
+**Google** ([Google Auth Platform](https://console.cloud.google.com/auth/overview)):
 
-A provider without a client id is hidden from the sign-in page.
+1. Branding / consent screen: app name, support email, and your domain under authorised domains.
+2. Audience: "External". While the app is in "Testing", only the test users you list can sign
+   in (up to 100). Publish the app to open sign-in to everyone. The scopes used (`openid`,
+   `email`, `profile`) need no Google verification.
+3. Clients: create an OAuth client of type "Web application" with the authorised redirect URI
+   `https://<host>/accounts/google/login/callback/`. Google only accepts HTTPS, a host with a
+   public top-level domain (for example `dev.thelist.video`), and no raw IP address; only
+   `localhost` is exempt. Add one URI per host you use (dev and production).
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+**GitHub** ([developer settings](https://github.com/settings/developers)):
+
+1. New OAuth App. Homepage URL `https://<host>/`, authorisation callback URL
+   `https://<host>/accounts/github/login/callback/`.
+2. An OAuth App has a single callback URL, so create one app for dev and one for production.
+3. Generate a client secret, and set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+Either secret may come from a file instead (`GOOGLE_CLIENT_SECRET_FILE`, ...). After changing
+them, run `docker compose up -d --force-recreate app` so the app reads the new values.
 
 Secrets stored in the database (TOTP keys) are encrypted with `FIELD_ENCRYPTION_KEYS`. Generate
 a key with:
