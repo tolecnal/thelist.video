@@ -157,3 +157,52 @@ def test_caddy_trusts_configured_proxies() -> None:
     assert "trusted_proxies static {$FRONT_PROXY_CIDRS:127.0.0.1/32}" in caddyfile
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
     assert "FRONT_PROXY_CIDRS" in compose["services"]["caddy"]["environment"]
+
+
+CHECK_STAGES = {"lint", "typecheck", "test", "security"}
+TEMPLATE_JOBS = {"semgrep-sast": "test", "secret_detection": "test"}
+
+
+def _skips_main(job: dict) -> bool:
+    for rule in job.get("rules", []):
+        if rule.get("if", "").replace(" ", "") == "$CI_COMMIT_BRANCH==$CI_DEFAULT_BRANCH":
+            return rule.get("when") == "never"
+    return False
+
+
+def test_lint_and_test_skipped_on_main() -> None:
+    """Fast-forward merges: main gets exactly the commit its MR pipeline already checked."""
+    ci = _ci()
+    checks = [
+        (name, job)
+        for name, job in ci.items()
+        if isinstance(job, dict) and job.get("stage") in CHECK_STAGES and not name.startswith(".")
+    ]
+    assert {n for n, _ in checks} >= {"ruff", "mypy", "pytest", "pip-audit", "gitleaks"}
+    for name, job in checks:
+        assert _skips_main(job), name
+    for name in TEMPLATE_JOBS:
+        assert _skips_main(ci[name]), name
+
+
+def _script(job: str) -> str:
+    return "\n".join(_ci()[job]["script"])
+
+
+def test_main_reuses_mr_image() -> None:
+    script = _script("build-image")
+    assert 'docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"' in script
+    assert (
+        'docker buildx imagetools create -t "$CI_REGISTRY_IMAGE:latest" '
+        '"$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"' in script
+    )
+    assert 'imagetools inspect "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"' in _script(
+        "build-backup-image"
+    )
+
+
+def test_main_build_falls_back_to_full_build() -> None:
+    for job in ("build-image", "build-backup-image"):
+        script = _script(job)
+        assert "docker buildx build" in script
+        assert script.index("imagetools inspect") < script.index("docker buildx build"), job

@@ -60,3 +60,15 @@ with its release's SHA256 checksums. When Renovate bumps `TAILWIND_VERSION` or
 `RESTIC_VERSION`, it runs `python3 bin/update_checksums.py tailwind` (or `restic`) to refresh
 the checksums in the same merge request. If your Renovate setup doesn't allow that command,
 the image build fails on the checksum check: run the script yourself and commit the result.
+
+## Merging
+
+Merge requests are merged **fast-forward only**, and only with a green pipeline. When `main`
+has moved on since you branched, press "Rebase" in the merge request (or rebase locally and
+push); the pipeline runs again on the rebased commit.
+
+The merge request pipeline runs every check (lint, types, tests, security scans) and builds and
+scans the images. Because a fast-forward merge puts exactly that commit on `main`, the `main`
+pipeline skips the checks: it tags the image the merge request already built as `latest`,
+re-runs the Trivy scans (to catch vulnerabilities published since), and offers the deploy job.
+A direct push to `main` has no merge request image, so its pipeline builds the images itself.

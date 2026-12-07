@@ -28,6 +28,14 @@ variables:
   # Run GitLab's SAST / dependency / secret scanners in merge request pipelines too.
   AST_ENABLE_MR_PIPELINES: "true"
 
+# Lint, type checks, tests and security scans run on merge requests and branches. Merges are
+# fast-forward only and need a green pipeline, so main gets exactly the commit its merge
+# request pipeline already checked: main skips them and reuses that pipeline's image.
+.not-main: &not-main
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    when: never
+  - when: on_success
+
 .uv:
   image: $PYTHON_IMAGE
   variables:
@@ -46,6 +54,7 @@ variables:
 
 # ---------- lint
 ruff:
+  rules: *not-main
   extends: .uv
   stage: lint
   script:
@@ -53,18 +62,21 @@ ruff:
     - uv run ruff check .
 
 djlint:
+  rules: *not-main
   extends: .uv
   stage: lint
   script:
     - uv run djlint src --lint
 
 hadolint:
+  rules: *not-main
   stage: lint
   image: hadolint/hadolint:v2.15.1-alpine
   script:
     - hadolint docker/Dockerfile docker/backup/Dockerfile
 
 yamllint:
+  rules: *not-main
   extends: .uv
   stage: lint
   before_script: []
@@ -74,6 +86,7 @@ yamllint:
 
 # ---------- typecheck
 mypy:
+  rules: *not-main
   extends: .uv
   stage: typecheck
   script:
@@ -81,6 +94,7 @@ mypy:
 
 # ---------- test
 pytest:
+  rules: *not-main
   extends: .uv
   stage: test
   services:
@@ -105,6 +119,7 @@ pytest:
         path: coverage.xml
 
 backup-selftest:
+  rules: *not-main
   stage: test
   image: postgres:19-alpine
   variables:
@@ -124,6 +139,7 @@ backup-selftest:
 
 # ---------- security
 gitleaks:
+  rules: *not-main
   stage: security
   image:
     name: ghcr.io/gitleaks/gitleaks:v8.30.1
@@ -139,6 +155,7 @@ gitleaks:
       fi
 
 pip-audit:
+  rules: *not-main
   extends: .uv
   stage: security
   script:
@@ -156,6 +173,14 @@ build-image:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
+    # On main, the merge request pipeline already built and scanned this exact commit: tag it
+    # latest and stop. A direct push to main has no such image and builds as usual.
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] \
+        && docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" >/dev/null 2>&1; then
+        docker buildx imagetools create -t "$CI_REGISTRY_IMAGE:latest" "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        exit 0
+      fi
     # buildx can't create a builder straight from DOCKER_TLS_* env vars; go through a context.
     - docker context create ci-builder
     - docker buildx create --use --driver docker-container ci-builder
@@ -193,6 +218,11 @@ build-backup-image:
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] \
+        && docker buildx imagetools inspect "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA" >/dev/null 2>&1; then
+        exit 0
+      fi
     - docker context create ci-builder
     - docker buildx create --use --driver docker-container ci-builder
     - |
@@ -216,6 +246,13 @@ trivy-backup:
     paths: [.trivycache]
   script:
     - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
+
+# GitLab's template jobs, same rule as the other checks.
+semgrep-sast:
+  rules: *not-main
+
+secret_detection:
+  rules: *not-main
 
 # ---------- deploy
 deploy-production:
