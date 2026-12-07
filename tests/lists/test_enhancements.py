@@ -476,11 +476,11 @@ def test_accessibility_landmarks_and_share_option_states(client, user):
     assert "share-option-check" in body
     assert 'aria-live="polite"' in body
 
-    css = Path("build/static/css/app.css").read_text()
+    css = Path("assets/css/input.css").read_text()
     assert ".skip-link" in css
     assert ".share-option-btn.is-active" in css
-    assert "prefers-reduced-motion:reduce" in css or "prefers-reduced-motion: reduce" in css
-    assert "forced-colors:active" in css or "forced-colors: active" in css
+    assert "prefers-reduced-motion: reduce" in css
+    assert "forced-colors: active" in css
     assert ":focus-visible" in css
 
     lists_js = Path("src/thelist/static/js/lists.js").read_text()
