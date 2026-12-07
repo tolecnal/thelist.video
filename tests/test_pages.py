@@ -113,3 +113,36 @@ def test_third_party_includes_restic_and_sentry() -> None:
 
     names = {t.name for t in THIRD_PARTY}
     assert {"restic", "Sentry SDK"} <= names
+
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+TEMPLATES = ROOT / "src/thelist/templates"
+
+
+def test_htmx_indicator_styles_disabled(client) -> None:
+    import html as html_mod
+    import json
+
+    page = client.get("/about/").content.decode()
+    raw = re.search(r'<meta name="htmx-config" content=\'([^\']*)\'', page)
+    assert raw, "htmx-config meta missing"
+    cfg = json.loads(html_mod.unescape(raw.group(1)))
+    assert cfg["includeIndicatorStyles"] is False
+    assert cfg["responseHandling"][2] == {"code": "429", "swap": True, "error": False}
+
+
+def test_theme_icons_follow_data_theme_without_alpine() -> None:
+    toggle = (TEMPLATES / "partials/theme_toggle.html").read_text()
+    assert "x-show" not in toggle
+    svgs = re.findall(r"<svg[^>]*>", toggle)
+    assert len(svgs) == 2
+    assert 'class="hidden h-5 w-5 dark:block"' in svgs[0]  # sun: shown in dark mode
+    assert 'class="block h-5 w-5 dark:hidden"' in svgs[1]  # moon: shown in light mode
+
+
+def test_theme_script_survives_blocked_storage() -> None:
+    base = (TEMPLATES / "base.html").read_text()
+    head_script = base.split("<script nonce", 1)[1].split("</script>", 1)[0]
+    assert re.search(r"try\s*\{[^}]*localStorage\.getItem", head_script)
+    theme_js = (ROOT / "src/thelist/static/js/theme.js").read_text()
+    assert re.search(r"try\s*\{[^}]*localStorage\.setItem", theme_js)
