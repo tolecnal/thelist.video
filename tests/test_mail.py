@@ -120,3 +120,53 @@ def test_anymail_delivery_backend_from_env() -> None:
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == ["anymail.backends.postmark.EmailBackend", "tok"]
+
+
+class RefusingBackend(BaseEmailBackend):
+    def send_messages(self, email_messages):  # type: ignore[no-untyped-def]
+        from smtplib import SMTPRecipientsRefused
+
+        raise SMTPRecipientsRefused({"a@example.com": (550, b"no such user")})
+
+
+def test_transient_failure_retries_within_code_lifetime() -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from thelist.mail.tasks import deliver_email
+
+    strategy = deliver_email.retry_strategy
+    waits = []
+    for attempts in range(10):
+        job = SimpleNamespace(attempts=attempts)
+        decision = strategy.get_retry_decision(exception=SMTPException("down"), job=job)
+        if decision is None:
+            break
+        assert decision.retry_at is not None
+        waits.append((decision.retry_at - datetime.now(UTC)).total_seconds())
+    assert len(waits) >= 4
+    assert sum(waits) <= 900  # sign-in codes expire after 15 minutes
+
+
+def test_permanent_failure_is_not_retried(procrastinate_app, settings) -> None:
+    _delivery(settings, "tests.test_mail.RefusingBackend")
+    send_mail("s", "b", None, ["a@example.com"])
+    _run(procrastinate_app)
+    [job] = _mail_jobs(procrastinate_app)
+    assert job["status"] == "failed"
+    assert job["attempts"] == 1
+
+
+@pytest.mark.django_db
+def test_signup_survives_mail_provider_down(procrastinate_app, settings, client) -> None:
+    from tests.accounts.test_consent import CONSENT
+    from thelist.accounts.models import User
+
+    _delivery(settings, "tests.test_mail.ExplodingBackend")
+    r = client.post("/accounts/signup/passkey/", {"email": "new@example.com", **CONSENT})
+    assert r.status_code < 400
+    assert User.objects.filter(email="new@example.com").exists()
+    assert len(_mail_jobs(procrastinate_app)) == 1
+    _run(procrastinate_app)
+    [job] = _mail_jobs(procrastinate_app)
+    assert job["status"] == "todo" and job["attempts"] == 1
