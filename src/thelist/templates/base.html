@@ -15,6 +15,9 @@
         document.documentElement.dataset.theme = t;
       })();
     </script>
+    <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+    <link rel="icon" sizes="32x32" href="{% static 'img/favicon.ico' %}">
+    <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <script src="{% static 'vendor/htmx.min.js' %}" nonce="{{ csp_nonce }}" defer></script>
     <script src="{% static 'js/theme.js' %}" nonce="{{ csp_nonce }}" defer></script>

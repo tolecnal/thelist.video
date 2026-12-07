@@ -5,6 +5,7 @@ __pycache__/
 .env
 bin/*
 !bin/update_checksums.py
+!bin/make_favicons.py
 build/
 staticfiles/
 .coverage

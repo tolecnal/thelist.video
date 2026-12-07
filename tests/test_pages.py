@@ -146,3 +146,33 @@ def test_theme_script_survives_blocked_storage() -> None:
     assert re.search(r"try\s*\{[^}]*localStorage\.getItem", head_script)
     theme_js = (ROOT / "src/thelist/static/js/theme.js").read_text()
     assert re.search(r"try\s*\{[^}]*localStorage\.setItem", theme_js)
+
+
+STATIC_IMG = __import__("pathlib").Path(__file__).resolve().parents[1] / "src/thelist/static/img"
+
+
+@pytest.mark.django_db
+def test_base_links_favicons(client) -> None:
+    html = client.get("/about/").content.decode()
+    assert re.search(r'<link rel="icon" type="image/svg\+xml" href="[^"]*favicon\.svg"', html)
+    assert re.search(r'<link rel="icon" sizes="32x32" href="[^"]*favicon\.ico"', html)
+    assert re.search(r'<link rel="apple-touch-icon" href="[^"]*apple-touch-icon\.png"', html)
+
+
+def test_root_favicon_redirects(client) -> None:
+    r = client.get("/favicon.ico")
+    assert r.status_code == 301
+    assert r["Location"].endswith("img/favicon.ico")
+
+
+def test_favicon_files_valid() -> None:
+    from xml.etree import ElementTree
+
+    from PIL import Image
+
+    with Image.open(STATIC_IMG / "favicon.ico") as ico:
+        assert {(16, 16), (32, 32)} <= set(ico.info["sizes"])
+    with Image.open(STATIC_IMG / "apple-touch-icon.png") as png:
+        assert png.size == (180, 180)
+    root = ElementTree.parse(STATIC_IMG / "favicon.svg").getroot()  # noqa: S314 (our own file)
+    assert root.get("viewBox") == "0 0 32 32"
