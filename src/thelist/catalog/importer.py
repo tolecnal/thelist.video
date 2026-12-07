@@ -1,7 +1,6 @@
 """Turn TMDB movie payloads into Movie and Poster rows (spec §10 "Adding a movie")."""
 
 from datetime import date
-from functools import partial
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -78,10 +77,10 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
 
 
 def enqueue_downloads(posters: list[Poster]) -> None:
-    from thelist.catalog.tasks import download_poster
+    from thelist.catalog.tasks import queue_download
 
     for poster in posters:
-        transaction.on_commit(partial(download_poster.defer, poster_id=poster.pk))
+        queue_download(poster.pk)
 
 
 def import_movie(tmdb_id: int, *, client: tmdb.TmdbClient | None = None) -> Movie:

@@ -193,3 +193,57 @@ def test_placeholder_for_pending(poster) -> None:
 def test_placeholder_for_none() -> None:
     assert "aspect-[2/3]" in _tag(None)
     assert "aspect-[2/3]" in _tag("")
+
+
+def test_truncated_rendition_is_rewritten(poster) -> None:
+    original = _jpeg()
+    files = render_poster(poster, original)
+    name = files["jpg"]["342"]
+    path = default_storage.path(name)
+    with open(path, "wb") as f:
+        f.write(b"truncated!")  # a worker killed mid-write
+    render_poster(poster, original)
+    with Image.open(path) as img:
+        assert img.width == 342
+
+
+def test_rendition_written_atomically(poster, monkeypatch) -> None:
+    import os
+
+    replaced: list[tuple[str, str]] = []
+    real = os.replace
+
+    def spy(src, dst):  # type: ignore[no-untyped-def]
+        replaced.append((str(src), str(dst)))
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", spy)
+    files = render_poster(poster, _jpeg())
+    names = {default_storage.path(n) for fmt in files.values() for n in fmt.values()}
+    assert {dst for _, dst in replaced} == names
+    assert all(os.path.dirname(src) == os.path.dirname(dst) for src, dst in replaced)
+
+
+def test_poster_download_queued_once(
+    poster, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    from thelist.catalog.tasks import queue_download
+
+    with django_capture_on_commit_callbacks(execute=True):
+        queue_download(poster.pk)
+        queue_download(poster.pk)
+    jobs = [
+        j
+        for j in procrastinate_app.connector.jobs.values()
+        if j["task_name"] == "catalog.download_poster"
+    ]
+    assert len(jobs) == 1
+
+
+def test_max_pixels_16mp(poster) -> None:
+    from thelist.catalog.images import MAX_PIXELS
+
+    assert MAX_PIXELS == 16_000_000
+    with pytest.raises(InvalidImage):
+        render_poster(poster, _jpeg(5000, 4000))
+    render_poster(poster, _jpeg(4000, 4000))

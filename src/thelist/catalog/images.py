@@ -6,9 +6,10 @@ named by a hash of the original so they can be cached forever.
 
 import hashlib
 import io
+import os
+import tempfile
 import warnings
 
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -16,7 +17,7 @@ from thelist.catalog.models import Poster
 
 POSTER_WIDTHS = (185, 342, 500, 780)
 FORMATS = ("avif", "webp", "jpg")
-MAX_PIXELS = 40_000_000
+MAX_PIXELS = 16_000_000  # TMDB originals are about 6 Mpx; this bounds worker memory
 _SAVE = {
     "avif": ("AVIF", {"quality": 50}),
     "webp": ("WEBP", {"quality": 75, "method": 6}),
@@ -67,10 +68,26 @@ def render_poster(poster: Poster, original: bytes) -> dict[str, dict[str, str]]:
         )
         for fmt in FORMATS:
             name = f"posters/{poster.movie.tmdb_id}/{digest}-{width}.{fmt}"
-            if not default_storage.exists(name):
-                buf = io.BytesIO()
-                pil_format, options = _SAVE[fmt]
-                resized.save(buf, pil_format, **options)
-                default_storage.save(name, ContentFile(buf.getvalue()))
+            buf = io.BytesIO()
+            pil_format, options = _SAVE[fmt]
+            resized.save(buf, pil_format, **options)
+            _write_atomic(name, buf.getvalue())
             files[fmt][str(width)] = name
     return files
+
+
+def _write_atomic(name: str, data: bytes) -> None:
+    """Write ``name`` so a crash can never leave a partial file under that name.
+
+    A complete file is kept as it is (same name means same content). Anything else at
+    that name, such as a file cut short by a killed worker, is replaced.
+    """
+    path = default_storage.path(name)
+    if os.path.exists(path) and os.path.getsize(path) == len(data):
+        return
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=directory, prefix=".tmp-", delete=False) as tmp:
+        tmp.write(data)
+    os.chmod(tmp.name, 0o644)
+    os.replace(tmp.name, path)

@@ -4,7 +4,6 @@ import contextlib
 import logging
 import math
 from datetime import timedelta
-from functools import partial
 
 from django.db import transaction
 from django.db.models import F, Q
@@ -21,6 +20,7 @@ from thelist.core.site_settings import get_setting
 
 CHANGES_CURSOR = "tmdb_changes"
 TMDB_CALL_RETENTION = timedelta(days=2)  # rolled up per minute into MetricRollup
+MAX_REFRESH_BATCH = 500  # per hourly run, while catching up on a backlog
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +51,22 @@ def download_poster(poster_id: int) -> None:
     poster.save(update_fields=["status", "error", "attempts", "files"])
 
 
+def queue_download(poster_id: int) -> None:
+    """Download a poster after commit: once at a time, however often it is asked for."""
+
+    def _defer() -> None:
+        lock = f"poster-{poster_id}"
+        with contextlib.suppress(AlreadyEnqueued):
+            download_poster.configure(lock=lock, queueing_lock=lock).defer(poster_id=poster_id)
+
+    transaction.on_commit(_defer)
+
+
 def ensure_posters(movie: Movie) -> None:
     """Queue downloads for every poster of ``movie`` not yet downloaded (poster picker)."""
     pending = movie.posters.filter(status=Poster.Status.PENDING, tmdb_removed=False)
     for pk in pending.values_list("pk", flat=True):
-        transaction.on_commit(partial(download_poster.defer, poster_id=pk))
+        queue_download(pk)
 
 
 @app.task(name="catalog.refresh_movie", retry=RetryStrategy(max_attempts=5, exponential_wait=30))
@@ -108,15 +119,19 @@ def check_changes(timestamp: int) -> None:
 @app.periodic(cron="5 * * * *")
 @app.task(name="catalog.refresh_stale", queueing_lock="catalog.refresh_stale")
 def refresh_stale(timestamp: int) -> None:
-    """Refresh the oldest movies, spreading a full pass over the refresh interval."""
+    """Refresh the oldest movies, spreading a full pass over the refresh interval.
+
+    A backlog (say, after a worker outage) is worked off within about a day, at most
+    MAX_REFRESH_BATCH movies per run.
+    """
     days = int(get_setting("catalog.refresh_interval_days"))
     cutoff = timezone.now() - timedelta(days=days)
-    batch = max(1, math.ceil(Movie.objects.count() / (days * 24)))
-    stale = (
-        Movie.objects.filter(Q(last_synced_at__lt=cutoff) | Q(last_synced_at__isnull=True))
-        .order_by(F("last_synced_at").asc(nulls_first=True))
-        .values_list("pk", flat=True)[:batch]
-    )
+    overdue = Movie.objects.filter(Q(last_synced_at__lt=cutoff) | Q(last_synced_at__isnull=True))
+    steady = math.ceil(Movie.objects.count() / (days * 24))
+    batch = min(MAX_REFRESH_BATCH, max(1, steady, math.ceil(overdue.count() / 24)))
+    stale = overdue.order_by(F("last_synced_at").asc(nulls_first=True)).values_list(
+        "pk", flat=True
+    )[:batch]
     for pk in stale:
         queue_refresh(pk)
 
