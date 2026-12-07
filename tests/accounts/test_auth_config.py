@@ -69,3 +69,21 @@ def test_auth_pages_keep_strict_csp(client) -> None:
 def test_header_shows_sign_in_for_anonymous(client) -> None:
     html = client.get("/about/").content.decode()
     assert 'href="/accounts/login/"' in html
+
+
+def test_form_action_allows_configured_provider_redirects() -> None:
+    """Starting a social sign-in is a POST answered by a redirect to the provider, and
+    form-action applies to that redirect too (browsers block it otherwise)."""
+    code = (
+        "import django; django.setup(); from django.conf import settings as s; "
+        "print(' '.join(s.SECURE_CSP['form-action']))"
+    )
+    base = {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "x"}
+    google = {"GOOGLE_CLIENT_ID": "gid", "GOOGLE_CLIENT_SECRET": "gsecret"}
+    r = load_settings({**base, **google}, code=code)
+    assert r.returncode == 0, r.stderr
+    sources = r.stdout.split()
+    assert "https://accounts.google.com" in sources
+    assert "https://github.com" not in sources
+    r = load_settings(base, code=code)
+    assert r.stdout.split() == ["'self'"]

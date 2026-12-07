@@ -311,13 +311,17 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SESSION_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = "DENY"
+# Starting a social sign-in POSTs to us and is answered with a redirect to the provider;
+# browsers apply form-action to that redirect too, so each configured provider is allowed.
+PROVIDER_AUTH_ORIGINS = {"google": "https://accounts.google.com", "github": "https://github.com"}
+
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "img-src": [CSP.SELF, "data:"],
     "script-src": [CSP.SELF, CSP.NONCE],
     "style-src": [CSP.SELF],
     "frame-ancestors": [CSP.NONE],
-    "form-action": [CSP.SELF],
+    "form-action": [CSP.SELF] + [PROVIDER_AUTH_ORIGINS[name] for name in SOCIALACCOUNT_PROVIDERS],
     "base-uri": [CSP.SELF],
 }
 # Container health checks hit these over plain HTTP.
