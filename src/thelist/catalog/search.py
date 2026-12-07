@@ -22,6 +22,7 @@ class SearchResult:
     title: str
     year: int | None
     movie: Movie | None  # set when the movie is already cached locally
+    poster_path: str = ""  # TMDB's, for the search thumbnail
 
 
 def normalise_query(q: str) -> str:
@@ -37,7 +38,7 @@ def _year(value: Any) -> int | None:
 
 
 def _fetch(query: str, page: int) -> list[dict[str, Any]]:
-    key = f"tmdb:search:v1:{hashlib.sha256(query.encode()).hexdigest()}:{page}"
+    key = f"tmdb:search:v2:{hashlib.sha256(query.encode()).hexdigest()}:{page}"
     cached = None
     with contextlib.suppress(Exception):
         cached = cache.get(key)
@@ -49,6 +50,7 @@ def _fetch(query: str, page: int) -> list[dict[str, Any]]:
             "tmdb_id": int(r["id"]),
             "title": r.get("title") or "",
             "year": _year(r.get("release_date")),
+            "poster_path": r.get("poster_path") or "",
         }
         for r in data.get("results") or []
         if not r.get("adult") and r.get("id")
@@ -72,7 +74,9 @@ def search_movies(q: str, page: int = 1) -> list[SearchResult]:
         Movie.objects.visible().select_related("default_poster").in_bulk(ids, field_name="tmdb_id")
     )
     return [
-        SearchResult(r["tmdb_id"], r["title"], r["year"], cached.get(r["tmdb_id"]))
+        SearchResult(
+            r["tmdb_id"], r["title"], r["year"], cached.get(r["tmdb_id"]), r["poster_path"]
+        )
         for r in rows
         if r["tmdb_id"] not in adult
     ]

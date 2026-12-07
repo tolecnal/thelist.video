@@ -5,7 +5,7 @@
   <ul class="divide-y divide-zinc-200 dark:divide-zinc-800">
     {% for r in results %}
       <li class="flex items-center gap-4 py-3">
-        {% poster_picture r.movie.default_poster width=64 alt=r.title %}
+        {% result_poster r width=64 %}
         <div class="flex-1">
           <p class="font-medium">{{ r.title }}</p>
           {% if r.year %}<p class="text-sm text-zinc-500">{{ r.year }}</p>{% endif %}

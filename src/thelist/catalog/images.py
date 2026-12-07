@@ -120,3 +120,24 @@ def _makedirs(directory: str) -> None:
     if mode is not None:
         for d in missing:
             os.chmod(d, mode)
+
+
+THUMB_WIDTH = 154  # TMDB's w154: sharp at the 46-64 px search rows on 2x screens
+
+
+def thumb_name(tmdb_id: int) -> str:
+    return f"thumbs/{int(tmdb_id)}.webp"
+
+
+def render_thumb(original: bytes) -> bytes:
+    """A search thumbnail: WebP, THUMB_WIDTH wide at most, metadata stripped."""
+    img = _open(original)
+    if img.width > THUMB_WIDTH:
+        img = img.resize((THUMB_WIDTH, round(img.height * THUMB_WIDTH / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, "WEBP", quality=80, method=6)
+    return buf.getvalue()
+
+
+def write_thumb(tmdb_id: int, data: bytes) -> None:
+    _write_atomic(thumb_name(tmdb_id), data)

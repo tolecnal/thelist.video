@@ -15,7 +15,8 @@ from django.views.decorators.http import require_POST
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
-from thelist.catalog.templatetags.posters import poster_context
+from thelist.catalog.tasks import queue_thumbs
+from thelist.catalog.templatetags.posters import poster_context, thumb_context
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
@@ -39,6 +40,7 @@ def search(request: HttpRequest) -> HttpResponse:
     reason = ""
     try:
         results = search_movies(q)
+        queue_thumbs(results)
     except TmdbError as e:
         status, error, reason = 503, BUSY, str(e)
     context = {"q": q, "results": results, "error": error}
@@ -102,4 +104,17 @@ def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
         return HttpResponseBadRequest()
     alt = request.GET.get("alt", "")[:200]
     context = poster_context(poster, width, alt, polls)
+    return render(request, "catalog/_poster.html", context)
+
+
+@ratelimit("poll", "ratelimit.poll")
+def thumb_fragment(request: HttpRequest, tmdb_id: int) -> HttpResponse:
+    """A search thumbnail's markup, for a placeholder that asks whether it is stored yet.
+    Never queues anything: only a search, with TMDB's own poster path, does."""
+    try:
+        width = min(154, max(16, int(request.GET.get("w", "64"))))
+        polls = max(0, int(request.GET.get("n", "1")))
+    except ValueError:
+        return HttpResponseBadRequest()
+    context = thumb_context(tmdb_id, width, polls, pending=True)
     return render(request, "catalog/_poster.html", context)

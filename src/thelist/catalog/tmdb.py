@@ -30,7 +30,8 @@ from thelist.catalog.budget import (
 from thelist.catalog.models import TmdbCall
 
 API_BASE = "https://api.themoviedb.org"
-IMAGE_BASE = "https://image.tmdb.org/t/p/original"
+IMAGE_ROOT = "https://image.tmdb.org/t/p/"
+IMAGE_BASE = f"{IMAGE_ROOT}original"
 USER_AGENT = f"thelist.video/{version('thelist')} (+https://thelist.video/about/)"
 MAX_CHANGES_DAYS = 14
 BACKOFF_BASE = 0.5
@@ -139,8 +140,8 @@ class TmdbClient:
             page += 1
         return ids
 
-    def image(self, file_path: str) -> bytes:
-        url = f"{IMAGE_BASE}{file_path}"
+    def image(self, file_path: str, size: str = "original") -> bytes:
+        url = f"{IMAGE_ROOT}{size}{file_path}"
         return self._request("image", url, None, self.image_breaker, self.image_http).content
 
     # -- internals ----------------------------------------------------------------

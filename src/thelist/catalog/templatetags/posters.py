@@ -5,6 +5,7 @@ from django import template
 from django.core.files.storage import default_storage
 from django.urls import reverse
 
+from thelist.catalog.images import thumb_name
 from thelist.catalog.models import Poster
 
 register = template.Library()
@@ -59,3 +60,36 @@ def poster_context(poster: Any, width: int, alt: str, polls: int = 0) -> dict[st
 @register.inclusion_tag("catalog/_poster.html")
 def poster_picture(poster: Any, width: int = 342, alt: str = "") -> dict[str, Any]:
     return poster_context(poster, width, alt)
+
+
+MAX_THUMB_POLLS = 10
+
+
+def thumb_context(tmdb_id: int, width: int, polls: int, pending: bool) -> dict[str, Any]:
+    """A search thumbnail once the worker has stored it; until then a placeholder that asks
+    again (at most MAX_THUMB_POLLS times) while ``pending``."""
+    context: dict[str, Any] = {"width": width, "height": round(width * 1.5), "alt": ""}
+    name = thumb_name(tmdb_id)
+    if default_storage.exists(name):
+        context["thumb"] = default_storage.url(name)
+    elif pending and polls < MAX_THUMB_POLLS:
+        query = urlencode({"w": width, "n": polls + 1})
+        context["poll_url"] = f"{reverse('catalog:thumb', args=[tmdb_id])}?{query}"
+        context["poll_delay"] = "2s"
+    return context
+
+
+@register.inclusion_tag("catalog/_poster.html")
+def result_poster(result: Any, width: int = 64) -> dict[str, Any]:
+    """The picture for a search hit. Decorative (alt=""): the title is right next to it.
+
+    Our own poster when we have the movie (polling while it downloads), else TMDB's
+    thumbnail cached by the worker (catalog.fetch_thumb), else a placeholder.
+    """
+    movie = result.movie
+    if movie is not None and movie.default_poster is not None:
+        poster = movie.default_poster
+        if poster.status in (Poster.Status.READY, Poster.Status.PENDING):
+            return poster_context(poster, width, "")
+    pending = movie is None and bool(result.poster_path)
+    return thumb_context(result.tmdb_id, width, 0, pending)

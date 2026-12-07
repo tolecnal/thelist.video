@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
-from thelist.catalog.tasks import ensure_posters
+from thelist.catalog.tasks import ensure_posters, queue_thumbs
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
@@ -105,6 +105,7 @@ def search(request: HttpRequest, short_id: str) -> HttpResponse:
     reason = ""
     try:
         results = search_movies(q)
+        queue_thumbs(results)
     except TmdbError as e:
         status, error, reason = 503, BUSY, str(e)
     in_list = set(lst.items.values_list("movie__tmdb_id", flat=True))

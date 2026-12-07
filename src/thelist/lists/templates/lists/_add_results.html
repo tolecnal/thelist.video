@@ -5,7 +5,7 @@
   <ul class="divide-y divide-zinc-200 dark:divide-zinc-800">
     {% for r in results %}
       <li class="flex items-center gap-4 py-2">
-        {% poster_picture r.movie.default_poster width=46 alt=r.title %}
+        {% result_poster r width=46 %}
         <p class="flex-1">{{ r.title }}{% if r.year %} <span class="text-sm text-zinc-500">({{ r.year }})</span>{% endif %}</p>
         {% if r.tmdb_id in in_list %}
           <span class="text-sm text-zinc-500">{% translate "In this list" %}</span>

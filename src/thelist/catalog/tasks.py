@@ -3,8 +3,12 @@
 import contextlib
 import logging
 import math
+import os
+import re
+import time
 from datetime import timedelta
 
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -13,7 +17,13 @@ from procrastinate.contrib.django import app
 from procrastinate.exceptions import AlreadyEnqueued
 
 from thelist.catalog import tmdb
-from thelist.catalog.images import InvalidImage, render_poster
+from thelist.catalog.images import (
+    InvalidImage,
+    render_poster,
+    render_thumb,
+    thumb_name,
+    write_thumb,
+)
 from thelist.catalog.importer import apply_details, enqueue_downloads
 from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall
 from thelist.core.site_settings import get_setting
@@ -140,3 +150,53 @@ def refresh_stale(timestamp: int) -> None:
 @app.task(name="catalog.prune_tmdb_calls")
 def prune_tmdb_calls(timestamp: int) -> None:
     TmdbCall.objects.filter(created_at__lt=timezone.now() - TMDB_CALL_RETENTION).delete()
+
+
+THUMB_RETENTION_DAYS = 30
+# TMDB image paths look like "/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"; anything else is refused.
+_THUMB_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
+
+
+@app.task(
+    name="catalog.fetch_thumb",
+    priority=-1,  # behind list poster downloads
+    retry=RetryStrategy(max_attempts=3, exponential_wait=10),
+)
+def fetch_thumb(tmdb_id: int, poster_path: str) -> None:
+    """Download TMDB's small thumbnail for a search hit and keep it as WebP."""
+    if not _THUMB_PATH.match(poster_path) or default_storage.exists(thumb_name(tmdb_id)):
+        return
+    try:
+        data = tmdb.get_client(interactive=False).image(poster_path, size="w154")
+        write_thumb(tmdb_id, render_thumb(data))
+    except (tmdb.TmdbNotFound, InvalidImage) as e:
+        logger.warning("thumbnail for %s failed: %s", tmdb_id, e)
+
+
+def queue_thumbs(results: list) -> None:  # type: ignore[type-arg]
+    """Queue thumbnails for search hits we have no movie for. Paths come only from TMDB's
+    own (cached) search response, never from the request."""
+    for r in results:
+        if r.movie is not None or not r.poster_path:
+            continue
+        if default_storage.exists(thumb_name(r.tmdb_id)):
+            continue
+        with contextlib.suppress(AlreadyEnqueued):
+            fetch_thumb.configure(queueing_lock=f"thumb-{r.tmdb_id}").defer(
+                tmdb_id=r.tmdb_id, poster_path=r.poster_path
+            )
+
+
+@app.periodic(cron="45 4 * * 0")
+@app.task(name="catalog.prune_thumbs", queueing_lock="catalog.prune_thumbs")
+def prune_thumbs(timestamp: int) -> None:
+    """Thumbnails are a cache: drop ones older than THUMB_RETENTION_DAYS (refetched on use)."""
+    directory = default_storage.path("thumbs")
+    if not os.path.isdir(directory):
+        return
+    cutoff = time.time() - THUMB_RETENTION_DAYS * 86400
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(entry.path)
