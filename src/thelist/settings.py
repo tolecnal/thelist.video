@@ -1,4 +1,4 @@
-"""Django settings for thelist.movie.
+"""Django settings for thelist.video.
 
 Every value comes from the environment. For any variable ``X`` a file path in
 ``X_FILE`` takes precedence (Docker secrets convention).
@@ -133,7 +133,7 @@ DATABASES = {"default": env.db_url_config(_required("DATABASE_URL"))}
 
 ALLOWED_HOSTS: list[str] = env.list("ALLOWED_HOSTS", default=[])
 if not ALLOWED_HOSTS and not DEBUG:
-    raise ImproperlyConfigured("Set the ALLOWED_HOSTS environment variable (e.g. thelist.movie).")
+    raise ImproperlyConfigured("Set the ALLOWED_HOSTS environment variable (e.g. thelist.video).")
 # The container healthcheck calls http://127.0.0.1:8000/healthz from inside the container.
 ALLOWED_HOSTS += [h for h in ("localhost", "127.0.0.1") if h not in ALLOWED_HOSTS]
 
@@ -191,7 +191,7 @@ MAILERS: dict[str, dict[str, Any]] = {
     },
 }
 ANYMAIL: dict[str, Any] = json.loads(env_secret("ANYMAIL_JSON") or "{}")
-DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.movie <no-reply@thelist.movie>")
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.video <no-reply@thelist.video>")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Shown on the About page (and later the privacy policy) as the mail data processor.
 MAIL_PROVIDER_NAME = env.str("MAIL_PROVIDER_NAME", default="SMTP server")
@@ -242,8 +242,8 @@ ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
 POLICY_VERSION = "2026-12-07"
-SITE_URL = env.str("SITE_URL", default="https://thelist.movie")
-LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.movie")
+SITE_URL = env.str("SITE_URL", default="https://thelist.video")
+LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.video")
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None

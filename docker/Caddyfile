@@ -7,7 +7,7 @@
 	default_sni {$CADDY_DEFAULT_SNI:localhost}
 }
 
-# SITE_ADDRESS: "localhost" for local testing (internal CA), "thelist.movie" in production.
+# SITE_ADDRESS: "localhost" for local testing (internal CA), "thelist.video" in production.
 # Several addresses are allowed, comma-separated (e.g. "myhost, 192.168.1.20, localhost").
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip

@@ -68,12 +68,12 @@ def test_loopback_hosts_always_allowed_for_container_healthcheck() -> None:
         "print(','.join(settings.ALLOWED_HOSTS))"
     )
     r = load_settings(
-        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.movie"},
+        {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.video"},
         code=code,
     )
     assert r.returncode == 0, r.stderr
     hosts = r.stdout.strip().split(",")
-    assert {"thelist.movie", "127.0.0.1", "localhost"} <= set(hosts)
+    assert {"thelist.video", "127.0.0.1", "localhost"} <= set(hosts)
 
 
 def test_empty_allowed_hosts_in_production_fails() -> None:

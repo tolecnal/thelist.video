@@ -27,8 +27,8 @@ def test_sends_bearer_and_user_agent(tmdb_mock) -> None:
     tmdb_mock.client().movie(603)
     req = tmdb_mock.requests[0]
     assert req.headers["Authorization"] == "Bearer test-token"
-    assert req.headers["User-Agent"].startswith("thelist.movie/")
-    assert "+https://thelist.movie/about/" in req.headers["User-Agent"]
+    assert req.headers["User-Agent"].startswith("thelist.video/")
+    assert "+https://thelist.video/about/" in req.headers["User-Agent"]
 
 
 def test_search_sends_include_adult_false(tmdb_mock) -> None:

@@ -1,4 +1,4 @@
-# thelist.movie
+# thelist.video
 
 Create and share lists of movies: all-time favourites, seasonal lists, anything.
 Movie data from [TMDB](https://www.themoviedb.org/).

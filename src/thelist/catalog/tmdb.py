@@ -31,7 +31,7 @@ from thelist.catalog.models import TmdbCall
 
 API_BASE = "https://api.themoviedb.org"
 IMAGE_BASE = "https://image.tmdb.org/t/p/original"
-USER_AGENT = f"thelist.movie/{version('thelist')} (+https://thelist.movie/about/)"
+USER_AGENT = f"thelist.video/{version('thelist')} (+https://thelist.video/about/)"
 MAX_CHANGES_DAYS = 14
 BACKOFF_BASE = 0.5
 

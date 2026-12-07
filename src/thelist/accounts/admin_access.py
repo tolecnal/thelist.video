@@ -50,8 +50,8 @@ def sync_staff_flags(user: Any) -> None:
 
 
 class ThelistAdminSite(admin.AdminSite):
-    site_header = "thelist.movie admin"
-    site_title = "thelist.movie admin"
+    site_header = "thelist.video admin"
+    site_title = "thelist.video admin"
 
     def has_permission(self, request: HttpRequest) -> bool:
         return is_admin_allowed(request.user)

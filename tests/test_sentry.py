@@ -58,11 +58,11 @@ def test_scrub_redacts_share_tokens() -> None:
     from thelist.core.errors import scrub
 
     event = {
-        "request": {"url": "https://thelist.movie/u/SeCrEtToKeN123/"},
+        "request": {"url": "https://thelist.video/u/SeCrEtToKeN123/"},
         "transaction": "/u/SeCrEtToKeN123/",
         "breadcrumbs": {"values": [{"message": "GET /u/SeCrEtToKeN123/ 200"}]},
     }
     out = scrub(event, {})
     assert out is not None
     assert "SeCrEtToKeN123" not in str(out)
-    assert out["request"]["url"] == "https://thelist.movie/u/[Filtered]/"
+    assert out["request"]["url"] == "https://thelist.video/u/[Filtered]/"

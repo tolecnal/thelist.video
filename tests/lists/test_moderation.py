@@ -150,12 +150,12 @@ def test_suspend_and_restore_send_email(
         moderation.suspend_user(owner, "Repeated spam")
     [msg] = mailoutbox
     assert msg.to == ["owner@example.com"]
-    assert msg.subject == "Your thelist.movie account has been suspended"
+    assert msg.subject == "Your thelist.video account has been suspended"
     assert "Repeated spam" in msg.body and "https://example.test/accounts/" in msg.body
     assert "download" in msg.body.lower() and "delete" in msg.body.lower()
     with django_capture_on_commit_callbacks(execute=True):
         moderation.unsuspend_user(owner)
-    assert mailoutbox[1].subject == "Your thelist.movie account has been restored"
+    assert mailoutbox[1].subject == "Your thelist.video account has been restored"
 
 
 def test_unsuspend_restores_lists(owner, make_list) -> None:
@@ -217,6 +217,6 @@ def test_moderation_subjects_translatable(
         moderation.suspend_user(owner, "x")
         moderation.unsuspend_user(owner)
     assert [m.subject for m in mailoutbox] == [
-        "[t] Your thelist.movie account has been suspended",
-        "[t] Your thelist.movie account has been restored",
+        "[t] Your thelist.video account has been suspended",
+        "[t] Your thelist.video account has been restored",
     ]

@@ -1,7 +1,7 @@
 [project]
 name = "thelist"
 version = "0.1.0"
-description = "thelist.movie: create and share movie lists"
+description = "thelist.video: create and share movie lists"
 readme = "README.md"
 authors = [
     { name = "Jostein Elvaker Haande", email = "tolecnal@tolecnal.net" }
