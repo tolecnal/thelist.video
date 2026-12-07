@@ -4,9 +4,13 @@ Every call:
 - takes a token from the shared budget (TokenBucket) and respects the circuit breaker;
 - honours 429 Retry-After, backs off with jitter on 5xx/timeouts (max 3 attempts);
 - is recorded as one TmdbCall row (endpoint, status, latency, bytes, retries).
+
+Images (image.tmdb.org) and the API have separate circuit breakers, so a failing image
+CDN doesn't pause search. Each process keeps one connection pool per kind of client.
 """
 
 import random
+import threading
 import time
 from collections.abc import Callable
 from datetime import date
@@ -85,6 +89,8 @@ class TmdbClient:
         transport: httpx.BaseTransport | None = None,
         bucket: TokenBucket | None = None,
         breaker: CircuitBreaker | None = None,
+        image_breaker: CircuitBreaker | None = None,
+        http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         max_wait: float = 30.0,
         timeout: float = 20.0,
@@ -93,17 +99,10 @@ class TmdbClient:
         deadline: float | None = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.http = httpx.Client(
-            transport=transport,
-            timeout=timeout,
-            headers={
-                "Authorization": f"Bearer {token}",
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json",
-            },
-        )
+        self.http = http or _new_http(token, timeout, transport)
         self.bucket = bucket or TokenBucket()
         self.breaker = breaker or CircuitBreaker()
+        self.image_breaker = image_breaker or CircuitBreaker("tmdb-images")
         self.sleep = sleep
         self.max_wait = max_wait
         self.retry_after_cap = retry_after_cap
@@ -138,37 +137,37 @@ class TmdbClient:
         return ids
 
     def image(self, file_path: str) -> bytes:
-        return self._request("image", f"{IMAGE_BASE}{file_path}", None).content
+        return self._request("image", f"{IMAGE_BASE}{file_path}", None, self.image_breaker).content
 
     # -- internals ----------------------------------------------------------------
 
     def _json(self, label: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        response = self._request(label, f"{API_BASE}{path}", params)
+        response = self._request(label, f"{API_BASE}{path}", params, self.breaker)
         try:
             data: dict[str, Any] = response.json()
         except ValueError as e:  # e.g. an HTML error page from a CDN with status 200
-            self._failure()
+            self._failure(self.breaker)
             raise TmdbUnavailable("TMDB sent an unreadable response", response.status_code) from e
         return data
 
-    def _gate(self) -> None:
+    def _gate(self, breaker: CircuitBreaker) -> None:
         try:
-            self.breaker.check()
+            breaker.check()
             self.bucket.acquire(self.max_wait, sleep=self.sleep)
         except CircuitOpen as e:
             raise TmdbUnavailable(str(e)) from e
         except (BudgetExhausted, BudgetUnavailable) as e:
             raise TmdbBusy(str(e)) from e
 
-    def _failure(self) -> None:
+    def _failure(self, breaker: CircuitBreaker) -> None:
         try:
-            self.breaker.record_failure()
+            breaker.record_failure()
         except BudgetUnavailable as e:
             raise TmdbBusy(str(e)) from e
 
-    def _success(self) -> None:
+    def _success(self, breaker: CircuitBreaker) -> None:
         try:
-            self.breaker.record_success()
+            breaker.record_success()
         except BudgetUnavailable as e:
             raise TmdbBusy(str(e)) from e
 
@@ -181,7 +180,9 @@ class TmdbClient:
     def _backoff(self, attempt: int) -> float:
         return float(BACKOFF_BASE * (1 << attempt)) + random.uniform(0, BACKOFF_BASE)  # noqa: S311
 
-    def _request(self, label: str, url: str, params: dict[str, Any] | None) -> httpx.Response:
+    def _request(
+        self, label: str, url: str, params: dict[str, Any] | None, breaker: CircuitBreaker
+    ) -> httpx.Response:
         started = time.perf_counter()
         status, size, retries, sent = 0, 0, 0, False
         t0 = self.clock()
@@ -190,13 +191,13 @@ class TmdbClient:
                 last = attempt == self.max_attempts - 1
                 if attempt:
                     retries += 1
-                self._gate()
+                self._gate(breaker)
                 sent = True
                 try:
                     response = self.http.get(url, params=params)
                 except httpx.RequestError as e:  # timeouts, connection and decoding errors
                     status = 0
-                    self._failure()
+                    self._failure(breaker)
                     if last:
                         raise TmdbUnavailable(f"TMDB unreachable: {e}") from e
                     self._pause(
@@ -211,12 +212,12 @@ class TmdbClient:
                     self._pause(wait, t0, TmdbBusy, "TMDB asked us to slow down.")
                     continue
                 if status >= 500:
-                    self._failure()
+                    self._failure(breaker)
                     if last:
                         raise TmdbUnavailable(f"TMDB error {status}", status)
                     self._pause(self._backoff(attempt), t0, TmdbUnavailable, f"TMDB error {status}")
                     continue
-                self._success()
+                self._success(breaker)
                 if status == 404:
                     raise TmdbNotFound("Not found on TMDB", status)
                 if status >= 400:
@@ -245,5 +246,33 @@ def _retry_after(response: httpx.Response) -> float:
         return 1.0
 
 
+def _new_http(token: str, timeout: float, transport: httpx.BaseTransport | None) -> httpx.Client:
+    return httpx.Client(
+        transport=transport,
+        timeout=timeout,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+        },
+    )
+
+
+_pools: dict[tuple[str, bool], httpx.Client] = {}
+_pools_lock = threading.Lock()
+
+
+def _shared_http(token: str, interactive: bool, timeout: float) -> httpx.Client:
+    """One connection pool per process and kind of client (httpx.Client is thread-safe)."""
+    with _pools_lock:
+        key = (token, interactive)
+        if key not in _pools:
+            _pools[key] = _new_http(token, timeout, None)
+        return _pools[key]
+
+
 def get_client(*, interactive: bool) -> TmdbClient:
-    return TmdbClient(settings.TMDB_READ_TOKEN, **client_options(interactive=interactive))
+    options = client_options(interactive=interactive)
+    token = settings.TMDB_READ_TOKEN
+    http = _shared_http(token, interactive, options["timeout"])
+    return TmdbClient(token, http=http, **options)

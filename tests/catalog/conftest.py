@@ -58,6 +58,7 @@ class TmdbMock:
     def client(self, **kwargs: Any) -> tmdb.TmdbClient:
         kwargs.setdefault("bucket", TokenBucket(self._name, rate=1000))
         kwargs.setdefault("breaker", CircuitBreaker(self._name))
+        kwargs.setdefault("image_breaker", CircuitBreaker(self._name + "-img"))
         kwargs.setdefault("sleep", self.sleeps.append)
         return tmdb.TmdbClient("test-token", transport=httpx.MockTransport(self.handler), **kwargs)
 
