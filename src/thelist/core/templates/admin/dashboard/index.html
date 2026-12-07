@@ -3,7 +3,13 @@
   <div class="dash-cards">
     {% for card in cards %}
       <section id="card-{{ card.id }}" class="dash-card status-{{ card.status }}">
-        <h2>{{ card.label }}</h2>
+        <header class="dash-card-head">
+          <h2>{{ card.label }}</h2>
+          <span class="dash-badge badge-{{ card.status }}">
+            <span class="dash-dot" aria-hidden="true"></span>
+            {% if card.status == "ok" %}Healthy{% elif card.status == "warn" %}Attention{% else %}Alert{% endif %}
+          </span>
+        </header>
         <p class="dash-value">{% if card.link %}<a href="{{ card.link }}">{{ card.value }}</a>{% else %}{{ card.value }}{% endif %}</p>
         {% if card.detail %}<p class="dash-detail">{{ card.detail }}</p>{% endif %}
       </section>

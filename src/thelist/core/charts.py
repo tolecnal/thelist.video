@@ -1,7 +1,7 @@
 """Tiny server-side SVG line charts for the admin dashboards.
 
 No JavaScript and no inline styles (the CSP forbids them): colours come from classes in
-static/css/dashboard.css.
+core/static/core/dashboard.css.
 """
 
 from datetime import datetime
@@ -48,6 +48,15 @@ def line_chart_svg(
 
     parts = [open_tag]
     bottom = PAD_TOP + plot_h
+    mid_y = PAD_TOP + plot_h / 2
+    parts.append(
+        f'<line x1="{PAD_LEFT}" y1="{PAD_TOP}" x2="{width - PAD_RIGHT}" y2="{PAD_TOP}" '
+        f'class="chart-grid"/>'
+    )
+    parts.append(
+        f'<line x1="{PAD_LEFT}" y1="{mid_y:.1f}" x2="{width - PAD_RIGHT}" y2="{mid_y:.1f}" '
+        f'class="chart-grid"/>'
+    )
     parts.append(
         f'<line x1="{PAD_LEFT}" y1="{bottom}" x2="{width - PAD_RIGHT}" y2="{bottom}" '
         f'class="chart-axis"/>'
@@ -55,6 +64,10 @@ def line_chart_svg(
     parts.append(
         f'<text x="{PAD_LEFT - 6}" y="{PAD_TOP + 4}" class="chart-label" text-anchor="end">'
         f"{escape(_num(y_max, unit))}</text>"
+    )
+    parts.append(
+        f'<text x="{PAD_LEFT - 6}" y="{mid_y + 4:.1f}" class="chart-label" text-anchor="end">'
+        f"{escape(_num(y_max / 2, unit))}</text>"
     )
     parts.append(
         f'<text x="{PAD_LEFT - 6}" y="{bottom}" class="chart-label" text-anchor="end">'
@@ -71,10 +84,16 @@ def line_chart_svg(
     for i, (name, values) in enumerate(series.items()):
         if not values:
             continue
-        coords = " ".join(f"{x(t):.1f},{y(v):.1f}" for t, v in sorted(values))
+        ordered = sorted(values)
+        pts = [(x(t), y(v)) for t, v in ordered]
+        coords = " ".join(f"{px:.1f},{py:.1f}" for px, py in pts)
+        area = ""
+        if len(pts) >= 2:
+            area_pts = f"{pts[0][0]:.1f},{bottom} {coords} {pts[-1][0]:.1f},{bottom}"
+            area = f'<polygon points="{area_pts}" class="chart-area"/>'
         parts.append(
             f'<g class="chart-series series-{i % 4}"><title>{escape(name)}</title>'
-            f'<polyline points="{coords}" fill="none"/></g>'
+            f'{area}<polyline points="{coords}" fill="none"/></g>'
         )
     parts.append("</svg>")
     return "".join(parts)

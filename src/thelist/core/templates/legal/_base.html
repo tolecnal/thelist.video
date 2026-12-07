@@ -2,11 +2,12 @@
 {% load i18n %}
 {% block title %}{{ heading }} · thelist.video{% endblock %}
 {% block main %}
-  <article class="prose-legal mx-auto max-w-prose space-y-6 leading-relaxed">
-    <header class="space-y-2">
-      <h1 class="text-3xl font-bold tracking-tight">{{ heading }}</h1>
-      <p class="text-sm text-zinc-500">{% blocktranslate %}Version {{ version }}{% endblocktranslate %}</p>
-      <p class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+  <article class="prose-legal mx-auto max-w-prose space-y-6 rounded-3xl border border-zinc-200/85 bg-white/90 p-6 leading-relaxed shadow-sm sm:p-10 dark:border-white/[0.08] dark:bg-zinc-900/70">
+    <header class="space-y-3 border-b border-zinc-200/80 pb-6 dark:border-white/[0.08]">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Legal" %}</p>
+      <h1 class="text-3xl font-extrabold tracking-tight">{{ heading }}</h1>
+      <p class="text-xs font-medium text-zinc-500 dark:text-zinc-400">{% blocktranslate %}Version {{ version }}{% endblocktranslate %}</p>
+      <p class="rounded-xl border border-amber-300/80 bg-amber-50/80 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-200">
         {% translate "This text is a general starting point written for an EU/EEA audience. It is not legal advice." %}
       </p>
     </header>

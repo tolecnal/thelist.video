@@ -1,9 +1,9 @@
 {% load allauth %}
-<section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
-  <h2 class="text-lg font-semibold">{% slot title %}{% endslot %}</h2>
-  {% slot body %}{% endslot %}
+<section class="space-y-3.5 rounded-2xl border border-zinc-200/85 bg-white/90 p-5 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-900/70">
+  <h2 class="text-base font-bold tracking-tight">{% slot title %}{% endslot %}</h2>
+  <div class="text-sm text-zinc-600 dark:text-zinc-400">{% slot body %}{% endslot %}</div>
   {% if slots.actions %}
-    <div class="flex flex-col gap-2 sm:flex-row">
+    <div class="flex flex-col gap-2 pt-1 sm:flex-row">
       {% for action in slots.actions %}{{ action }}{% endfor %}
     </div>
   {% endif %}

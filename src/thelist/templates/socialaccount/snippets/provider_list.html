@@ -4,12 +4,10 @@
 {% if socialaccount_providers %}
   {% element provider_list %}
     {% for provider in socialaccount_providers %}
-      {% if provider.id == "google" and request.google_hint %}
-        {% with hint="login_hint="|add:request.google_hint %}
-          {% provider_login_url provider process=process scope=scope auth_params=hint as href %}
-          {% element provider name=provider.name provider_id=provider.id href=href %}
-          {% endelement %}
-        {% endwith %}
+      {% if provider.id == "google" and request.google_auth_params %}
+        {% provider_login_url provider process=process scope=scope auth_params=request.google_auth_params as href %}
+        {% element provider name=provider.name provider_id=provider.id href=href %}
+        {% endelement %}
       {% else %}
         {% provider_login_url provider process=process scope=scope auth_params=auth_params as href %}
         {% element provider name=provider.name provider_id=provider.id href=href %}

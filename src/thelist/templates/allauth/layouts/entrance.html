@@ -1,6 +1,13 @@
 {% extends "allauth/layouts/base.html" %}
+{% load static %}
 {% block body %}
-  <div class="space-y-6 rounded-2xl border border-zinc-200 p-6 shadow-sm dark:border-zinc-800">
-    {% block content %}{% endblock content %}
+  <div class="cinema-hero overflow-hidden rounded-3xl border border-zinc-200/85 bg-white/90 shadow-xl backdrop-blur-md dark:border-white/[0.08] dark:bg-zinc-900/80">
+    <div class="h-1.5 bg-gradient-to-r from-brand-600 via-brand-500 to-amber-500"></div>
+    <div class="space-y-6 p-7 sm:p-8">
+      <div class="flex justify-center">
+        <img src="{% static 'img/favicon.svg' %}" alt="" width="36" height="36" class="h-9 w-9 drop-shadow-sm">
+      </div>
+      {% block content %}{% endblock content %}
+    </div>
   </div>
 {% endblock body %}

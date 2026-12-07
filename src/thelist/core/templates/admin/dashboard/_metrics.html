@@ -1,39 +1,53 @@
-<nav class="dash-ranges">
-  {% for r in ranges %}
-    {% if r == range %}<strong>{{ r }}</strong>{% else %}<a href="?range={{ r }}">{{ r }}</a>{% endif %}
-  {% endfor %}
-</nav>
+<div class="dash-toolbar">
+  <span class="dash-toolbar-label">Time window</span>
+  <nav class="dash-ranges" aria-label="Time range">
+    {% for r in ranges %}
+      {% if r == range %}
+        <strong class="dash-range is-active">{{ r }}</strong>
+      {% else %}
+        <a href="?range={{ r }}" class="dash-range">{{ r }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+</div>
 <div class="dash-charts">
   {% for chart in charts %}
     <figure class="dash-chart">
       <figcaption>{{ chart.title }}</figcaption>
-      {{ chart.svg }}
+      <div class="dash-chart-canvas">{{ chart.svg }}</div>
     </figure>
   {% endfor %}
 </div>
-<h2>Top {% if kind == "tmdb" %}endpoints{% else %}routes{% endif %}</h2>
-<table>
-  <thead>
-    <tr>
-      <th>{% if kind == "tmdb" %}Endpoint{% else %}Route{% endif %}</th>
-      <th>Count</th>
-      <th>Errors %</th>
-      <th>p95 ms</th>
-      {% if kind == "tmdb" %}<th>429</th><th>Retries</th>{% endif %}
-    </tr>
-  </thead>
-  <tbody>
-    {% for row in top %}
-      <tr>
-        <td>{{ row.key }}</td>
-        <td>{{ row.count }}</td>
-        <td>{{ row.error_pct|floatformat:1 }}</td>
-        <td>{{ row.p95|floatformat:0 }}</td>
-        {% if kind == "tmdb" %}<td>{{ row.status_429 }}</td><td>{{ row.retries }}</td>{% endif %}
-      </tr>
-    {% empty %}
-      <tr><td colspan="6">No data in this range.</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
+<section class="dash-table-card">
+  <header class="dash-table-head">
+    <h2>Top {% if kind == "tmdb" %}endpoints{% else %}routes{% endif %}</h2>
+    <span class="dash-table-meta">Window: {{ range }}</span>
+  </header>
+  <div class="dash-table-wrap">
+    <table class="dash-table">
+      <thead>
+        <tr>
+          <th scope="col">{% if kind == "tmdb" %}Endpoint{% else %}Route{% endif %}</th>
+          <th scope="col" class="num">Count</th>
+          <th scope="col" class="num">Errors %</th>
+          <th scope="col" class="num">p95 ms</th>
+          {% if kind == "tmdb" %}<th scope="col" class="num">429</th><th scope="col" class="num">Retries</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in top %}
+          <tr>
+            <td><code class="dash-route">{{ row.key }}</code></td>
+            <td class="num">{{ row.count }}</td>
+            <td class="num">{% if row.error_pct > 0 %}<span class="dash-err">{{ row.error_pct|floatformat:1 }}</span>{% else %}{{ row.error_pct|floatformat:1 }}{% endif %}</td>
+            <td class="num">{{ row.p95|floatformat:0 }}</td>
+            {% if kind == "tmdb" %}<td class="num">{{ row.status_429 }}</td><td class="num">{{ row.retries }}</td>{% endif %}
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="dash-empty">No data in this range.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 <p class="dash-note">Percentiles per bucket are the count-weighted mean of per-minute percentiles: an approximation. Times are UTC.</p>

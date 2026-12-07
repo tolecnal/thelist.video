@@ -138,7 +138,7 @@ def test_logo_links_home() -> None:
 
 
 def test_private_list_invisible_everywhere(
-    owner, make_user, make_list, make_movie, passkey_for, settings, _media_tmp
+    owner, make_user, make_list, make_movie, passkey_for, mfa_login, settings, _media_tmp
 ) -> None:
     from thelist.lists import tasks
 
@@ -189,7 +189,7 @@ def test_private_list_invisible_everywhere(
     settings.ADMIN_EMAILS = ["boss@example.com"]
     admin = make_user("boss@example.com")
     passkey_for(admin)
-    ac = _signed_in(admin)
+    ac = mfa_login(Client(), admin)
     changelist = ac.get("/admin/lists/movielist/")
     assert changelist.status_code == 200
     assert "(private list)" in changelist.content.decode()

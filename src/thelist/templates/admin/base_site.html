@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+{% load static i18n %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('thelist.video admin') }}{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
+  <link rel="icon" sizes="32x32" href="{% static 'img/favicon.ico' %}">
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'core/admin.css' %}">
+{% endblock %}
+
+{% block branding %}
+  <div id="site-name" class="tl-admin-brand">
+    <a href="{% url 'admin:index' %}" class="tl-brand-link">
+      <img src="{% static 'img/favicon.svg' %}" alt="" width="24" height="24" class="tl-brand-icon">
+      <span>thelist<span class="tl-brand-tld">.video</span></span>
+      <span class="tl-brand-pill">Admin</span>
+    </a>
+  </div>
+  {% if user.is_anonymous %}
+    {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block nav-global %}
+  <nav class="tl-admin-quicknav" aria-label="{% translate 'Dashboards' %}">
+    <a href="{% url 'admin:dashboard' %}">{% translate "Dashboard" %}</a>
+    <a href="{% url 'admin:dashboard_requests' %}">{% translate "Requests" %}</a>
+    <a href="{% url 'admin:dashboard_tmdb' %}">{% translate "TMDB" %}</a>
+  </nav>
+{% endblock %}

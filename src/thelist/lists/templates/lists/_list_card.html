@@ -1,16 +1,35 @@
 {% load i18n posters %}
-<li data-list-card class="rounded-lg border border-zinc-200 p-4 hover:border-brand-500 dark:border-zinc-800">
-  <a href="{{ list.canonical_url }}" class="block space-y-3">
-    <div class="flex gap-2">
-      {% for item in list.preview_items %}
-        <div class="w-16">{% poster_picture item.display_poster width=92 alt=item.movie.title %}</div>
-      {% endfor %}
+<li data-list-card class="list-card group flex flex-col overflow-hidden rounded-2xl border border-zinc-200/90 bg-white/90 shadow-sm backdrop-blur-sm hover:border-brand-500/50 dark:border-white/[0.08] dark:bg-zinc-900/75 dark:hover:border-brand-500/50">
+  <a href="{{ list.canonical_url }}" class="block flex-1">
+    <div class="relative bg-zinc-950 p-3 pb-2.5">
+      {% if list.preview_items %}
+        <div class="grid grid-cols-4 gap-1.5">
+          {% for item in list.preview_items %}
+            <div class="aspect-[2/3] overflow-hidden rounded-md bg-zinc-800 shadow-md ring-1 ring-white/10 transition duration-300 group-hover:scale-[1.03]">
+              {% poster_picture item.display_poster width=92 alt=item.movie.title %}
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="flex aspect-[8/3] items-center justify-center rounded-lg border border-white/[0.06] bg-zinc-900/90 text-zinc-600">
+          <svg class="h-8 w-8 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"/></svg>
+        </div>
+      {% endif %}
     </div>
-    <p class="font-semibold">{{ list.title }}</p>
+    <div class="px-4 pt-3.5 pb-1">
+      <p class="line-clamp-1 text-base font-bold tracking-tight text-zinc-900 transition-colors group-hover:text-brand-600 dark:text-zinc-100 dark:group-hover:text-brand-400">{{ list.title }}</p>
+    </div>
   </a>
-  <p class="text-sm text-zinc-500">
-    {% blocktranslate count n=list.movie_count %}{{ n }} movie{% plural %}{{ n }} movies{% endblocktranslate %}
-    · <a href="{% url 'lists:profile' user_id=list.owner_id %}" class="hover:underline">{{ list.owner.public_name }}</a>
-    {% if show_visibility and list.visibility != "public" %}· {{ list.get_visibility_display }}{% endif %}
-  </p>
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 pt-1 pb-4 text-xs text-zinc-500 dark:text-zinc-400">
+    <span class="rounded-full bg-zinc-100 px-2 py-0.5 font-medium tabular-nums text-zinc-700 dark:bg-white/[0.07] dark:text-zinc-300">
+      {% blocktranslate count n=list.movie_count %}{{ n }} movie{% plural %}{{ n }} movies{% endblocktranslate %}
+    </span>
+    <span aria-hidden="true">·</span>
+    <a href="{% url 'lists:profile' user_id=list.owner_id %}" class="truncate font-medium transition hover:text-brand-600 dark:hover:text-brand-400">{{ list.owner.public_name }}</a>
+    {% if show_visibility and list.visibility != "public" %}
+      <span class="ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold {% if list.visibility == 'unlisted' %}bg-amber-500/15 text-amber-700 dark:text-amber-300{% else %}bg-zinc-200/80 text-zinc-700 dark:bg-white/10 dark:text-zinc-300{% endif %}">
+        {{ list.get_visibility_display }}
+      </span>
+    {% endif %}
+  </div>
 </li>

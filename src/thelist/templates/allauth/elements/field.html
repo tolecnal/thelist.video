@@ -1,17 +1,17 @@
 {% load allauth %}
-<div class="space-y-1">
-  {% if attrs.errors %}<div class="text-sm text-red-600">{{ attrs.errors }}</div>{% endif %}
+<div class="space-y-1.5">
+  {% if attrs.errors %}<div class="text-sm font-medium text-red-600 dark:text-red-400">{{ attrs.errors }}</div>{% endif %}
   {% if attrs.type == "checkbox" or attrs.type == "radio" %}
-    <div class="flex items-start gap-2">
-      <input {% if attrs.required %}required{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.checked %}checked{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.value is not None %}value="{{ attrs.value }}"{% endif %} type="{{ attrs.type }}" class="mt-1 h-4 w-4 rounded border-zinc-300 text-brand-600">
+    <div class="flex items-start gap-2.5">
+      <input {% if attrs.required %}required{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.checked %}checked{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.value is not None %}value="{{ attrs.value }}"{% endif %} type="{{ attrs.type }}" class="mt-1 h-4 w-4 rounded border-zinc-300 accent-brand-600">
       <label for="{{ attrs.id }}" class="text-sm">{% slot label %}{% endslot %}</label>
     </div>
   {% elif attrs.type == "textarea" %}
-    <label for="{{ attrs.id }}" class="block text-sm font-medium">{% slot label %}{% endslot %}</label>
-    <textarea {% if attrs.required %}required{% endif %} {% if attrs.rows %}rows="{{ attrs.rows }}"{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.placeholder %}placeholder="{{ attrs.placeholder }}"{% endif %} class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">{% slot value %}{% endslot %}</textarea>
+    <label for="{{ attrs.id }}" class="block text-sm font-semibold">{% slot label %}{% endslot %}</label>
+    <textarea {% if attrs.required %}required{% endif %} {% if attrs.rows %}rows="{{ attrs.rows }}"{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.placeholder %}placeholder="{{ attrs.placeholder }}"{% endif %} class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">{% slot value %}{% endslot %}</textarea>
   {% else %}
-    <label for="{{ attrs.id }}" class="block text-sm font-medium">{% slot label %}{% endslot %}</label>
-    <input {% if attrs.required %}required{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.placeholder %}placeholder="{{ attrs.placeholder }}"{% endif %} {% if attrs.autocomplete %}autocomplete="{{ attrs.autocomplete }}"{% endif %} {% if attrs.value is not None %}value="{{ attrs.value }}"{% endif %} type="{{ attrs.type }}" class="block w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
+    <label for="{{ attrs.id }}" class="block text-sm font-semibold">{% slot label %}{% endslot %}</label>
+    <input {% if attrs.required %}required{% endif %} {% if attrs.disabled %}disabled{% endif %} {% if attrs.readonly %}readonly{% endif %} {% if attrs.name %}name="{{ attrs.name }}"{% endif %} {% if attrs.id %}id="{{ attrs.id }}"{% endif %} {% if attrs.placeholder %}placeholder="{{ attrs.placeholder }}"{% endif %} {% if attrs.autocomplete %}autocomplete="{{ attrs.autocomplete }}"{% endif %} {% if attrs.value is not None %}value="{{ attrs.value }}"{% endif %} type="{{ attrs.type }}" class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
   {% endif %}
-  {% if slots.help_text %}<p class="text-xs text-zinc-500">{% slot help_text %}{% endslot %}</p>{% endif %}
+  {% if slots.help_text %}<p class="text-xs text-zinc-500 dark:text-zinc-400">{% slot help_text %}{% endslot %}</p>{% endif %}
 </div>

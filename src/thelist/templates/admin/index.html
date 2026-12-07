@@ -1,6 +1,18 @@
 {% extends "admin/index.html" %}
-{% load static %}
+{% load static i18n %}
+
 {% block content %}
-  <p><a href="{% url 'admin:dashboard' %}" class="button">Dashboard</a></p>
+  <section class="tl-admin-hero" aria-label="{% translate 'Operations dashboards' %}">
+    <div class="tl-admin-hero-copy">
+      <p class="tl-admin-eyebrow">{% translate "Operations & telemetry" %}</p>
+      <h2>{% translate "thelist.video Control Room" %}</h2>
+      <p>{% translate "Monitor worker heartbeats, backup status, open moderation reports, request latency, and TMDB rate-limit headroom." %}</p>
+    </div>
+    <div class="tl-admin-hero-actions">
+      <a href="{% url 'admin:dashboard' %}" class="tl-btn tl-btn-primary">{% translate "Open Dashboard" %}</a>
+      <a href="{% url 'admin:dashboard_requests' %}" class="tl-btn tl-btn-ghost">{% translate "Requests" %}</a>
+      <a href="{% url 'admin:dashboard_tmdb' %}" class="tl-btn tl-btn-ghost">{% translate "TMDB" %}</a>
+    </div>
+  </section>
   {{ block.super }}
 {% endblock %}

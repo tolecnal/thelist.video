@@ -2,34 +2,35 @@
 {% load static i18n %}
 {% block title %}{% translate "About" %} · thelist.video{% endblock %}
 {% block main %}
-  <article class="space-y-8">
-    <header class="space-y-2">
-      <h1 class="text-3xl font-bold tracking-tight">{% translate "About thelist.video" %}</h1>
-      <p class="text-zinc-600 dark:text-zinc-400">
+  <article class="mx-auto max-w-4xl space-y-10">
+    <header class="cinema-hero space-y-3 rounded-3xl border border-zinc-200/80 bg-white/85 p-8 shadow-sm backdrop-blur-md dark:border-white/[0.08] dark:bg-zinc-900/65">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "About" %}</p>
+      <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">{% translate "About thelist.video" %}</h1>
+      <p class="max-w-prose text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
         {% translate "Create and share lists of movies: all-time favourites, seasonal favourites, anything you like." %}
       </p>
     </header>
-    <section class="flex flex-col gap-4 rounded-xl border border-zinc-200 p-6 sm:flex-row sm:items-center dark:border-zinc-800">
-      <img src="{% static 'img/tmdb-logo.svg' %}" alt="The Movie Database (TMDB)" class="h-6 w-auto" width="273" height="36">
-      <p>{% translate "This product uses the TMDB API but is not endorsed or certified by TMDB." %}</p>
+    <section class="flex flex-col gap-5 rounded-2xl border border-zinc-200/85 bg-white/90 p-6 shadow-sm sm:flex-row sm:items-center dark:border-white/[0.08] dark:bg-zinc-900/70">
+      <img src="{% static 'img/tmdb-logo.svg' %}" alt="The Movie Database (TMDB)" class="h-7 w-auto shrink-0" width="273" height="36">
+      <p class="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{% translate "This product uses the TMDB API but is not endorsed or certified by TMDB." %}</p>
     </section>
     <section class="space-y-4">
-      <h2 class="text-xl font-semibold">{% translate "Built with" %}</h2>
-      <div class="overflow-x-auto">
+      <h2 class="text-xl font-bold tracking-tight">{% translate "Built with" %}</h2>
+      <div class="overflow-x-auto rounded-2xl border border-zinc-200/85 bg-white/90 shadow-sm dark:border-white/[0.08] dark:bg-zinc-900/70">
         <table class="w-full text-left text-sm">
-          <thead class="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800">
+          <thead class="border-b border-zinc-200 bg-zinc-50/80 text-xs uppercase tracking-wider text-zinc-500 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-400">
             <tr>
-              <th scope="col" class="py-2 pr-4 font-medium">{% translate "Name" %}</th>
-              <th scope="col" class="py-2 pr-4 font-medium">{% translate "Used for" %}</th>
-              <th scope="col" class="py-2 font-medium">{% translate "Licence" %}</th>
+              <th scope="col" class="px-5 py-3 font-semibold">{% translate "Name" %}</th>
+              <th scope="col" class="px-5 py-3 font-semibold">{% translate "Used for" %}</th>
+              <th scope="col" class="px-5 py-3 font-semibold">{% translate "Licence" %}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-zinc-100 dark:divide-zinc-900">
+          <tbody class="divide-y divide-zinc-100 dark:divide-white/[0.06]">
             {% for tp in third_party %}
-              <tr>
-                <td class="py-2 pr-4">{% if tp.url %}<a href="{{ tp.url }}" class="text-brand-600 hover:underline" rel="noopener">{{ tp.name }}</a>{% else %}{{ tp.name }}{% endif %}</td>
-                <td class="py-2 pr-4">{{ tp.purpose }}</td>
-                <td class="py-2">{{ tp.licence }}</td>
+              <tr class="transition hover:bg-zinc-50/70 dark:hover:bg-white/[0.02]">
+                <td class="px-5 py-3 font-medium">{% if tp.url %}<a href="{{ tp.url }}" class="text-brand-600 hover:underline dark:text-brand-400" rel="noopener">{{ tp.name }}</a>{% else %}{{ tp.name }}{% endif %}</td>
+                <td class="px-5 py-3 text-zinc-600 dark:text-zinc-300">{{ tp.purpose }}</td>
+                <td class="px-5 py-3"><span class="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-white/[0.07] dark:text-zinc-300">{{ tp.licence }}</span></td>
               </tr>
             {% endfor %}
           </tbody>

@@ -3,17 +3,23 @@
 {% block title %}{% translate "Delete account" %} · thelist.video{% endblock %}
 {% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock meta %}
 {% block main %}
-  <div class="mx-auto max-w-xl space-y-6">
-    <h1 class="text-3xl font-bold tracking-tight">{% translate "Delete account" %}</h1>
-    <p>{% translate "This permanently deletes your account, all your lists (public, unlisted and private), your notes, your linked sign-in methods and passkeys. It cannot be undone." %}</p>
-    <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Want a copy first? Download your data from account settings before you continue." %}</p>
-    {% if error %}<p role="alert" class="text-sm text-red-600">{{ error }}</p>{% endif %}
-    <form method="post" class="space-y-4">
+  <div class="mx-auto max-w-xl space-y-6 rounded-3xl border border-red-200/90 bg-white/95 p-8 shadow-sm dark:border-red-500/30 dark:bg-zinc-900/80">
+    <header class="space-y-2">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-red-600 dark:text-red-400">{% translate "Danger zone" %}</p>
+      <h1 class="text-3xl font-extrabold tracking-tight">{% translate "Delete account" %}</h1>
+    </header>
+    <p class="leading-relaxed text-zinc-700 dark:text-zinc-300">{% translate "This permanently deletes your account, all your lists (public, unlisted and private), your notes, your linked sign-in methods and passkeys. It cannot be undone." %}</p>
+    <p class="rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-4 py-3 text-sm text-zinc-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-zinc-400">{% translate "Want a copy first? Download your data from account settings before you continue." %}</p>
+    {% if error %}<p role="alert" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/40 dark:bg-red-950/60 dark:text-red-200">{{ error }}</p>{% endif %}
+    <form method="post" class="space-y-5">
       {% csrf_token %}
-      <label class="flex items-center gap-2"><input type="checkbox" name="confirm" value="yes" required> {% translate "Yes, delete my account and everything in it" %}</label>
-      <div class="flex gap-4">
-        <button type="submit" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700">{% translate "Delete my account" %}</button>
-        <a href="{% url 'accounts:settings' %}" class="px-4 py-2 text-sm hover:underline">{% translate "Cancel" %}</a>
+      <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/50 p-3.5 text-sm font-medium text-red-950 dark:border-red-500/25 dark:bg-red-950/30 dark:text-red-200">
+        <input type="checkbox" name="confirm" value="yes" required class="mt-0.5 h-4 w-4 accent-red-600">
+        <span>{% translate "Yes, delete my account and everything in it" %}</span>
+      </label>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="submit" class="cursor-pointer rounded-full bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500">{% translate "Delete my account" %}</button>
+        <a href="{% url 'accounts:settings' %}" class="rounded-full border border-zinc-300 px-5 py-2.5 text-sm font-semibold transition hover:border-zinc-400 dark:border-white/15">{% translate "Cancel" %}</a>
       </div>
     </form>
   </div>

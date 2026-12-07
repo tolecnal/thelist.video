@@ -2,24 +2,27 @@
 {% load i18n %}
 {% block title %}{% translate "Updated terms" %} · thelist.video{% endblock %}
 {% block main %}
-  <div class="mx-auto max-w-md space-y-6 rounded-2xl border border-zinc-200 p-6 dark:border-zinc-800">
-    <h1 class="text-2xl font-bold tracking-tight">{% translate "Please review our updated terms" %}</h1>
-    <p class="text-sm text-zinc-600 dark:text-zinc-400">
-      {% translate "Our privacy policy or terms of use have changed. Please read and accept them to continue." %}
-    </p>
+  <div class="mx-auto max-w-md space-y-6 rounded-3xl border border-zinc-200/85 bg-white/90 p-7 shadow-xl backdrop-blur-md dark:border-white/[0.08] dark:bg-zinc-900/80">
+    <div class="space-y-2">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Policy update" %}</p>
+      <h1 class="text-2xl font-extrabold tracking-tight">{% translate "Please review our updated terms" %}</h1>
+      <p class="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+        {% translate "Our privacy policy or terms of use have changed. Please read and accept them to continue." %}
+      </p>
+    </div>
     <form method="post" class="space-y-4">
       {% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
       {% for field in form %}
         <div class="space-y-1">
-          {% if field.errors %}<div class="text-sm text-red-600">{{ field.errors }}</div>{% endif %}
-          <div class="flex items-start gap-2">
+          {% if field.errors %}<div class="text-sm text-red-600 dark:text-red-400">{{ field.errors }}</div>{% endif %}
+          <div class="flex items-start gap-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
             {{ field }}
-            <label for="{{ field.id_for_label }}" class="text-sm">{{ field.label }}</label>
+            <label for="{{ field.id_for_label }}" class="text-sm leading-snug">{{ field.label }}</label>
           </div>
         </div>
       {% endfor %}
-      <button type="submit" class="w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">{% translate "Accept and continue" %}</button>
+      <button type="submit" class="btn-glow w-full cursor-pointer rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Accept and continue" %}</button>
     </form>
   </div>
 {% endblock main %}

@@ -2,10 +2,15 @@
 {% load i18n %}
 {% block title %}{% translate "Search movies" %} · thelist.video{% endblock %}
 {% block main %}
-  <div class="mx-auto max-w-3xl space-y-6">
-    <h1 class="text-3xl font-bold tracking-tight">{% translate "Search movies" %}</h1>
-    <form method="get" action="{% url 'catalog:search' %}" role="search">
+  <div class="mx-auto max-w-3xl space-y-8">
+    <header class="space-y-2 text-center">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "TMDB catalog" %}</p>
+      <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">{% translate "Search movies" %}</h1>
+      <p class="text-sm text-zinc-500 dark:text-zinc-400">{% translate "Find any film to explore its details or drop it straight into your lists." %}</p>
+    </header>
+    <form method="get" action="{% url 'catalog:search' %}" role="search" class="relative">
       <label for="q" class="sr-only">{% translate "Movie title" %}</label>
+      <svg class="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input type="search"
              id="q"
              name="q"
@@ -17,8 +22,12 @@
              hx-get="{% url 'catalog:search' %}"
              hx-trigger="input changed delay:300ms, search"
              hx-target="#results"
+             hx-indicator="#search-spinner"
              hx-push-url="true"
-             class="block w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
+             class="block w-full rounded-2xl border border-zinc-300 bg-white py-3.5 pr-12 pl-12 text-base shadow-sm transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20 dark:border-white/15 dark:bg-zinc-900/80 dark:text-white">
+      <span id="search-spinner" class="htmx-indicator absolute top-1/2 right-4 -translate-y-1/2 text-brand-500" aria-hidden="true">
+        <svg class="h-5 w-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round"/></svg>
+      </span>
     </form>
     <div id="results" aria-live="polite">{% include "catalog/_results.html" %}</div>
   </div>

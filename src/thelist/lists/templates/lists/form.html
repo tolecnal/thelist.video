@@ -2,10 +2,15 @@
 {% load i18n %}
 {% block title %}{% translate "New list" %} · thelist.video{% endblock %}
 {% block main %}
-  <h1 class="mb-6 text-2xl font-bold">{% translate "New list" %}</h1>
-  <form method="post" class="max-w-xl space-y-4">
-    {% csrf_token %}
-    {% include "lists/_fields.html" %}
-    <button type="submit" class="rounded bg-brand-600 px-4 py-2 text-white hover:bg-brand-700">{% translate "Create list" %}</button>
-  </form>
+  <div class="mx-auto max-w-xl space-y-6">
+    <div class="space-y-1">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Create" %}</p>
+      <h1 class="text-3xl font-extrabold tracking-tight">{% translate "New list" %}</h1>
+    </div>
+    <form method="post" class="space-y-5 rounded-3xl border border-zinc-200/85 bg-white/90 p-6 shadow-sm backdrop-blur-sm sm:p-8 dark:border-white/[0.08] dark:bg-zinc-900/70">
+      {% csrf_token %}
+      {% include "lists/_fields.html" %}
+      <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Create list" %}</button>
+    </form>
+  </div>
 {% endblock main %}

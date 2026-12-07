@@ -9,10 +9,10 @@
   </div>
 {% endblock %}
 {% block content %}
-  <nav class="dash-nav">
-    <a href="{% url 'admin:dashboard' %}">Health</a>
-    <a href="{% url 'admin:dashboard_requests' %}">Requests</a>
-    <a href="{% url 'admin:dashboard_tmdb' %}">TMDB</a>
+  <nav class="dash-nav" aria-label="Dashboard sections">
+    <a href="{% url 'admin:dashboard' %}"{% if not kind %} class="is-active" aria-current="page"{% endif %}>Health</a>
+    <a href="{% url 'admin:dashboard_requests' %}"{% if kind == "request" %} class="is-active" aria-current="page"{% endif %}>Requests</a>
+    <a href="{% url 'admin:dashboard_tmdb' %}"{% if kind == "tmdb" %} class="is-active" aria-current="page"{% endif %}>TMDB</a>
   </nav>
   {% block dashboard %}{% endblock %}
 {% endblock %}

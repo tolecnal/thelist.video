@@ -1,11 +1,16 @@
 {% load i18n %}
 {% if export %}
   {% if export.status == "pending" %}
-    <p hx-get="{% url 'accounts:export_status' %}" hx-trigger="every 3s" hx-target="#export" class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Preparing your data…" %}</p>
+    <p hx-get="{% url 'accounts:export_status' %}" hx-trigger="every 3s" hx-target="#export" class="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-sm text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300">
+      <span class="h-2 w-2 animate-pulse rounded-full bg-brand-500" aria-hidden="true"></span>
+      {% translate "Preparing your data…" %}
+    </p>
   {% elif export.status == "ready" %}
-    <p class="text-sm"><a href="{% url 'accounts:export_download' pk=export.pk %}" class="text-brand-600 hover:underline">{% translate "Download your data (JSON)" %}</a>
-      <span class="text-zinc-500">{% blocktranslate with date=export.expires_at|date:"DATE_FORMAT" %}Available until {{ date }}.{% endblocktranslate %}</span></p>
+    <p class="rounded-xl border border-emerald-300/60 bg-emerald-50/70 px-4 py-3 text-sm dark:border-emerald-500/30 dark:bg-emerald-950/30">
+      <a href="{% url 'accounts:export_download' pk=export.pk %}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">{% translate "Download your data (JSON)" %}</a>
+      <span class="ml-1 text-zinc-500 dark:text-zinc-400">{% blocktranslate with date=export.expires_at|date:"DATE_FORMAT" %}Available until {{ date }}.{% endblocktranslate %}</span>
+    </p>
   {% else %}
-    <p role="alert" class="text-sm text-red-600">{% translate "Something went wrong preparing your data. Please try again." %}</p>
+    <p role="alert" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">{% translate "Something went wrong preparing your data. Please try again." %}</p>
   {% endif %}
 {% endif %}
