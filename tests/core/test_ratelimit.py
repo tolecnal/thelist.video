@@ -34,13 +34,16 @@ def test_client_ip_ignores_xff_from_untrusted(settings) -> None:
 
 
 def test_client_ip_uses_rightmost_from_trusted_proxy(settings) -> None:
-    r = _req("172.18.0.3", **{"X-Forwarded-For": "6.6.6.6, 198.51.100.7"})
+    r = _req("172.31.250.3", **{"X-Forwarded-For": "6.6.6.6, 198.51.100.7"})
     assert rl.client_ip(r) == "198.51.100.7"
+    # Outside the pinned compose subnet (172.31.250.0/24) is NOT trusted by default.
+    r_other = _req("172.18.0.3", **{"X-Forwarded-For": "198.51.100.7"})
+    assert rl.client_ip(r_other) == "172.18.0.3"
 
 
 def test_client_ip_bad_xff_falls_back(settings) -> None:
-    r = _req("172.18.0.3", **{"X-Forwarded-For": "not-an-ip"})
-    assert rl.client_ip(r) == "172.18.0.3"
+    r = _req("172.31.250.3", **{"X-Forwarded-For": "not-an-ip"})
+    assert rl.client_ip(r) == "172.31.250.3"
 
 
 def test_ratelimit_returns_429_with_retry_after() -> None:
@@ -145,7 +148,7 @@ def test_client_forged_hop_in_compose_range_not_skipped(behind_npm) -> None:  # 
 
 def test_forged_hop_without_front_proxy_not_skipped(settings) -> None:  # type: ignore[no-untyped-def]
     settings.FRONT_PROXIES = []
-    r = _req("172.18.0.5", **{"X-Forwarded-For": "1.2.3.4, 172.31.1.1"})
+    r = _req("172.31.250.5", **{"X-Forwarded-For": "1.2.3.4, 172.31.1.1"})
     assert rl.client_ip(r) == "172.31.1.1"
 
 

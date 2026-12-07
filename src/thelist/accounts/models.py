@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from typing import Any, ClassVar
 
@@ -102,3 +103,22 @@ class DataExport(models.Model):
         if self.expires_at is None:
             self.expires_at = self.created_at + EXPORT_TTL
         super().save(*args, **kwargs)
+
+    @staticmethod
+    def encrypt_payload(data: dict[str, Any]) -> dict[str, Any]:
+        """Encrypt the export bundle with FIELD_ENCRYPTION_KEYS (no plaintext PII at rest)."""
+        from thelist.core import crypto
+
+        return {"v": 1, "enc": crypto.encrypt(json.dumps(data, ensure_ascii=False))}
+
+    def decrypt_payload(self) -> dict[str, Any]:
+        """Return the export bundle, decrypting v1 envelopes (or legacy plaintext rows)."""
+        from thelist.core import crypto
+
+        raw = self.payload
+        if not isinstance(raw, dict):
+            return {}
+        if raw.get("v") == 1 and isinstance(raw.get("enc"), str):
+            decrypted: dict[str, Any] = json.loads(crypto.decrypt(raw["enc"]))
+            return decrypted
+        return raw

@@ -13,6 +13,7 @@ import os
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
@@ -67,7 +68,7 @@ if not TMDB_READ_TOKEN and not DEBUG:
 # Proxies whose X-Forwarded-For we believe (Caddy on the compose network): REMOTE_ADDR only.
 TRUSTED_PROXIES = [
     ipaddress.ip_network(c.strip())
-    for c in env.str("TRUSTED_PROXY_CIDRS", default="127.0.0.1/32,172.16.0.0/12").split(",")
+    for c in env.str("TRUSTED_PROXY_CIDRS", default="127.0.0.1/32,172.31.250.0/24").split(",")
     if c.strip()
 ]
 # A proxy in front of Caddy (such as Nginx Proxy Manager). Its address is the only one skipped
@@ -155,11 +156,21 @@ DATABASES["default"]["OPTIONS"] = {
     "pool": {"min_size": 1, "max_size": env.int("DB_POOL_MAX_SIZE", default=10), "timeout": 1.5},
 }
 
+_cache_url = env_secret("CACHE_URL", "redis://valkey:6379/0") or "redis://valkey:6379/0"
+_cache_options: dict[str, Any] = {
+    "serializer": "thelist.core.cache.JsonRedisSerializer",
+    "socket_connect_timeout": 0.5,
+    "socket_timeout": 0.5,
+}
+_valkey_password = env_secret("VALKEY_PASSWORD")
+if _valkey_password and urlsplit(_cache_url).password is None:
+    _cache_options["password"] = _valkey_password
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": env_secret("CACHE_URL", "redis://valkey:6379/0"),
-        "OPTIONS": {"socket_connect_timeout": 0.5, "socket_timeout": 0.5},
+        "LOCATION": _cache_url,
+        "OPTIONS": _cache_options,
     }
 }
 
@@ -268,7 +279,9 @@ SOCIALACCOUNT_STORE_TOKENS = False
 ACCOUNT_FORMS = {"login": "thelist.accounts.login_forms.LoginForm"}
 SOCIALACCOUNT_FORMS = {"disconnect": "thelist.accounts.social_forms.DisconnectForm"}
 SOCIALACCOUNT_AUTO_SIGNUP = False  # social sign-ups go through the consent form
-SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+# Only Google opts into email-based linking (in SOCIALACCOUNT_PROVIDERS below); GitHub allows
+# arbitrary secondary verified emails, so GitHub accounts are linked explicitly while signed in.
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 SOCIALACCOUNT_LOGIN_ON_GET = False
 
@@ -310,12 +323,15 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_HSTS_SECONDS = 0 if DEBUG else 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SESSION_COOKIE_HTTPONLY = True
-# Stay signed in for 30 days after the last visit: SessionRenewalMiddleware saves the
-# session (and so pushes its expiry forward) at most once a day.
+# Stay signed in for 30 days after the last visit (capped at 90 days absolute), while admin
+# sessions require MFA authentication within the last 24 hours.
 SESSION_COOKIE_AGE = 30 * 24 * 3600
+SESSION_ABSOLUTE_MAX_AGE = 90 * 24 * 3600
+ADMIN_SESSION_MAX_AGE = 24 * 3600
 X_FRAME_OPTIONS = "DENY"
 # Starting a social sign-in POSTs to us and is answered with a redirect to the provider;
 # browsers apply form-action to that redirect too, so each configured provider is allowed.

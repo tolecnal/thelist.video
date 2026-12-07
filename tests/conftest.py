@@ -91,6 +91,34 @@ def passkey_for():  # type: ignore[no-untyped-def]
     return _make
 
 
+def record_mfa_session(
+    client: Any, user: Any, *, auth_type: str = "webauthn", age_seconds: float = 0.0
+) -> None:
+    """Record an MFA authentication in ``client``'s session (as allauth does after 2FA/passkey)."""
+    import time
+
+    from allauth.account.internal.flows import login as login_flow
+
+    session = client.session
+    session[login_flow._AUTHENTICATION_METHODS_USER_SESSION_KEY] = str(user.pk)
+    session[login_flow.AUTHENTICATION_METHODS_SESSION_KEY] = [
+        {"method": "mfa", "type": auth_type, "at": time.time() - age_seconds}
+    ]
+    session.save()
+
+
+@pytest.fixture
+def mfa_login():  # type: ignore[no-untyped-def]
+    """Log ``user`` into ``client`` with a fresh MFA authentication record."""
+
+    def _login(client: Any, user: Any, *, auth_type: str = "webauthn", age_seconds: float = 0.0):  # type: ignore[no-untyped-def]
+        client.force_login(user)
+        record_mfa_session(client, user, auth_type=auth_type, age_seconds=age_seconds)
+        return client
+
+    return _login
+
+
 @pytest.fixture
 def fresh_login(client):  # type: ignore[no-untyped-def]
     """Log in and record a just-now authentication, so allauth skips reauthentication."""

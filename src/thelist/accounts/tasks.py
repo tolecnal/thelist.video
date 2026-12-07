@@ -21,7 +21,9 @@ def export_data(export_id: int) -> None:
         DataExport.objects.filter(pk=export_id).update(status=DataExport.Status.FAILED)
         raise
     DataExport.objects.filter(pk=export_id).update(
-        status=DataExport.Status.READY, payload=payload, ready_at=timezone.now()
+        status=DataExport.Status.READY,
+        payload=DataExport.encrypt_payload(payload),
+        ready_at=timezone.now(),
     )
 
 

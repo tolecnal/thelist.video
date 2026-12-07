@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
+from thelist.accounts.admin_access import sync_staff_flags
 from thelist.accounts.models import User
 from thelist.lists.models import MovieList, Report
 from thelist.lists.tasks import delete_og, delete_og_many, queue_og
@@ -59,6 +60,7 @@ def _site_language() -> translation.override:
 def suspend_user(user: User, reason: str) -> None:
     user.suspended_at, user.suspension_reason = timezone.now(), reason[:500]
     user.save(update_fields=["suspended_at", "suspension_reason"])
+    sync_staff_flags(user)
     delete_og_many(list(MovieList.objects.filter(owner=user)))
     with _site_language():
         subject = _("Your thelist.video account has been suspended")
@@ -68,6 +70,7 @@ def suspend_user(user: User, reason: str) -> None:
 def unsuspend_user(user: User) -> None:
     user.suspended_at, user.suspension_reason = None, ""
     user.save(update_fields=["suspended_at", "suspension_reason"])
+    sync_staff_flags(user)
     for lst in MovieList.objects.select_related("owner").filter(owner=user):
         queue_og(lst)
     with _site_language():

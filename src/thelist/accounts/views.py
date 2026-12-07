@@ -105,6 +105,7 @@ def export_start(request: HttpRequest) -> HttpResponse:
 
 @login_required
 @require_GET
+@ratelimit("poll", "ratelimit.poll", quiet=True)
 def export_status(request: HttpRequest) -> HttpResponse:
     return render(request, "accounts/_export.html", {"export": _latest_export(_me(request))})
 
@@ -120,7 +121,7 @@ def export_download(request: HttpRequest, pk: int) -> HttpResponse:
     ).first()
     if export is None:
         raise Http404
-    body = json.dumps(export.payload, ensure_ascii=False, indent=2)
+    body = json.dumps(export.decrypt_payload(), ensure_ascii=False, indent=2)
     response = HttpResponse(body, content_type="application/json")
     name = f"thelist-export-{export.created_at:%Y-%m-%d}.json"
     response["Content-Disposition"] = f'attachment; filename="{name}"'

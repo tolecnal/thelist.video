@@ -27,30 +27,30 @@ def test_allowlisted_without_mfa_gets_404(client, make_user, settings) -> None:
 
 
 @pytest.mark.django_db
-def test_allowlisted_with_mfa_gets_in(client, make_user, passkey_for, settings) -> None:
+def test_allowlisted_with_mfa_gets_in(client, make_user, passkey_for, mfa_login, settings) -> None:
     settings.ADMIN_EMAILS = [ADMIN]
     u = make_user(ADMIN)
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     assert client.get("/admin/").status_code == 200
     assert client.get("/admin/accounts/user/").status_code == 200
 
 
 @pytest.mark.django_db
-def test_allowlist_is_case_insensitive(client, make_user, passkey_for, settings) -> None:
+def test_allowlist_is_case_insensitive(client, make_user, passkey_for, mfa_login, settings) -> None:
     settings.ADMIN_EMAILS = ["Boss@Example.com"]
     u = make_user(ADMIN)
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     assert client.get("/admin/").status_code == 200
 
 
 @pytest.mark.django_db
-def test_db_allowlist_entry_grants_access(client, make_user, passkey_for) -> None:
+def test_db_allowlist_entry_grants_access(client, make_user, passkey_for, mfa_login) -> None:
     AdminAllowlistEntry.objects.create(email="db-admin@example.com")
     u = make_user("db-admin@example.com")
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     assert client.get("/admin/").status_code == 200
 
 
@@ -65,12 +65,12 @@ def test_unverified_email_is_not_admin(client, make_user, passkey_for, settings)
 
 @pytest.mark.django_db
 def test_removal_from_allowlist_takes_effect_next_request(
-    client, make_user, passkey_for, settings
+    client, make_user, passkey_for, mfa_login, settings
 ) -> None:
     settings.ADMIN_EMAILS = [ADMIN]
     u = make_user(ADMIN)
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     assert client.get("/admin/").status_code == 200
     settings.ADMIN_EMAILS = []
     assert client.get("/admin/").status_code == 404
@@ -157,11 +157,11 @@ def test_flags_follow_allowlist_entry(make_user, passkey_for) -> None:
 
 @pytest.mark.django_db
 def test_gate_sets_flags_for_late_allowlisted_user(
-    client, make_user, passkey_for, settings
+    client, make_user, passkey_for, mfa_login, settings
 ) -> None:
     u = make_user(ADMIN)
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     settings.ADMIN_EMAILS = [ADMIN]  # allowlisted after signing in
     assert _flags(u) == (False, False)
     assert client.get("/admin/").status_code == 200
@@ -185,11 +185,11 @@ def test_periodic_sync_clears_stale_flags(make_user, passkey_for, settings) -> N
 
 
 @pytest.mark.django_db
-def test_admin_cannot_set_passwords(client, make_user, passkey_for, settings) -> None:
+def test_admin_cannot_set_passwords(client, make_user, passkey_for, mfa_login, settings) -> None:
     settings.ADMIN_EMAILS = [ADMIN]
     u = make_user(ADMIN)
     passkey_for(u)
-    client.force_login(u)
+    mfa_login(client, u)
     other = make_user("someone@example.com")
     assert client.get(f"/admin/accounts/user/{other.pk}/change/").status_code == 200
     assert client.get(f"/admin/accounts/user/{other.pk}/password/").status_code == 404

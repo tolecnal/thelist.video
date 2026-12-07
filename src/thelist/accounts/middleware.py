@@ -1,8 +1,10 @@
+import time
 from collections.abc import Callable
 from datetime import date
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.contrib.auth import logout
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
@@ -13,6 +15,11 @@ from thelist.accounts.consent import has_current_acceptance
 EXEMPT_PREFIXES = (
     "/accounts/consent/",
     "/accounts/logout/",
+    "/accounts/delete/",
+    "/accounts/export/",
+    "/accounts/reauthenticate/",
+    "/accounts/2fa/reauthenticate/",
+    "/accounts/2fa/webauthn/reauthenticate/",
     "/privacy/",
     "/terms/",
     "/about/",
@@ -24,7 +31,11 @@ EXEMPT_PREFIXES = (
 
 
 class PolicyGateMiddleware:
-    """Signed-in users must accept the current policy version before using the site."""
+    """Signed-in users must accept the current policy version before using the site.
+
+    GDPR export and account deletion stay accessible so a user who declines an updated
+    policy can still retrieve their data or leave the service.
+    """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
@@ -85,7 +96,8 @@ class SuspendedUserMiddleware:
 
 
 class SessionRenewalMiddleware:
-    """Keep a signed-in user's session alive for SESSION_COOKIE_AGE after their last visit.
+    """Keep a signed-in user's session alive for SESSION_COOKIE_AGE after their last visit,
+    capped by SESSION_ABSOLUTE_MAX_AGE so sliding sessions cannot live indefinitely.
 
     Saving the session renews its expiry; marking it once a day avoids a write per request.
     """
@@ -96,6 +108,13 @@ class SessionRenewalMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         user = getattr(request, "user", None)
         if user is not None and user.is_authenticated:
+            now = int(time.time())
+            started = request.session.get("session_started_at")
+            if started is None:
+                request.session["session_started_at"] = now
+            elif now - int(started) > settings.SESSION_ABSOLUTE_MAX_AGE:
+                logout(request)
+                return self.get_response(request)
             today = date.today().isoformat()
             if request.session.get("renewed_on") != today:
                 request.session["renewed_on"] = today
@@ -104,9 +123,12 @@ class SessionRenewalMiddleware:
 
 GOOGLE_HINT_COOKIE = "google_hint"
 GOOGLE_HINT_MAX_AGE = 365 * 24 * 3600
+_UNSAFE_HINT_CHARS = frozenset("&=?#\r\n\t %")
 
 
 def _valid_email(value: str) -> str:
+    if not value or any(ch in _UNSAFE_HINT_CHARS for ch in value):
+        return ""
     try:
         validate_email(value)
     except ValidationError:
@@ -125,8 +147,10 @@ class LoginHintMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        request.google_hint = _valid_email(  # type: ignore[attr-defined]
-            request.COOKIES.get(GOOGLE_HINT_COOKIE, "")
+        hint = _valid_email(request.COOKIES.get(GOOGLE_HINT_COOKIE, ""))
+        request.google_hint = hint  # type: ignore[attr-defined]
+        request.google_auth_params = (  # type: ignore[attr-defined]
+            urlencode({"login_hint": hint}, safe="@") if hint else ""
         )
         response = self.get_response(request)
         new = _valid_email(getattr(request, "google_hint_to_set", ""))

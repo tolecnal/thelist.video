@@ -23,13 +23,11 @@ def reporter(make_user):  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture
-def admin_client(make_user, passkey_for, settings) -> Client:  # type: ignore[no-untyped-def]
+def admin_client(make_user, passkey_for, mfa_login, settings) -> Client:  # type: ignore[no-untyped-def]
     settings.ADMIN_EMAILS = ["boss@example.com"]
     admin = make_user("boss@example.com")
     passkey_for(admin)
-    c = Client()
-    c.force_login(admin)
-    return c
+    return mfa_login(Client(), admin)
 
 
 def _as(user) -> Client:  # type: ignore[no-untyped-def]

@@ -10,6 +10,7 @@ from allauth.mfa.models import Authenticator
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from thelist.accounts.models import DataExport
 from thelist.core.crypto import rotate
 
 # allauth encrypts one value per authenticator type through MFAAdapter.encrypt.
@@ -20,7 +21,7 @@ ENCRYPTED_FIELDS = {
 
 
 class Command(BaseCommand):
-    help = "Re-encrypt stored MFA secrets (TOTP keys, recovery-code seeds) with the newest key."
+    help = "Re-encrypt stored secrets (TOTP keys, recovery seeds, data exports) with newest key."
 
     def handle(self, *args: Any, **options: Any) -> None:
         count = 0
@@ -30,4 +31,9 @@ class Command(BaseCommand):
                 auth.data[field] = rotate(auth.data[field])
                 auth.save(update_fields=["data"])
                 count += 1
+            for export in DataExport.objects.select_for_update().exclude(payload__isnull=True):
+                if isinstance(export.payload, dict) and isinstance(export.payload.get("enc"), str):
+                    export.payload = {**export.payload, "enc": rotate(export.payload["enc"])}
+                    export.save(update_fields=["payload"])
+                    count += 1
         self.stdout.write(f"Re-encrypted {count} secret(s).")

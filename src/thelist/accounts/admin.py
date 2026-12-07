@@ -56,7 +56,14 @@ class UserAdmin(_UserAdminBase):
         ("Dates", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email",)}),)
-    readonly_fields = ("last_login", "date_joined", "suspended_at", "suspension_reason")
+    readonly_fields = (
+        "is_staff",
+        "is_superuser",
+        "last_login",
+        "date_joined",
+        "suspended_at",
+        "suspension_reason",
+    )
 
     def get_urls(self) -> list[Any]:
         # Nobody has a password here (sign-in is Google, GitHub or passkeys): drop the
