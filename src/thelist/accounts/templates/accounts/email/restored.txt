@@ -1,0 +1,6 @@
+{% load i18n %}{% autoescape off %}{% blocktranslate with name=user.public_name %}Hello {{ name }},{% endblocktranslate %}
+
+{% translate "Your thelist.movie account has been restored. Your lists are visible again with the same settings as before." %}
+
+{{ settings_url }}
+{% endautoescape %}

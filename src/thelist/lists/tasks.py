@@ -10,6 +10,7 @@ from procrastinate.contrib.django import app
 from procrastinate.exceptions import AlreadyEnqueued
 
 from thelist.lists import og
+from thelist.lists.access import UNMODERATED, can_have_preview
 from thelist.lists.models import MovieList
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ def delete_og(lst: MovieList) -> None:
 
 def queue_og(lst: MovieList) -> None:
     """Refresh the preview after commit; a private list loses its preview at once."""
-    if lst.visibility == MovieList.Visibility.PRIVATE:
+    if not can_have_preview(lst):
         delete_og(lst)
         return
 
@@ -52,12 +53,11 @@ def queue_og(lst: MovieList) -> None:
 
 @app.task(name="lists.render_og")
 def render_og(list_id: int) -> None:
-    lst = MovieList.objects.filter(pk=list_id).first()
+    lst = MovieList.objects.select_related("owner").filter(pk=list_id).first()
     if lst is None:
         return
-    if lst.visibility == MovieList.Visibility.PRIVATE:
-        if lst.og_image:
-            delete_og(lst)
+    if not can_have_preview(lst):
+        delete_og(lst)
         return
     digest = og.og_hash(lst)
     if digest == lst.og_hash and lst.og_image and default_storage.exists(lst.og_image):
@@ -69,6 +69,7 @@ def render_og(list_id: int) -> None:
     updated = (
         MovieList.objects.filter(pk=lst.pk)
         .exclude(visibility=MovieList.Visibility.PRIVATE)
+        .filter(UNMODERATED)
         .update(og_image=name, og_hash=digest)
     )
     if not updated:  # deleted or made private while we rendered

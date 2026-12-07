@@ -1,0 +1,22 @@
+/* Admin dashboards (thelist.core.dashboard). Charts use classes only: the CSP has no inline styles. */
+.dash-nav, .dash-ranges { display: flex; gap: 1rem; margin: 0 0 1rem; }
+.dash-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
+.dash-card { border: 1px solid var(--hairline-color); border-left-width: 6px; border-radius: 4px; padding: 0.75rem 1rem; }
+.dash-card h2 { margin: 0 0 0.5rem; font-size: 0.85rem; text-transform: uppercase; }
+.dash-value { font-size: 1.6rem; margin: 0; }
+.dash-detail { font-size: 0.8rem; margin: 0.5rem 0 0; color: var(--body-quiet-color); word-break: break-word; }
+.status-ok { border-left-color: #2e9e5b; }
+.status-warn { border-left-color: #d49a12; }
+.status-bad { border-left-color: #d1343f; }
+.dash-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.dash-chart { margin: 0; }
+.dash-chart figcaption { font-weight: 600; margin-bottom: 0.25rem; }
+.chart { width: 100%; height: auto; }
+.chart-axis { stroke: var(--hairline-color); }
+.chart-label, .chart-empty { fill: var(--body-quiet-color); font-size: 11px; }
+.chart-series polyline { stroke-width: 2; }
+.series-0 polyline { stroke: #ed3e51; }
+.series-1 polyline { stroke: #3b82f6; }
+.series-2 polyline { stroke: #16a34a; }
+.series-3 polyline { stroke: #a855f7; }
+.dash-note { color: var(--body-quiet-color); font-size: 0.8rem; margin-top: 1rem; }

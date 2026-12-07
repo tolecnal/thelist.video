@@ -1,0 +1,27 @@
+{% extends "legal/_base.html" %}
+{% load i18n %}
+{% block legal %}
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Using thelist.movie" %}</h2>
+    <p>{% translate "thelist.movie lets you make lists of movies and share them. It is free, run by a private individual in Norway, and offered as is, without guarantees of availability." %}</p>
+    <p>{% translate "You must be 13 or older to create an account. You are responsible for keeping your sign-in methods safe." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Your content" %}</h2>
+    <p>{% translate "Your list titles, descriptions and notes are yours. By making a list public or unlisted you let us show it to others, including in link previews. You can change or delete it at any time." %}</p>
+    <p>{% translate "Do not post content that is illegal, hateful, harassing, sexually explicit, spam, or that infringes someone else's rights." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Moderation" %}</h2>
+    <p>{% translate "Anyone signed in can report a public list. Moderators may hide a list that breaks these terms; a hidden list is only visible to its owner. Repeated or serious breaches may lead us to suspend an account. A suspended account can still sign in to download or delete its data, and we will tell you by email." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Movie data" %}</h2>
+    <p>{% translate "Movie information and posters come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB." %}</p>
+  </section>
+  <section class="space-y-2">
+    <h2 class="text-xl font-semibold">{% translate "Ending" %}</h2>
+    <p>{% translate "You can stop using the site and delete your account whenever you like. We may close the service; if we do, we will give notice where we can so you can download your data." %}</p>
+    <p>{% translate "These terms are governed by Norwegian law. Mandatory consumer protection in your country still applies." %}</p>
+  </section>
+{% endblock legal %}

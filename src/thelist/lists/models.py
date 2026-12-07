@@ -1,12 +1,13 @@
 """Movie lists (spec §9). Who may see a list is decided only in thelist.lists.access."""
 
 import secrets
-from typing import Any
+from typing import Any, ClassVar
 
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
+from django.utils.translation import gettext_lazy as _
 
 from thelist.catalog.models import Movie, Poster
 
@@ -44,9 +45,12 @@ class MovieList(models.Model):
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     og_image = models.CharField(max_length=200, blank=True)
     og_hash = models.CharField(max_length=64, blank=True)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    hidden_reason = models.CharField(max_length=500, blank=True)
 
     def __str__(self) -> str:
-        return self.title
+        # Admin pages, log entries and action labels use this; private titles stay private.
+        return "(private list)" if self.visibility == self.Visibility.PRIVATE else self.title
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.slug = slugify(self.title)[:80].strip("-") or "list"
@@ -90,3 +94,42 @@ class ListItem(models.Model):
     @property
     def display_poster(self) -> Poster | None:
         return self.poster or self.movie.default_poster
+
+
+class Report(models.Model):
+    """A signed-in user's report of a public list, for the moderation queue (spec §11)."""
+
+    class Reason(models.TextChoices):
+        SPAM = "spam", _("Spam")
+        OFFENSIVE = "offensive", _("Offensive")
+        ILLEGAL = "illegal", _("Illegal")
+        OTHER = "other", _("Other")
+
+    class Resolution(models.TextChoices):
+        OPEN = "", _("Open")
+        HIDDEN = "hidden", _("List hidden")
+        DISMISSED = "dismissed", _("Dismissed")
+
+    list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="reports")
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="reports_made"
+    )
+    reason = models.CharField(max_length=10, choices=Reason.choices)
+    details = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolution = models.CharField(
+        max_length=10, choices=Resolution.choices, blank=True, default=Resolution.OPEN
+    )
+
+    class Meta:
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["list", "reporter"],
+                condition=models.Q(resolved_at__isnull=True),
+                name="one_open_report_per_reporter",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"report {self.pk} ({self.reason})"

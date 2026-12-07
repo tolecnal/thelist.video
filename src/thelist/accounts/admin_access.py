@@ -56,6 +56,27 @@ class ThelistAdminSite(admin.AdminSite):
 
         return wrapped
 
+    def get_urls(self) -> list[Any]:
+        from django.urls import path
+
+        from thelist.core import dashboard
+
+        def view(fn: Callable[..., HttpResponse], **kw: Any) -> Callable[..., HttpResponse]:
+            return self.admin_view(lambda request: fn(self, request, **kw))
+
+        return [
+            path("dashboard/", view(dashboard.index_view), name="dashboard"),
+            path(
+                "dashboard/requests/",
+                view(dashboard.metrics_view, kind="request"),
+                name="dashboard_requests",
+            ),
+            path(
+                "dashboard/tmdb/", view(dashboard.metrics_view, kind="tmdb"), name="dashboard_tmdb"
+            ),
+            *super().get_urls(),
+        ]
+
     def login(self, request: HttpRequest, extra_context: Any = None) -> HttpResponse:
         # No admin login form: people sign in through the site, then come here.
         if not self.has_permission(request):

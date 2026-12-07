@@ -126,3 +126,34 @@ Without `EMAIL_URL`, sign-up verification codes are printed in the worker log
   lists whenever the title or the first four movies or posters change, and deletes it when
   a list goes private or is deleted. To rebuild one by hand:
   `docker compose exec app python manage.py shell -c "from thelist.lists.tasks import render_og; render_og(list_id=<pk>)"`.
+
+## GDPR and moderation
+
+- **Privacy policy and terms** are at `/privacy/` and `/terms/`. Changing
+  `POLICY_VERSION` in `settings.py` asks every signed-in user to accept again.
+  Contact address: `LEGAL_CONTACT_EMAIL`.
+- **Download my data**: account settings → "Download my data" builds a JSON file
+  in the background. It is kept for 7 days and then removed.
+- **Delete account**: account settings → "Delete account". It needs a recent sign-in
+  and removes the user, their lists, sign-in methods and preview images at once.
+- **Reports**: signed-in users can report a public list. Reports queue up in the admin
+  under *Lists → Reports*; "Hide reported lists" hides a list and closes its reports.
+- **Hiding and suspending**: admins can hide a list or suspend a user (admin actions).
+  Hidden lists and every list of a suspended user are 404 for everyone except the owner,
+  and lose their preview image. Suspended users get an email and can still download
+  their data or delete their account.
+- **Logs and metrics** keep no full IP addresses (IPv4 /24, IPv6 /48) and no paths:
+  requests are counted per route, per minute, and kept for 90 days.
+- **Admin dashboards** are at `/admin/dashboard/`: worker, jobs, reports and backup
+  health, plus request and TMDB charts.
+
+## Backups
+
+The `backup` service takes an encrypted restic backup of the database and media
+every night. Setup, restore steps and the self-test are in
+[docs/ops/backups.md](docs/ops/backups.md).
+
+## Error tracking (optional)
+
+Set `SENTRY_DSN` to send errors to Sentry. It is off by default. When on, no cookies,
+auth headers, request bodies or user details are sent: only the user's numeric id.

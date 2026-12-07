@@ -4,6 +4,13 @@
 {% block main %}
   <div class="mx-auto max-w-2xl space-y-8">
     <h1 class="text-3xl font-bold tracking-tight">{% translate "Account settings" %}</h1>
+    {% if user.is_suspended %}
+      <div role="alert" class="space-y-1 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <p class="font-semibold">{% translate "Your account has been suspended by a moderator." %}</p>
+        {% if user.suspension_reason %}<p>{% blocktranslate with reason=user.suspension_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>{% endif %}
+        <p>{% translate "Your lists are not visible to anyone. You can still download your data or delete your account." %}</p>
+      </div>
+    {% endif %}
     {% if messages %}
       <ul class="space-y-2">
         {% for message in messages %}
@@ -54,10 +61,11 @@
     </section>
     <section class="space-y-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
       <h2 class="text-lg font-semibold">{% translate "Your data" %}</h2>
-      <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Coming in a later release." %}</p>
+      <p class="text-sm text-zinc-600 dark:text-zinc-400">{% translate "Download everything we hold about you as a JSON file, or delete your account." %}</p>
+      <div id="export">{% include "accounts/_export.html" %}</div>
       <div class="flex flex-wrap gap-3">
-        <button type="button" disabled class="cursor-not-allowed rounded-lg border border-zinc-300 px-4 py-2 text-sm opacity-60 dark:border-zinc-700">{% translate "Download my data" %}</button>
-        <button type="button" disabled class="cursor-not-allowed rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 opacity-60 dark:border-red-800 dark:text-red-300">{% translate "Delete account" %}</button>
+        <button type="button" hx-post="{% url 'accounts:export_start' %}" hx-target="#export" class="rounded-lg border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">{% translate "Download my data" %}</button>
+        <a href="{% url 'accounts:delete' %}" class="rounded-lg border border-red-300 px-4 py-2 text-sm text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950">{% translate "Delete account" %}</a>
       </div>
     </section>
   </div>

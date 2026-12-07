@@ -1,0 +1,75 @@
+# Backups
+
+The `backup` service (`docker/backup`) runs `backup.sh` every night at `BACKUP_CRON`
+(default `30 2 * * *`, container time UTC). Each run:
+
+1. records a `running` row in `core_backuprun` (shown on the admin dashboard);
+2. creates the restic repository if it does not exist yet;
+3. streams `pg_dump -Fc` into restic as `db.dump` (tag `db`);
+4. backs up the media volume (`/data/media`, tag `media`);
+5. keeps one snapshot per day for 30 days and removes older ones
+   (`restic forget --keep-within-daily 30d --group-by tags --prune`);
+6. marks the row `success` with the dump size, or `failed` with the end of the error output.
+
+restic encrypts everything client-side with `RESTIC_PASSWORD` before it leaves the host.
+
+## Setup
+
+1. Create a bucket at an S3-compatible provider in the EU, with versioning off and no
+   public access. Create an access key that can only read and write that bucket.
+2. In `.env` set:
+   - `RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>`
+   - `RESTIC_PASSWORD=` a long random value (`openssl rand -base64 32`)
+   - `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` the bucket key
+3. **Store `RESTIC_PASSWORD` offline too** (a password manager and a paper copy).
+   If the server is lost and the password with it, the backups cannot be decrypted:
+   losing the password means losing the backups.
+4. `docker compose up -d backup`
+
+## Run a backup by hand
+
+```sh
+docker compose run --rm backup backup.sh
+```
+
+## List snapshots
+
+```sh
+docker compose run --rm backup restic snapshots
+```
+
+## Check the scripts
+
+`selftest.sh` backs up and restores a scratch database (`thelist_selftest`) into a
+throwaway local repository. It never touches the real database or bucket. CI runs it
+in the `backup-selftest` job.
+
+```sh
+docker compose run --rm backup selftest.sh
+```
+
+## Full restore onto a fresh host
+
+1. Install Docker, clone the repository, and copy the old `.env` (or write a new one
+   with the same `RESTIC_*` and `AWS_*` values and the same `SECRET_KEY`).
+2. Start only the database: `docker compose up -d postgres`.
+3. Restore the database and the media volume from the latest snapshots. To go back
+   further, pass two ids from `restic snapshots`: a `db` snapshot and a `media`
+   snapshot (`restore.sh <db-id> <media-id>`); both are checked before anything changes:
+
+   ```sh
+   docker compose run --rm \
+     -e RESTORE_CONFIRM=yes \
+     -e RESTORE_DATABASE_URL="$(grep ^DATABASE_URL= .env | cut -d= -f2-)" \
+     -e RESTORE_TARGET=/restore \
+     -v thelist_media:/restore/data/media \
+     backup restore.sh
+   ```
+
+   `restore.sh` refuses to run without `RESTORE_CONFIRM=yes`: it replaces what is in
+   the database. Media files land in `/restore/data/media`, which is the media volume.
+4. Start everything: `docker compose up -d`. The app runs any newer migrations on start.
+5. Sign in as an admin and check the dashboard: list counts, and a recent backup run.
+
+Restoring a single list or a single user's data is out of scope: restore the whole
+database into a scratch database instead and copy what you need by hand.

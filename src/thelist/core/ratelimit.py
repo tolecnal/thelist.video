@@ -17,6 +17,7 @@ from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from thelist.core.ips import truncate_ip
 from thelist.core.site_settings import get_setting, parse_rate
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,7 @@ def _warn_untrusted(remote: str) -> None:
         logger.warning(
             "X-Forwarded-For from %s ignored: not in TRUSTED_PROXY_CIDRS. If this is the "
             "reverse proxy, add its network, or all users share one rate limit.",
-            remote,
+            truncate_ip(remote),
         )
 
 

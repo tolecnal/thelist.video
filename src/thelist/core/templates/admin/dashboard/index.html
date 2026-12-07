@@ -1,0 +1,12 @@
+{% extends "admin/dashboard/_base.html" %}
+{% block dashboard %}
+  <div class="dash-cards">
+    {% for card in cards %}
+      <section id="card-{{ card.id }}" class="dash-card status-{{ card.status }}">
+        <h2>{{ card.label }}</h2>
+        <p class="dash-value">{% if card.link %}<a href="{{ card.link }}">{{ card.value }}</a>{% else %}{{ card.value }}{% endif %}</p>
+        {% if card.detail %}<p class="dash-detail">{{ card.detail }}</p>{% endif %}
+      </section>
+    {% endfor %}
+  </div>
+{% endblock %}

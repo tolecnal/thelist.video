@@ -1,0 +1,18 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'core/dashboard.css' %}">{% endblock %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> ›
+    <a href="{% url 'admin:dashboard' %}">Dashboard</a>
+    {% if kind %}› {{ title }}{% endif %}
+  </div>
+{% endblock %}
+{% block content %}
+  <nav class="dash-nav">
+    <a href="{% url 'admin:dashboard' %}">Health</a>
+    <a href="{% url 'admin:dashboard_requests' %}">Requests</a>
+    <a href="{% url 'admin:dashboard_tmdb' %}">TMDB</a>
+  </nav>
+  {% block dashboard %}{% endblock %}
+{% endblock %}

@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection, transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -53,10 +54,18 @@ def about(request: HttpRequest) -> HttpResponse:
     return render(request, "core/about.html", {"third_party": third_party_entries()})
 
 
+def _legal(request: HttpRequest, template: str, heading: str) -> HttpResponse:
+    context = {
+        "heading": heading,
+        "version": settings.POLICY_VERSION,
+        "contact_email": settings.LEGAL_CONTACT_EMAIL,
+    }
+    return render(request, template, context)
+
+
 def privacy(request: HttpRequest) -> HttpResponse:
-    # Placeholder until the versioned legal texts land (spec §12).
-    return render(request, "core/placeholder.html", {"heading": _("Privacy policy")})
+    return _legal(request, "legal/privacy.html", _("Privacy policy"))
 
 
 def terms(request: HttpRequest) -> HttpResponse:
-    return render(request, "core/placeholder.html", {"heading": _("Terms of use")})
+    return _legal(request, "legal/terms.html", _("Terms of use"))

@@ -51,6 +51,18 @@ services:
       timeout: 3s
       retries: 10
 
+  backup:
+    image: ${THELIST_BACKUP_IMAGE:-thelist-backup:dev}
+    build:
+      context: docker/backup
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - media:/data/media:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

@@ -28,7 +28,16 @@
       <p class="text-sm text-zinc-500">{% url 'lists:profile' user_id=list.owner_id as profile_url %}{% blocktranslate with name=list.owner.public_name %}A list by <a href="{{ profile_url }}" class="hover:underline">{{ name }}</a>{% endblocktranslate %}</p>
       {% if list.description %}<div class="max-w-prose text-zinc-700 dark:text-zinc-300">{{ list.description|linebreaks }}</div>{% endif %}
     </header>
+    {% if is_owner and list.hidden_at %}
+      <div role="alert" class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+        <p class="font-semibold">{% translate "This list has been hidden by moderation. Only you can see it." %}</p>
+        {% if list.hidden_reason %}<p>{% blocktranslate with reason=list.hidden_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>{% endif %}
+      </div>
+    {% endif %}
     {% if is_owner and list.visibility == "unlisted" %}{% include "lists/_share.html" %}{% endif %}
     {% include "lists/_items.html" %}
+    {% if user.is_authenticated and not is_owner and list.visibility == "public" %}
+      <div id="report">{% include "lists/_report.html" %}</div>
+    {% endif %}
   </article>
 {% endblock main %}

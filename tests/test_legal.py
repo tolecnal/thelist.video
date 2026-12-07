@@ -1,0 +1,61 @@
+from html import unescape
+
+import pytest
+from django.test import Client
+
+from thelist.accounts.models import PolicyAcceptance
+
+pytestmark = pytest.mark.django_db
+
+
+def _text(url: str) -> str:
+    r = Client().get(url)
+    assert r.status_code == 200
+    return unescape(r.content.decode())
+
+
+def test_privacy_names_controller_authority_and_processors(settings) -> None:
+    settings.LEGAL_CONTACT_EMAIL = "privacy@example.org"
+    html = _text("/privacy/")
+    for needle in (
+        "Datatilsynet",
+        "Norway",
+        "13",
+        "not legal advice",
+        "Google",
+        "GitHub",
+        "TMDB",
+        "backup",
+        "privacy@example.org",
+        "access",
+        "rectification",
+        "erasure",
+        "portability",
+        "object",
+        "complain",
+        "90 days",
+        "30 days",
+        "strictly necessary",
+    ):
+        assert needle in html, needle
+
+
+def test_terms_mention_age_and_moderation() -> None:
+    html = _text("/terms/")
+    for needle in ("13", "hide", "suspend", "not legal advice"):
+        assert needle in html, needle
+
+
+def test_pages_show_policy_version(settings) -> None:
+    for url in ("/privacy/", "/terms/"):
+        assert f"Version {settings.POLICY_VERSION}" in _text(url)
+    assert settings.POLICY_VERSION == "2026-12-07"
+
+
+def test_new_policy_version_prompts_reacceptance(make_user) -> None:
+    user = make_user(consent=False)
+    PolicyAcceptance.objects.create(user=user, version="2026-12-06")
+    c = Client()
+    c.force_login(user)
+    r = c.get("/")
+    assert r.status_code == 302 and r["Location"].startswith("/accounts/consent/")

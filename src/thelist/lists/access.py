@@ -18,14 +18,30 @@ def _is_owner(user: Any, lst: MovieList) -> bool:
     return bool(user is not None and user.is_authenticated and lst.owner_id == user.pk)
 
 
+# Lists hidden by moderation, or owned by a suspended user, are visible to nobody but
+# their owner (spec §11).
+UNMODERATED = Q(hidden_at__isnull=True, owner__suspended_at__isnull=True)
+
+
+def _moderated(lst: MovieList) -> bool:
+    return lst.hidden_at is not None or lst.owner.suspended_at is not None
+
+
 def public_lists() -> QuerySet[MovieList]:
-    return MovieList.objects.filter(visibility=V.PUBLIC).order_by("-updated_at")
+    return MovieList.objects.filter(UNMODERATED, visibility=V.PUBLIC).order_by("-updated_at")
+
+
+def can_have_preview(lst: MovieList) -> bool:
+    """Whether the list may have a link-preview image at all."""
+    return lst.visibility != V.PRIVATE and not _moderated(lst)
 
 
 def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
     """``/l/<slug>-<short_id>/``: public lists for anyone, any list for its owner."""
     lst = MovieList.objects.select_related("owner").filter(short_id=short_id).first()
-    if lst is None or not (lst.visibility == V.PUBLIC or _is_owner(user, lst)):
+    if lst is None:
+        raise Http404
+    if not _is_owner(user, lst) and (lst.visibility != V.PUBLIC or _moderated(lst)):
         raise Http404
     return lst
 
@@ -33,7 +49,9 @@ def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
 def get_list_by_token(user: Any, token: str) -> MovieList:
     """``/u/<token>/``: anyone with the link, unless the list is private."""
     lst = MovieList.objects.select_related("owner").filter(share_token=token).first()
-    if lst is None or (lst.visibility == V.PRIVATE and not _is_owner(user, lst)):
+    if lst is None:
+        raise Http404
+    if not _is_owner(user, lst) and (lst.visibility == V.PRIVATE or _moderated(lst)):
         raise Http404
     return lst
 

@@ -60,7 +60,7 @@ hadolint:
   stage: lint
   image: hadolint/hadolint:v2.15.1-alpine
   script:
-    - hadolint docker/Dockerfile
+    - hadolint docker/Dockerfile docker/backup/Dockerfile
 
 yamllint:
   extends: .uv
@@ -101,6 +101,22 @@ pytest:
       coverage_report:
         coverage_format: cobertura
         path: coverage.xml
+
+backup-selftest:
+  stage: test
+  image: postgres:19-alpine
+  services:
+    - name: postgres:19-alpine
+      alias: postgres
+      variables:
+        POSTGRES_USER: thelist
+        POSTGRES_PASSWORD: thelist
+        POSTGRES_DB: thelist
+  before_script:
+    - apk add --no-cache restic=0.18.1-r9
+  script:
+    - export PATH="$CI_PROJECT_DIR/docker/backup:$PATH"
+    - bash docker/backup/selftest.sh
 
 # ---------- security
 gitleaks:
