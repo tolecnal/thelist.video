@@ -77,9 +77,10 @@ def test_removal_from_allowlist_takes_effect_next_request(
 
 
 @pytest.mark.django_db
-def test_login_syncs_staff_flag(make_user, settings, rf) -> None:
+def test_login_syncs_staff_flag(make_user, passkey_for, settings, rf) -> None:
     settings.ADMIN_EMAILS = [ADMIN]
     u = make_user(ADMIN)
+    passkey_for(u)
     user_logged_in.send(sender=type(u), request=rf.get("/"), user=u)
     u.refresh_from_db()
     assert u.is_staff and u.is_superuser
@@ -111,3 +112,84 @@ def test_admin_emails_setting_from_env() -> None:
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "a@example.com,b@example.com"
+
+
+def _flags(user) -> tuple[bool, bool]:  # type: ignore[no-untyped-def]
+    user.refresh_from_db()
+    return user.is_staff, user.is_superuser
+
+
+@pytest.mark.django_db
+def test_flags_need_mfa(make_user, settings, rf) -> None:
+    settings.ADMIN_EMAILS = [ADMIN]
+    u = make_user(ADMIN)
+    user_logged_in.send(sender=type(u), request=rf.get("/"), user=u)
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_flags_cleared_when_mfa_removed(make_user, passkey_for, settings, rf) -> None:
+    from allauth.mfa import signals
+
+    settings.ADMIN_EMAILS = [ADMIN]
+    u = make_user(ADMIN)
+    key = passkey_for(u)
+    signals.authenticator_added.send(
+        sender=type(key), request=rf.get("/"), user=u, authenticator=key
+    )
+    assert _flags(u) == (True, True)
+    key.delete()
+    signals.authenticator_removed.send(
+        sender=type(key), request=rf.get("/"), user=u, authenticator=key
+    )
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_flags_follow_allowlist_entry(make_user, passkey_for) -> None:
+    u = make_user("db-admin@example.com")
+    passkey_for(u)
+    entry = AdminAllowlistEntry.objects.create(email="DB-Admin@example.com")
+    assert _flags(u) == (True, True)
+    entry.delete()
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_gate_sets_flags_for_late_allowlisted_user(
+    client, make_user, passkey_for, settings
+) -> None:
+    u = make_user(ADMIN)
+    passkey_for(u)
+    client.force_login(u)
+    settings.ADMIN_EMAILS = [ADMIN]  # allowlisted after signing in
+    assert _flags(u) == (False, False)
+    assert client.get("/admin/").status_code == 200
+    assert _flags(u) == (True, True)
+
+
+@pytest.mark.django_db
+def test_periodic_sync_clears_stale_flags(make_user, passkey_for, settings) -> None:
+    from thelist.accounts.tasks import sync_staff_flags
+
+    settings.ADMIN_EMAILS = []
+    stale = make_user(ADMIN)
+    stale.is_staff = stale.is_superuser = True
+    stale.save()
+    settings.ADMIN_EMAILS = ["new-admin@example.com"]
+    fresh = make_user("new-admin@example.com")
+    passkey_for(fresh)
+    sync_staff_flags(timestamp=0)
+    assert _flags(stale) == (False, False)
+    assert _flags(fresh) == (True, True)
+
+
+@pytest.mark.django_db
+def test_admin_cannot_set_passwords(client, make_user, passkey_for, settings) -> None:
+    settings.ADMIN_EMAILS = [ADMIN]
+    u = make_user(ADMIN)
+    passkey_for(u)
+    client.force_login(u)
+    other = make_user("someone@example.com")
+    assert client.get(f"/admin/accounts/user/{other.pk}/change/").status_code == 200
+    assert client.get(f"/admin/accounts/user/{other.pk}/password/").status_code == 404

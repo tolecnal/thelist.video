@@ -159,10 +159,39 @@ def _stale(n: int) -> None:
 
 
 def test_refresh_stale_spreads_batch(procrastinate_app, django_capture_on_commit_callbacks) -> None:
+    # Steady state: 240 movies, 1 overdue -> the steady batch, ceil(240 / (7 * 24)) = 2.
+    _stale(1)
+    fresh = timezone.now()
+    Movie.objects.bulk_create(
+        [
+            Movie(tmdb_id=20_000 + i, title=f"F{i}", slug=f"f{i}", last_synced_at=fresh)
+            for i in range(239)
+        ]
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        refresh_stale(timestamp=0)
+    assert len(_jobs(procrastinate_app, "catalog.refresh_movie")) == 1  # only 1 is overdue
+
+
+def test_refresh_stale_catches_up_backlog(
+    procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    _stale(240)  # all overdue, e.g. after a worker outage
+    with django_capture_on_commit_callbacks(execute=True):
+        refresh_stale(timestamp=0)
+    assert len(_jobs(procrastinate_app, "catalog.refresh_movie")) == 10  # ceil(240 / 24)
+
+
+def test_refresh_batch_capped(
+    procrastinate_app, django_capture_on_commit_callbacks, monkeypatch
+) -> None:
+    from thelist.catalog import tasks
+
+    monkeypatch.setattr(tasks, "MAX_REFRESH_BATCH", 5)
     _stale(240)
     with django_capture_on_commit_callbacks(execute=True):
         refresh_stale(timestamp=0)
-    assert len(_jobs(procrastinate_app, "catalog.refresh_movie")) == 2
+    assert len(_jobs(procrastinate_app, "catalog.refresh_movie")) == 5
 
 
 def test_refresh_stale_follows_interval_setting(

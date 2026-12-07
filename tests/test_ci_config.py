@@ -1,0 +1,123 @@
+"""Ops and CI configuration: media headers, CI variable scope, Tailwind checksum updates."""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _ci() -> dict:
+    return yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text())
+
+
+def _checksum_module():  # type: ignore[no-untyped-def]
+    path = ROOT / "bin/update_tailwind_checksums.py"
+    spec = importlib.util.spec_from_file_location("update_tailwind_checksums", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_media_served_with_nosniff_and_csp() -> None:
+    caddy = (ROOT / "docker/Caddyfile").read_text()
+    media = caddy.split("handle_path /media/*", 1)[1].split("}", 1)[0]
+    assert "X-Content-Type-Options nosniff" in media
+    assert "Content-Security-Policy \"default-src 'none'; img-src 'self'; sandbox\"" in media
+
+
+def test_no_dead_dependency_scanning_include() -> None:
+    includes = _ci()["include"]
+    assert not any("Dependency-Scanning" in str(entry) for entry in includes)
+
+
+def test_django_vars_scoped_to_uv_jobs() -> None:
+    ci = _ci()
+    django_vars = {"DJANGO_DEBUG", "SECRET_KEY", "DATABASE_URL", "CACHE_URL"}
+    assert not django_vars & set(ci["variables"])
+    assert django_vars <= set(ci[".uv"]["variables"])
+
+
+DOCKERFILE = """FROM alpine AS css
+ARG TAILWIND_VERSION=4.3.5
+# From the release's sha256sums.txt; update together with TAILWIND_VERSION.
+ARG TAILWIND_SHA256_X64=aaaa
+ARG TAILWIND_SHA256_ARM64=bbbb
+RUN echo hi
+"""
+SUMS = "".join(
+    f"{digit * 64}  ./tailwindcss-linux-{arch}\n"
+    for digit, arch in (("1", "x64"), ("2", "arm64"), ("3", "x64-musl"))
+)
+
+
+def test_tailwind_checksum_update() -> None:
+    mod = _checksum_module()
+    out = mod.update(DOCKERFILE, SUMS)
+    assert "ARG TAILWIND_SHA256_X64=" + "1" * 64 in out
+    assert "ARG TAILWIND_SHA256_ARM64=" + "2" * 64 in out
+    rest = [line for line in out.splitlines() if "SHA256" not in line]
+    assert rest == [line for line in DOCKERFILE.splitlines() if "SHA256" not in line]
+    with pytest.raises(SystemExit):
+        mod.update(DOCKERFILE, SUMS.splitlines()[0] + "\n")
+
+
+def test_tailwind_version_read_from_dockerfile() -> None:
+    assert _checksum_module().version(DOCKERFILE) == "4.3.5"
+
+
+def test_renovate_runs_checksum_update() -> None:
+    config = json.loads((ROOT / "renovate.json").read_text())
+    rules = [
+        r
+        for r in config["packageRules"]
+        if "tailwindlabs/tailwindcss" in r.get("matchDepNames", [])
+    ]
+    assert rules, "no Renovate rule for the Tailwind CLI"
+    tasks = rules[0]["postUpgradeTasks"]
+    assert any(
+        re.search(r"python3 bin/update_tailwind_checksums\.py", c) for c in tasks["commands"]
+    )
+    assert tasks["fileFilters"] == ["docker/Dockerfile"]
+
+
+def test_backup_image_built_and_scanned() -> None:
+    ci = _ci()
+    build = ci["build-backup-image"]
+    script = "\n".join(build["script"])
+    assert "-f docker/backup/Dockerfile" in script and script.rstrip().endswith("docker/backup")
+    assert "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA" in script
+    scan = ci["trivy-backup"]
+    assert scan["needs"] == ["build-backup-image"]
+    assert scan["script"] == [
+        line.replace("$CI_REGISTRY_IMAGE:", "$CI_REGISTRY_IMAGE/backup:")
+        for line in ci["trivy"]["script"]
+    ]
+
+
+def test_non_uv_jobs_using_selftest_have_database_url() -> None:
+    ci = _ci()
+    for name, job in ci.items():
+        if not isinstance(job, dict) or "script" not in job or job.get("extends") == ".uv":
+            continue
+        if any("selftest.sh" in line for line in job["script"]):
+            assert "DATABASE_URL" in job.get("variables", {}), name
+
+
+def test_backup_image_takes_restic_from_release_and_upgrades_packages() -> None:
+    """Alpine's restic is built with an old Go; the release binary is current (Trivy)."""
+    text = (ROOT / "docker/backup/Dockerfile").read_text()
+    assert "apk add --no-cache restic" not in text
+    assert "ARG RESTIC_VERSION=" in text
+    assert "sha256sum -c" in text
+    assert "apk upgrade --no-cache" in text
+    # gosu ships with the postgres image (built with an old Go); our entrypoint never uses it.
+    assert "rm /usr/local/bin/gosu" in text
+    renovate = json.loads((ROOT / "renovate.json").read_text())
+    managers = renovate["customManagers"]
+    assert any(m.get("depNameTemplate") == "restic/restic" for m in managers)

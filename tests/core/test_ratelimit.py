@@ -90,3 +90,22 @@ def test_forwarded_header_from_untrusted_proxy_is_logged(caplog) -> None:
         rl.client_ip(r)
     msgs = [m for m in caplog.messages if "TRUSTED_PROXY_CIDRS" in m]
     assert len(msgs) == 1  # once per address, not per request
+
+
+@rl.ratelimit("test-post", "ratelimit.search", methods=("POST",))
+def post_only_view(request):  # type: ignore[no-untyped-def]
+    return HttpResponse("ok")
+
+
+def test_ratelimit_methods_filter() -> None:
+    for _ in range(5):
+        assert post_only_view(_req()).status_code == 200  # GETs are not counted
+
+    def post():  # type: ignore[no-untyped-def]
+        r = RequestFactory().post("/x", REMOTE_ADDR="203.0.113.5")
+        r.user = AnonymousUser()
+        return post_only_view(r)
+
+    assert post().status_code == 200
+    assert post().status_code == 200
+    assert post().status_code == 429

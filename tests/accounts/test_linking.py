@@ -112,3 +112,39 @@ def test_unverified_provider_login_does_not_release_account(make_user) -> None:
     squatter = make_user("owner@example.com", verified=False)
     provider_login("google", email="owner@example.com", verified=False)
     assert User.objects.filter(pk=squatter.pk).exists()
+
+
+# allauth's own disconnect rules, as reviewed for DisconnectForm.clean (allauth 65.23.1).
+VALIDATE_DISCONNECT_SHA256 = "f1a0f950f9d96e73bb9719779085666e5efce9c0b69c207a05e479ddf4da02eb"
+
+
+def test_allauth_disconnect_rules_unchanged() -> None:
+    import hashlib
+    import inspect
+
+    from allauth.socialaccount.internal.flows import connect
+
+    source = inspect.getsource(connect.validate_disconnect)
+    digest = hashlib.sha256(source.encode()).hexdigest()
+    assert digest == VALIDATE_DISCONNECT_SHA256, (
+        "allauth changed validate_disconnect: review DisconnectForm.clean, then update this hash"
+    )
+
+
+@pytest.mark.django_db
+def test_disconnect_uses_allauth_checks(rf, user_with_github, passkey_for, monkeypatch) -> None:
+    from allauth.socialaccount.internal.flows import connect
+
+    from thelist.accounts.social_forms import DisconnectForm
+
+    def refuse(request, account):  # type: ignore[no-untyped-def]
+        raise ValidationError("allauth says no", code="custom")
+
+    monkeypatch.setattr(connect, "validate_disconnect", refuse)
+    passkey_for(user_with_github)
+    request = rf.post("/accounts/3rdparty/")
+    request.user = user_with_github
+    acc = user_with_github.socialaccount_set.get()
+    form = DisconnectForm(data={"account": acc.pk}, request=request)
+    assert not form.is_valid()
+    assert "allauth says no" in str(form.errors)

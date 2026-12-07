@@ -97,7 +97,7 @@ def test_token_regenerate_owner_only(owner, other, make_list) -> None:
 def test_wrong_slug_redirects(owner, make_list) -> None:
     lst = make_list(owner, "Real Title")
     r = Client().get(f"/l/old-title-{lst.short_id}/")
-    assert r.status_code == 301
+    assert r.status_code == 302  # temporary: browsers must not remember it (see below)
     assert r["Location"] == lst.get_absolute_url()
 
 
@@ -209,3 +209,92 @@ def test_title_required_and_capped(owner) -> None:
     assert c.post("/lists/new/", {"title": "", "visibility": "private"}).status_code == 200
     assert c.post("/lists/new/", {"title": "x" * 121, "visibility": "private"}).status_code == 200
     assert not MovieList.objects.exists()
+
+
+def test_visibility_labels_lazy() -> None:
+    from django.utils.functional import Promise
+
+    from thelist.lists.models import MovieList
+
+    for choice in MovieList.Visibility:
+        assert isinstance(choice.label, Promise)
+
+
+def test_status_message_swaps_inner_html(owner, make_list, make_movie) -> None:
+    lst = make_list(owner, movies=[make_movie(1)])
+    r = _as(owner).post(
+        f"/lists/{lst.short_id}/items/", {"tmdb_id": 1}, headers={"HX-Request": "true"}
+    )
+    html = r.content.decode()
+    # innerHTML keeps the role=status node in place, so screen readers announce the text.
+    assert '<p id="list-message" hx-swap-oob="innerHTML">' in html
+
+
+def test_form_get_does_not_use_write_budget(owner, make_list) -> None:
+    from django.core.cache import cache
+
+    cache.clear()
+    SiteSetting.objects.update_or_create(key="ratelimit.write", defaults={"value": "1/m"})
+    c = _as(owner)
+    lst = make_list(owner, "Budget")
+    assert c.get("/lists/new/").status_code == 200
+    assert c.get("/lists/new/").status_code == 200
+    assert c.get(lst.get_absolute_url() + "edit/").status_code == 200
+    r = c.post("/lists/new/", {"title": "Fresh", "visibility": "private"})
+    assert r.status_code == 302
+
+
+def test_slug_redirect_is_temporary(owner, make_list) -> None:
+    lst = make_list(owner, "First Name")
+    first = lst.get_absolute_url()
+    c = _as(owner)
+    edit = lst.get_absolute_url() + "edit/"
+    c.post(edit, {"title": "Second Name", "visibility": "public"})
+    lst.refresh_from_db()
+    second = lst.get_absolute_url()
+    r = Client().get(first)
+    assert (r.status_code, r["Location"]) == (302, second)
+    c.post(second + "edit/", {"title": "First Name", "visibility": "public"})
+    r = Client().get(second)
+    assert (r.status_code, r["Location"]) == (302, first)  # renamed back: no loop
+    assert Client().get(first).status_code == 200
+
+
+def test_signed_in_home_is_private(owner) -> None:
+    signed_in = _as(owner).get("/")
+    assert "private" in signed_in.get("Cache-Control", "")
+    assert "private" not in Client().get("/").get("Cache-Control", "")
+
+
+def test_create_locks_owner_row(owner) -> None:
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    with CaptureQueriesContext(connection) as ctx:
+        r = _as(owner).post("/lists/new/", {"title": "Locked", "visibility": "private"})
+    assert r.status_code == 302
+    assert any(
+        "FOR UPDATE" in q["sql"] and '"accounts_user"' in q["sql"] for q in ctx.captured_queries
+    )
+
+
+def test_private_round_trip_kills_old_token(owner, make_list) -> None:
+    c = _as(owner)
+    lst = make_list(owner, "Round Trip", visibility=V.UNLISTED)
+    old = lst.share_url()
+    edit = lst.get_absolute_url() + "edit/"
+    c.post(edit, {"title": "Round Trip", "visibility": "private"})
+    c.post(edit, {"title": "Round Trip", "visibility": "unlisted"})
+    lst.refresh_from_db()
+    assert Client().get(old).status_code == 404
+    assert Client().get(lst.share_url()).status_code == 200
+
+
+def test_public_private_public_still_works(owner, make_list) -> None:
+    c = _as(owner)
+    lst = make_list(owner, "Back Again")
+    edit = lst.get_absolute_url() + "edit/"
+    c.post(edit, {"title": "Back Again", "visibility": "private"})
+    assert Client().get(lst.get_absolute_url()).status_code == 404
+    c.post(edit, {"title": "Back Again", "visibility": "public"})
+    assert Client().get(lst.get_absolute_url()).status_code == 200

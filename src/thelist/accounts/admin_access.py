@@ -37,6 +37,18 @@ def is_admin_allowed(user: Any) -> bool:
     return _verified_admin_email(user) and bool(get_mfa_adapter().is_mfa_enabled(user))
 
 
+def sync_staff_flags(user: Any) -> None:
+    """Keep is_staff/is_superuser equal to admin access (allowlist, verified email, MFA).
+
+    The live gate (is_admin_allowed) decides access; the flags only mirror it for code
+    that reads them, and give the admin its model permissions.
+    """
+    allowed = is_admin_allowed(user)
+    if user.is_staff != allowed or user.is_superuser != allowed:
+        user.is_staff = user.is_superuser = allowed
+        user.save(update_fields=["is_staff", "is_superuser"])
+
+
 class ThelistAdminSite(admin.AdminSite):
     site_header = "thelist.movie admin"
     site_title = "thelist.movie admin"
@@ -52,6 +64,9 @@ class ThelistAdminSite(admin.AdminSite):
         def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
             if not self.has_permission(request):
                 raise Http404
+            user: Any = request.user
+            if not (user.is_staff and user.is_superuser):  # allowlisted since last sign-in
+                sync_staff_flags(user)
             return inner(request, *args, **kwargs)
 
         return wrapped

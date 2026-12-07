@@ -92,15 +92,20 @@ def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
         # (say, a whole list) would leave later requests with nothing to aim at.
         response["HX-Retarget"] = "#flash"
         response["HX-Reswap"] = "innerHTML"
+        response["HX-Push-Url"] = "false"  # never put a "slow down" result in history
     return response
 
 
 def ratelimit(
-    group: str, rate_setting: str
+    group: str, rate_setting: str, *, methods: tuple[str, ...] | None = None
 ) -> Callable[[Callable[..., HttpResponse]], Callable[..., HttpResponse]]:
+    """Limit a view. With ``methods``, only requests using those methods count."""
+
     def decorator(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
         @wraps(view)
         def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+            if methods is not None and request.method not in methods:
+                return view(request, *args, **kwargs)
             limit, window = parse_rate(get_setting(rate_setting))
             now = int(time.time())
             slot = now // window

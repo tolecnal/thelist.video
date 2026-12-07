@@ -1,6 +1,7 @@
 """List pages and the list editor. Access decisions come from thelist.lists.access."""
 
 import contextlib
+from typing import cast
 
 from django import forms
 from django.conf import settings
@@ -12,7 +13,6 @@ from django.http import (
     HttpRequest,
     HttpResponse,
     HttpResponseBadRequest,
-    HttpResponsePermanentRedirect,
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, render
@@ -26,7 +26,7 @@ from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
 from thelist.lists import access
 from thelist.lists.forms import ListForm
-from thelist.lists.models import MovieList, Report
+from thelist.lists.models import MovieList, Report, new_share_token
 from thelist.lists.tasks import delete_og, queue_og
 
 V = MovieList.Visibility
@@ -77,7 +77,9 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
 def detail(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_list_by_short_id(request.user, short_id)
     if slug != lst.slug:
-        return HttpResponsePermanentRedirect(lst.get_absolute_url())
+        # Temporary: a renamed list may get its old name back, and a remembered 301
+        # would then loop. The page's canonical link names the real URL for search engines.
+        return HttpResponseRedirect(lst.get_absolute_url())
     return _render_list(request, lst)
 
 
@@ -90,31 +92,45 @@ def shared(request: HttpRequest, token: str) -> HttpResponse:
 
 
 def save_list(form: ListForm) -> MovieList:
-    """Save only the edited fields: the worker may have changed og_image meanwhile."""
+    """Save only the edited fields: the worker may have changed og_image meanwhile.
+
+    Making a list private revokes its share link: the owner may have gone private to
+    stop a leaked link, which must not come back if the list is unlisted again later.
+    """
+    was_private = form.initial.get("visibility") == V.PRIVATE
     lst: MovieList = form.save(commit=False)
-    lst.save(update_fields=["title", "slug", "description", "visibility", "updated_at"])
+    fields = ["title", "slug", "description", "visibility", "updated_at"]
+    if lst.visibility == V.PRIVATE and not was_private:
+        lst.share_token = new_share_token()
+        fields.append("share_token")
+    lst.save(update_fields=fields)
     queue_og(lst)
     return lst
 
 
 @login_required
-@ratelimit("write", "ratelimit.write")
+@ratelimit("write", "ratelimit.write", methods=("POST",))
 def create(request: HttpRequest) -> HttpResponse:
     form = ListForm(request.POST or None, initial={"visibility": V.PRIVATE})
     if request.method == "POST" and form.is_valid():
         limit = int(get_setting("lists.max_per_user"))
-        if MovieList.objects.filter(owner_id=request.user.pk).count() >= limit:
+        with transaction.atomic():
+            # Lock the owner so two requests at once can't both pass the limit.
+            owner = User.objects.select_for_update().get(pk=cast(User, request.user).pk)
+            full = MovieList.objects.filter(owner=owner).count() >= limit
+            if not full:
+                form.instance.owner = owner
+                lst = form.save()
+        if full:
             form.add_error(None, _("You can have at most %(n)d lists.") % {"n": limit})
         else:
-            form.instance.owner = request.user
-            lst = form.save()
             queue_og(lst)
             return HttpResponseRedirect(_edit_url(lst))
     return _not_public(render(request, "lists/form.html", {"form": form}))
 
 
 @login_required
-@ratelimit("write", "ratelimit.write")
+@ratelimit("write", "ratelimit.write", methods=("POST",))
 def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     form = ListForm(request.POST or None, instance=lst)
@@ -154,7 +170,10 @@ def home(request: HttpRequest) -> HttpResponse:
     if request.user.is_authenticated:
         mine = MovieList.objects.filter(owner_id=request.user.pk).order_by("-updated_at")
         context["my_lists"] = access.with_cards(mine)
-    return render(request, "lists/home.html", context)
+    response = render(request, "lists/home.html", context)
+    if request.user.is_authenticated:  # shows the user's private list titles
+        patch_cache_control(response, private=True)
+    return response
 
 
 def profile(request: HttpRequest, user_id: int) -> HttpResponse:

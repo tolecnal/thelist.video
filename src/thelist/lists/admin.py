@@ -135,7 +135,7 @@ class ReportAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     @admin.action(description="Dismiss selected reports")
     def dismiss_reports(self, request: HttpRequest, queryset: QuerySet[Report]) -> None:
-        for rep in queryset:
+        for rep in queryset.filter(resolved_at__isnull=True):
             self.log_change(request, rep, "Dismissed")
         count = dismiss_reports(queryset)
         messages.success(request, f"{count} report(s) dismissed.")

@@ -35,16 +35,16 @@
     {% endif %}
   </div>
   {% if editing %}
-    <div x-data="posterPicker" class="shrink-0">
+    <div x-data="posterPicker"{% if focus_poster %} data-focus-opener{% endif %} class="shrink-0">
       {% url 'lists:item_posters' short_id=list.short_id item_id=item.pk as picker_url %}
-      <button type="button" x-on:click="open" hx-get="{{ picker_url }}" hx-target="#picker-{{ item.pk }}"
+      <button id="poster-open-{{ item.pk }}" x-ref="opener" type="button" x-on:click="open" hx-get="{{ picker_url }}" hx-target="#picker-{{ item.pk }}"
               class="text-sm text-brand-600 hover:underline">{% translate "Poster" %}</button>
       <dialog x-ref="dialog" aria-labelledby="picker-title-{{ item.pk }}" class="w-full max-w-3xl rounded-lg bg-white p-4 text-zinc-900 backdrop:bg-black/60 dark:bg-zinc-900 dark:text-zinc-100">
         <div class="mb-3 flex items-center justify-between">
           <h3 id="picker-title-{{ item.pk }}" class="font-semibold">{% blocktranslate with title=item.movie.title %}Choose a poster for {{ title }}{% endblocktranslate %}</h3>
           <button type="button" x-on:click="close" class="text-sm hover:text-brand-600">{% translate "Close" %}</button>
         </div>
-        <div id="picker-{{ item.pk }}"></div>
+        <div id="picker-{{ item.pk }}" x-ref="grid"></div>
       </dialog>
     </div>
     <form method="post" action="{% url 'lists:item_remove' short_id=list.short_id item_id=item.pk %}"

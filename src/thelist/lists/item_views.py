@@ -1,5 +1,7 @@
 """List editor actions on items. Every endpoint is owner-only (404 for anyone else)."""
 
+import re
+
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
@@ -13,14 +15,16 @@ from django.http import (
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import ensure_posters
-from thelist.catalog.tmdb import TmdbError
+from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
+from thelist.core.responses import unavailable
 from thelist.core.site_settings import get_setting
 from thelist.lists import access
 from thelist.lists.forms import NoteForm
@@ -28,7 +32,7 @@ from thelist.lists.models import ListItem, MovieList
 from thelist.lists.og import OG_ITEMS
 from thelist.lists.tasks import queue_og
 
-BUSY = _("TMDB is busy right now. Please try again in a moment.")
+BUSY = gettext_lazy("TMDB is busy right now. Please try again in a moment.")
 
 
 class ListFull(Exception):
@@ -100,11 +104,12 @@ def search(request: HttpRequest, short_id: str) -> HttpResponse:
     status, error, results = 200, None, []
     try:
         results = search_movies(q)
-    except TmdbError:
-        status, error = 503, BUSY
+    except TmdbError as e:
+        status, error, reason = 503, BUSY, str(e)
     in_list = set(lst.items.values_list("movie__tmdb_id", flat=True))
     context = {"list": lst, "q": q, "results": results, "error": error, "in_list": in_list}
-    return render(request, "lists/_add_results.html", context, status=status)
+    response = render(request, "lists/_add_results.html", context, status=status)
+    return unavailable(response, reason) if status == 503 else response
 
 
 @login_required
@@ -120,8 +125,10 @@ def add(request: HttpRequest, short_id: str) -> HttpResponse:
         movie = import_movie(tmdb_id)
     except AdultTitleRejected:
         return _items_response(request, lst, _("This title can't be added."))
-    except TmdbError:
-        return _items_response(request, lst, BUSY, status=503)
+    except TmdbNotFound:
+        return _items_response(request, lst, _("We couldn't find that movie on TMDB."))
+    except TmdbError as e:
+        return unavailable(_items_response(request, lst, str(BUSY), status=503), str(e))
     try:
         add_movie(lst, movie)
     except AlreadyInList:
@@ -170,8 +177,13 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
 
 
+def _is_id(value: str) -> bool:
+    """ASCII digits only: str.isdigit() also accepts "²", which int() rejects."""
+    return re.fullmatch(r"[0-9]+", value) is not None
+
+
 def _ordered_ids(raw: list[str]) -> list[int] | None:
-    if not raw or not all(v.isdigit() for v in raw):
+    if not raw or not all(_is_id(v) for v in raw):
         return None
     ids = [int(v) for v in raw]
     return ids if len(set(ids)) == len(ids) else None
@@ -272,7 +284,7 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
     else:
         chosen = (
             item.movie.posters.filter(pk=int(value), status=Poster.Status.READY).first()
-            if value.isdigit()
+            if _is_id(value)
             else None
         )
         if chosen is None:
@@ -284,7 +296,9 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
         queue_og(lst)
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
-    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
+    # The picker's dialog goes away with the swapped item: send focus back to its opener.
+    context = {"list": lst, "item": item, "editing": True, "focus_poster": True}
+    return render(request, "lists/_item.html", context)
 
 
 @login_required

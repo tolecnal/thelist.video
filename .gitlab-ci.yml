@@ -6,9 +6,10 @@ stages:
   - build
   - deploy
 
+# Dependency scanning: GitLab's template is Ultimate-only and creates no job on this
+# instance; pip-audit (security stage) checks the Python dependencies instead.
 include:
   - template: Jobs/SAST.gitlab-ci.yml
-  - template: Jobs/Dependency-Scanning.gitlab-ci.yml
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
 workflow:
@@ -26,14 +27,15 @@ variables:
   UV_LINK_MODE: copy
   # Run GitLab's SAST / dependency / secret scanners in merge request pipelines too.
   AST_ENABLE_MR_PIPELINES: "true"
-  # Settings need these to import; they are not real secrets.
-  DJANGO_DEBUG: "1"
-  SECRET_KEY: ci-only-not-a-secret
-  DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
-  CACHE_URL: redis://valkey:6379/0
 
 .uv:
   image: $PYTHON_IMAGE
+  variables:
+    # Settings need these to import; they are not real secrets.
+    DJANGO_DEBUG: "1"
+    SECRET_KEY: ci-only-not-a-secret
+    DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
+    CACHE_URL: redis://valkey:6379/0
   before_script:
     - pip install --quiet --root-user-action=ignore "uv==${UV_VERSION}"
     - uv sync --locked
@@ -105,6 +107,8 @@ pytest:
 backup-selftest:
   stage: test
   image: postgres:19-alpine
+  variables:
+    DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
   services:
     - name: postgres:19-alpine
       alias: postgres
@@ -178,6 +182,40 @@ trivy:
     paths: [.trivycache]
   script:
     - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+
+build-backup-image:
+  stage: build
+  image: docker:29
+  services:
+    - docker:29-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    - docker context create ci-builder
+    - docker buildx create --use --driver docker-container ci-builder
+    - |
+      docker buildx build \
+        --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/backup:buildcache" \
+        --cache-to "type=registry,ref=$CI_REGISTRY_IMAGE/backup:buildcache,mode=max" \
+        -t "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA" --push -f docker/backup/Dockerfile docker/backup
+
+trivy-backup:
+  stage: build
+  needs: [build-backup-image]
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_CACHE_DIR: .trivycache
+  cache:
+    key: trivy
+    paths: [.trivycache]
+  script:
+    - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
 
 # ---------- deploy
 deploy-production:

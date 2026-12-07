@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from django.test import Client
 
@@ -170,3 +172,25 @@ def test_polling_does_not_use_write_budget(oc, setup) -> None:
     for _ in range(5):
         assert oc.get(setup["url"] + "?poll=1", headers=HX).status_code == 200
     assert oc.post(setup["url"], {"poster": setup["alt"].pk}, headers=HX).status_code == 200
+
+
+def test_choose_poster_rejects_superscript_digits(oc, setup) -> None:
+    assert oc.post(setup["url"], {"poster": "²"}, headers=HX).status_code == 400
+
+
+def test_choose_poster_returns_focus_marker(oc, setup) -> None:
+    item = setup["item"]
+    html = oc.post(setup["url"], {"poster": setup["alt"].pk}, headers=HX).content.decode()
+    assert f'id="poster-open-{item.pk}"' in html
+    assert "data-focus-opener" in html
+    # A plain render (the edit page) does not grab focus.
+    edit = oc.get(setup["lst"].get_absolute_url() + "edit/").content.decode()
+    assert f'id="poster-open-{item.pk}"' in edit and "data-focus-opener" not in edit
+
+
+def test_picker_script_restores_focus_and_stops_polling() -> None:
+    js = (Path(__file__).parents[2] / "src/thelist/static/js/lists.js").read_text()
+    picker = js.split('Alpine.data("posterPicker"', 1)[1]
+    assert "focusOpener" in picker and ".focus()" in picker
+    assert 'addEventListener("close"' in picker  # Esc closes the dialog too
+    assert "replaceChildren()" in picker  # emptying the grid stops its polling

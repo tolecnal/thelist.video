@@ -8,6 +8,7 @@ from redis.backoff import NoBackoff
 from redis.retry import Retry
 
 from tests.catalog.conftest import movie_payload
+from thelist.catalog import tmdb
 from thelist.catalog.budget import CircuitBreaker, TokenBucket
 from thelist.catalog.models import TmdbCall
 from thelist.catalog.tmdb import (
@@ -214,3 +215,46 @@ def test_undecodable_body_is_a_tmdb_failure(tmdb_mock) -> None:
     tmdb_mock.add("GET", "/3/movie/603", raises=httpx.DecodingError("bad gzip"))
     with pytest.raises(TmdbUnavailable):
         tmdb_mock.client().movie(603)
+
+
+def test_get_client_reuses_connection_pool(settings) -> None:
+    settings.TMDB_READ_TOKEN = "token-a"
+    web = tmdb.get_client(interactive=True)
+    assert web.http is tmdb.get_client(interactive=True).http
+    assert web.http is not tmdb.get_client(interactive=False).http
+    settings.TMDB_READ_TOKEN = "token-b"
+    assert tmdb.get_client(interactive=True).http is not web.http
+
+
+def _breakers(tmdb_mock):  # type: ignore[no-untyped-def]
+    api = CircuitBreaker(tmdb_mock._name + "-api", threshold=5)
+    images = CircuitBreaker(tmdb_mock._name + "-img", threshold=5)
+    return api, images
+
+
+def test_image_failures_do_not_pause_api(tmdb_mock) -> None:
+    api, images = _breakers(tmdb_mock)
+    client = tmdb_mock.client(breaker=api, image_breaker=images)
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", status=503, content=b"")
+    tmdb_mock.add("GET", "/3/movie/603", json={"id": 603})
+    for _ in range(2):
+        with pytest.raises(TmdbUnavailable):
+            client.image("/p1.jpg")  # 3 failures each: the image breaker opens
+    sent = len(tmdb_mock.requests)
+    with pytest.raises(TmdbUnavailable):
+        client.image("/p1.jpg")
+    assert len(tmdb_mock.requests) == sent  # image breaker open
+    assert client.movie(603) == {"id": 603}
+
+
+def test_api_failures_do_not_pause_images(tmdb_mock) -> None:
+    api, images = _breakers(tmdb_mock)
+    client = tmdb_mock.client(breaker=api, image_breaker=images)
+    tmdb_mock.add("GET", "/3/movie/603", status=503, json={})
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", content=b"jpegbytes")
+    for _ in range(2):
+        with pytest.raises(TmdbUnavailable):
+            client.movie(603)
+    with pytest.raises(TmdbUnavailable):
+        client.movie(603)  # API breaker open
+    assert client.image("/p1.jpg") == b"jpegbytes"

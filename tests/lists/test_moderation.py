@@ -186,3 +186,37 @@ def test_suspended_user_cannot_change_display_name(owner) -> None:
     _as(owner).post("/accounts/", {"display_name": "Spam Name"})
     owner.refresh_from_db()
     assert owner.display_name != "Spam Name"
+
+
+def test_sitemap_skips_movies_only_in_moderated_lists(
+    owner, make_user, make_list, make_movie
+) -> None:
+    hidden_only = make_movie(901, "Only Hidden")
+    suspended_only = make_movie(902, "Only Suspended")
+    shared = make_movie(903, "Also Normal")
+    moderation.hide_list(make_list(owner, "Hidden", movies=[hidden_only, shared]), "x")
+    banned = make_user("banned@example.com")
+    make_list(banned, "Banned", movies=[suspended_only])
+    moderation.suspend_user(banned, "x")
+    make_list(make_user("fine@example.com"), "Fine", movies=[shared])
+    xml = Client().get("/sitemap.xml").content.decode()
+    assert hidden_only.get_absolute_url() not in xml
+    assert suspended_only.get_absolute_url() not in xml
+    assert shared.get_absolute_url() in xml
+
+
+def test_moderation_subjects_translatable(
+    owner, mailoutbox, django_capture_on_commit_callbacks
+) -> None:
+    from unittest import mock
+
+    with (
+        mock.patch.object(moderation, "_", side_effect=lambda text: f"[t] {text}"),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        moderation.suspend_user(owner, "x")
+        moderation.unsuspend_user(owner)
+    assert [m.subject for m in mailoutbox] == [
+        "[t] Your thelist.movie account has been suspended",
+        "[t] Your thelist.movie account has been restored",
+    ]

@@ -9,14 +9,15 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, render
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
-from thelist.catalog.tmdb import TmdbError
+from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
+from thelist.core.responses import unavailable
 from thelist.lists import access
 
 MOVIE_LISTS = 12
@@ -36,11 +37,12 @@ def search(request: HttpRequest) -> HttpResponse:
     status, error, results = 200, None, []
     try:
         results = search_movies(q)
-    except TmdbError:
-        status, error = 503, BUSY
+    except TmdbError as e:
+        status, error, reason = 503, BUSY, str(e)
     context = {"q": q, "results": results, "error": error}
     template = "catalog/_results.html" if _is_htmx(request) else "catalog/search.html"
-    return render(request, template, context, status=status)
+    response = render(request, template, context, status=status)
+    return unavailable(response, reason) if status == 503 else response
 
 
 @login_required
@@ -53,11 +55,11 @@ def import_view(request: HttpRequest) -> HttpResponse:
         return HttpResponseBadRequest()
     try:
         movie = import_movie(tmdb_id)
-    except AdultTitleRejected as e:
+    except (AdultTitleRejected, TmdbNotFound) as e:
         raise Http404 from e
-    except TmdbError:
+    except TmdbError as e:
         context = {"q": "", "results": [], "error": BUSY}
-        return render(request, "catalog/search.html", context, status=503)
+        return unavailable(render(request, "catalog/search.html", context, status=503), str(e))
     return HttpResponseRedirect(movie.get_absolute_url())
 
 

@@ -83,17 +83,17 @@ def test_delete_racing_og_render_leaves_no_file(
     victim, monkeypatch, _media, django_capture_on_commit_callbacks
 ) -> None:
     lst = MovieList.objects.filter(owner=victim).first()
-    real = list_tasks.delete_og
+    real = list_tasks.delete_og_many
     calls = {"n": 0}
 
-    def racing(target):  # type: ignore[no-untyped-def]
-        real(target)
+    def racing(targets):  # type: ignore[no-untyped-def]
+        real(targets)
         calls["n"] += 1
         if calls["n"] == 1:  # a render lands right after the first cleanup
             (_media / "og").mkdir(exist_ok=True)
             (_media / "og" / f"{lst.short_id}-late.jpg").write_bytes(b"x")
 
-    monkeypatch.setattr(gdpr, "delete_og", racing)
+    monkeypatch.setattr(gdpr, "delete_og_many", racing)
     with django_capture_on_commit_callbacks(execute=True):
         gdpr.delete_account(victim)
     assert not list((_media / "og").glob(f"{lst.short_id}-*"))
@@ -109,3 +109,22 @@ def test_render_task_for_deleted_list_is_noop(victim) -> None:
 def test_settings_page_links_delete(fresh_login, victim) -> None:
     html = fresh_login(victim).get("/accounts/").content.decode()
     assert 'href="/accounts/delete/"' in html
+
+
+def test_delete_account_lists_og_dir_once(
+    victim, make_list, monkeypatch, django_capture_on_commit_callbacks
+) -> None:
+    from django.core.files.storage import default_storage
+
+    make_list(victim, "Three")
+    calls: list[str] = []
+    real = default_storage.listdir
+
+    def spy(path):  # type: ignore[no-untyped-def]
+        calls.append(path)
+        return real(path)
+
+    monkeypatch.setattr(default_storage, "listdir", spy)
+    with django_capture_on_commit_callbacks(execute=True):
+        gdpr.delete_account(victim)
+    assert len(calls) <= 2  # once before the delete, once in the sweep; not once per list
