@@ -1,0 +1,82 @@
+{% load i18n posters %}
+<div id="list-items" class="space-y-6">
+  {% if items %}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200/80 bg-white/75 px-4 py-2.5 text-xs font-medium text-zinc-600 dark:border-white/[0.08] dark:bg-zinc-900/55 dark:text-zinc-300">
+      {% if grouped_by_watch and active_session %}
+        <span>
+          {% blocktranslate with name=active_session.name %}Grouped by watch status · <strong class="font-bold text-zinc-900 dark:text-white">{{ name }}</strong>{% endblocktranslate %}
+        </span>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            {% blocktranslate with n=list_summary.unwatched_count %}{{ n }} unwatched{% endblocktranslate %}
+            {% if list_summary.remaining_runtime_label %} ({{ list_summary.remaining_runtime_label }}){% endif %}
+          </span>
+          <span class="font-semibold text-emerald-700 dark:text-emerald-300">
+            {% blocktranslate with n=list_summary.watched_count %}{{ n }} watched{% endblocktranslate %}
+          </span>
+        </div>
+      {% else %}
+        <span>{% translate "Grouped by release decade" %}</span>
+        <span>
+          <strong class="font-bold tabular-nums text-zinc-900 dark:text-white">{{ list_summary.count }}</strong>
+          {% blocktranslate count counter=list_summary.count %}movie{% plural %}movies{% endblocktranslate %}
+          {% if list_summary.total_runtime_label %} · {{ list_summary.total_runtime_label }}{% endif %}
+        </span>
+      {% endif %}
+    </div>
+
+    {% for group in item_groups %}
+      <section class="space-y-2.5" aria-labelledby="group-heading-{{ group.key }}">
+        <header class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2.5">
+            <h2 id="group-heading-{{ group.key }}" class="text-sm font-extrabold uppercase tracking-[0.14em] {% if group.key == 'watched' %}text-emerald-700 dark:text-emerald-300{% else %}text-brand-600 dark:text-brand-400{% endif %}">
+              {{ group.label }}
+            </h2>
+            <span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300">
+              {{ group.count }}
+            </span>
+          </div>
+          {% if group.runtime_label %}
+            <span class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ group.runtime_label }}</span>
+          {% endif %}
+        </header>
+
+        <ol class="space-y-2.5">
+          {% for item in group.items %}
+            <li id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="group flex items-start gap-3.5 rounded-2xl border border-zinc-200/85 bg-white/90 p-3 shadow-xs transition hover:border-brand-500/35 sm:gap-4 sm:p-3.5 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:hover:border-brand-500/40">
+              <span class="hidden w-6 shrink-0 pt-2 text-right font-mono text-xs font-bold tabular-nums text-zinc-400 sm:inline-block dark:text-zinc-600" aria-hidden="true">
+                {{ item.rank|stringformat:"02d" }}
+              </span>
+              <a href="{{ item.movie.get_absolute_url }}" class="w-12 shrink-0 overflow-hidden rounded-lg shadow-xs ring-1 ring-black/10 transition group-hover:scale-[1.02] sm:w-14 dark:ring-white/10">
+                {% poster_picture item.display_poster width=92 alt=item.movie.title %}
+              </a>
+              <div class="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <a href="{{ item.movie.get_absolute_url }}" class="text-sm font-bold tracking-tight text-zinc-900 transition hover:text-brand-600 sm:text-base dark:text-zinc-100 dark:hover:text-brand-400">
+                    {{ item.movie.title }}
+                  </a>
+                  {% if item.movie.release_date %}
+                    <span class="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400">{{ item.movie.release_date.year }}</span>
+                  {% endif %}
+                  {% if item.runtime_label %}
+                    <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ item.runtime_label }}</span>
+                  {% endif %}
+                </div>
+                {% if item.note %}
+                  <p class="border-l-2 border-brand-500/60 pl-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ item.note }}</p>
+                {% endif %}
+              </div>
+              {% if active_session %}
+                {% include "lists/_watch_control.html" with watch_layout="default" %}
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      </section>
+    {% endfor %}
+  {% else %}
+    <div class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">
+      {% translate "No movies in this list yet." %}
+    </div>
+  {% endif %}
+</div>

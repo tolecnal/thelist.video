@@ -10,6 +10,7 @@ CDN doesn't pause search. Each process keeps one connection pool per kind of cli
 """
 
 import random
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -35,6 +36,11 @@ IMAGE_BASE = f"{IMAGE_ROOT}original"
 USER_AGENT = f"thelist.video/{version('thelist')} (+https://thelist.video/about/)"
 MAX_CHANGES_DAYS = 14
 BACKOFF_BASE = 0.5
+# TMDB image paths look like "/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"; anything else is refused.
+IMAGE_PATH_RE = re.compile(r"/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)")
+IMDB_ID_RE = re.compile(r"tt[0-9]{6,10}")
+IMAGE_SIZES = frozenset({"w92", "w154", "w185", "w342", "w500", "w780", "original"})
+MAX_IMAGE_BYTES = 15 * 1024 * 1024  # cap streamed poster downloads before Pillow decodes
 
 
 class TmdbError(Exception):
@@ -53,6 +59,10 @@ class TmdbBusy(TmdbError):
 
 class TmdbUnavailable(TmdbError):
     """TMDB is failing (5xx/timeouts) or the circuit breaker is open."""
+
+
+class TmdbInvalidImage(TmdbError):
+    """Invalid image path/size or response exceeding MAX_IMAGE_BYTES (do not retry)."""
 
 
 class ClientOptions(TypedDict):
@@ -122,10 +132,23 @@ class TmdbClient:
 
     def movie(self, tmdb_id: int) -> dict[str, Any]:
         params = {
-            "append_to_response": "images,release_dates,external_ids",
+            "append_to_response": "images,release_dates,external_ids,credits",
             "include_image_language": "en,null",
         }
         return self._json("/3/movie/{id}", f"/3/movie/{int(tmdb_id)}", params)
+
+    def find_by_imdb_id(self, imdb_id: str) -> int | None:
+        if not IMDB_ID_RE.fullmatch(imdb_id):
+            return None
+        data = self._json(
+            "/3/find/{external_id}",
+            f"/3/find/{imdb_id}",
+            {"external_source": "imdb_id"},
+        )
+        for movie in data.get("movie_results") or []:
+            if not movie.get("adult") and movie.get("id"):
+                return int(movie["id"])
+        return None
 
     def changed_movie_ids(self, start: date, end: date) -> set[int]:
         if (end - start).days > MAX_CHANGES_DAYS or end < start:
@@ -141,8 +164,10 @@ class TmdbClient:
         return ids
 
     def image(self, file_path: str, size: str = "original") -> bytes:
+        if size not in IMAGE_SIZES or not IMAGE_PATH_RE.fullmatch(file_path):
+            raise TmdbInvalidImage(f"Refused TMDB image path {file_path!r} (size {size!r})")
         url = f"{IMAGE_ROOT}{size}{file_path}"
-        return self._request("image", url, None, self.image_breaker, self.image_http).content
+        return self._request_bytes("image", url, self.image_breaker, self.image_http)
 
     # -- internals ----------------------------------------------------------------
 
@@ -184,6 +209,82 @@ class TmdbClient:
 
     def _backoff(self, attempt: int) -> float:
         return float(BACKOFF_BASE * (1 << attempt)) + random.uniform(0, BACKOFF_BASE)  # noqa: S311
+
+    def _request_bytes(
+        self,
+        label: str,
+        url: str,
+        breaker: CircuitBreaker,
+        http: httpx.Client,
+        max_bytes: int | None = None,
+    ) -> bytes:
+        """Stream an image download while enforcing a hard byte cap before buffering."""
+        cap = MAX_IMAGE_BYTES if max_bytes is None else max_bytes
+        started = time.perf_counter()
+        status, size, retries, sent = 0, 0, 0, False
+        t0 = self.clock()
+        try:
+            for attempt in range(self.max_attempts):
+                last = attempt == self.max_attempts - 1
+                if attempt:
+                    retries += 1
+                self._gate(breaker)
+                sent = True
+                try:
+                    with http.stream("GET", url) as response:
+                        status = response.status_code
+                        if status == 429:
+                            wait = _retry_after(response)
+                            if last or wait > self.retry_after_cap:
+                                raise TmdbBusy("TMDB asked us to slow down.", status)
+                            self._pause(wait, t0, TmdbBusy, "TMDB asked us to slow down.")
+                            continue
+                        if status >= 500:
+                            self._failure(breaker)
+                            if last:
+                                raise TmdbUnavailable(f"TMDB error {status}", status)
+                            self._pause(
+                                self._backoff(attempt),
+                                t0,
+                                TmdbUnavailable,
+                                f"TMDB error {status}",
+                            )
+                            continue
+                        self._success(breaker)
+                        if status == 404:
+                            raise TmdbNotFound("Not found on TMDB", status)
+                        if status >= 400:
+                            raise TmdbError(f"TMDB rejected the request ({status})", status)
+                        content_length = response.headers.get("Content-Length")
+                        if (
+                            content_length
+                            and content_length.isdigit()
+                            and int(content_length) > cap
+                        ):
+                            raise TmdbInvalidImage(f"Image exceeds {cap} bytes ({content_length}).")
+                        chunks: list[bytes] = []
+                        total = 0
+                        for chunk in response.iter_bytes():
+                            total += len(chunk)
+                            if total > cap:
+                                size = total
+                                raise TmdbInvalidImage(f"Image exceeds {cap} bytes.")
+                            chunks.append(chunk)
+                        size = total
+                        return b"".join(chunks)
+                except httpx.RequestError as e:
+                    status = 0
+                    self._failure(breaker)
+                    if last:
+                        raise TmdbUnavailable(f"TMDB unreachable: {e}") from e
+                    self._pause(
+                        self._backoff(attempt), t0, TmdbUnavailable, f"TMDB unreachable: {e}"
+                    )
+                    continue
+            raise TmdbUnavailable("TMDB retries exhausted")  # pragma: no cover
+        finally:
+            if sent:
+                _record(label, status, started, size, retries)
 
     def _request(
         self,

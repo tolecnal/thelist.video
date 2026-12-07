@@ -6,8 +6,10 @@ does not exist. Views, feeds, sitemaps and pages must go through these functions
 
 from typing import Any
 
-from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
+from django.db.models.functions import Lower
 from django.http import Http404
+from django.utils.translation import gettext_lazy as _
 
 from thelist.lists.models import ListItem, MovieList
 
@@ -38,7 +40,9 @@ def can_have_preview(lst: MovieList) -> bool:
 
 def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
     """``/l/<slug>-<short_id>/``: public lists for anyone, any list for its owner."""
-    lst = MovieList.objects.select_related("owner").filter(short_id=short_id).first()
+    lst = (
+        MovieList.objects.select_related("owner", "cover_poster").filter(short_id=short_id).first()
+    )
     if lst is None:
         raise Http404
     if not _is_owner(user, lst) and (lst.visibility != V.PUBLIC or _moderated(lst)):
@@ -48,7 +52,9 @@ def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
 
 def get_list_by_token(user: Any, token: str) -> MovieList:
     """``/u/<token>/``: anyone with the link, unless the list is private."""
-    lst = MovieList.objects.select_related("owner").filter(share_token=token).first()
+    lst = (
+        MovieList.objects.select_related("owner", "cover_poster").filter(share_token=token).first()
+    )
     if lst is None:
         raise Http404
     if not _is_owner(user, lst) and (lst.visibility == V.PRIVATE or _moderated(lst)):
@@ -63,12 +69,58 @@ def get_owned_list(user: Any, short_id: str) -> MovieList:
     return lst
 
 
-def visible_items(lst: MovieList) -> QuerySet[ListItem]:
+SORT_OPTIONS: tuple[tuple[str, Any], ...] = (
+    ("custom", _("Custom order")),
+    ("title_asc", _("Title (A-Z)")),
+    ("title_desc", _("Title (Z-A)")),
+    ("year_desc", _("Release date (newest)")),
+    ("year_asc", _("Release date (oldest)")),
+    ("added_desc", _("Recently added")),
+    ("runtime_desc", _("Longest runtime")),
+)
+VALID_SORTS = frozenset(key for key, _ in SORT_OPTIONS)
+
+VIEW_OPTIONS: tuple[tuple[str, Any], ...] = (
+    ("standard", _("Standard")),
+    ("condensed", _("Condensed")),
+    ("posters", _("Posters")),
+    ("expanded", _("Expanded")),
+    ("table", _("Table")),
+    ("grouped", _("Grouped")),
+)
+VALID_VIEWS = frozenset(key for key, _ in VIEW_OPTIONS)
+LIST_VIEW_COOKIE = "tl_list_view"
+LIST_VIEW_COOKIE_MAX_AGE = 365 * 24 * 3600
+
+
+def clean_sort(value: str | None) -> str:
+    return value if value in VALID_SORTS else "custom"
+
+
+def clean_view(value: str | None) -> str:
+    return value if value in VALID_VIEWS else "standard"
+
+
+def visible_items(lst: MovieList, sort: str = "custom") -> QuerySet[ListItem]:
     """Items to show: adult titles are hidden everywhere (spec §10)."""
-    return lst.items.filter(movie__is_adult=False).select_related("movie__default_poster", "poster")
+    qs = lst.items.filter(movie__is_adult=False).select_related("movie__default_poster", "poster")
+    sort = clean_sort(sort)
+    if sort == "title_asc":
+        return qs.order_by(Lower("movie__title"), "position", "pk")
+    if sort == "title_desc":
+        return qs.order_by(Lower("movie__title").desc(), "position", "pk")
+    if sort == "year_desc":
+        return qs.order_by(F("movie__release_date").desc(nulls_last=True), "position", "pk")
+    if sort == "year_asc":
+        return qs.order_by(F("movie__release_date").asc(nulls_last=True), "position", "pk")
+    if sort == "added_desc":
+        return qs.order_by("-added_at", "position", "pk")
+    if sort == "runtime_desc":
+        return qs.order_by(F("movie__runtime").desc(nulls_last=True), "position", "pk")
+    return qs
 
 
-def with_cards(lists: QuerySet[MovieList], posters: int = 3) -> QuerySet[MovieList]:
+def with_cards(lists: QuerySet[MovieList], posters: int = 4) -> QuerySet[MovieList]:
     """Add what a list card shows: ``movie_count`` and ``preview_items`` (first posters)."""
     preview = (
         ListItem.objects.filter(movie__is_adult=False)

@@ -1,0 +1,21 @@
+{% load i18n %}
+{% if share_token %}
+  {% url 'lists:bookmark_shared' token=share_token as bookmark_url %}
+{% else %}
+  {% url 'lists:bookmark' slug=list.slug short_id=list.short_id as bookmark_url %}
+{% endif %}
+<form id="bookmark-btn"
+      method="post"
+      action="{{ bookmark_url }}"
+      hx-post="{{ bookmark_url }}"
+      hx-target="#bookmark-btn"
+      hx-swap="outerHTML"
+      class="inline-flex">
+  {% csrf_token %}
+  <button type="submit"
+          aria-pressed="{% if is_bookmarked %}true{% else %}false{% endif %}"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition {% if is_bookmarked %}border-amber-500/45 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-300{% else %}border-zinc-300 bg-white text-zinc-800 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300{% endif %}">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="{% if is_bookmarked %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+    {% if is_bookmarked %}{% translate "Saved" %}{% else %}{% translate "Save" %}{% endif %}
+  </button>
+</form>

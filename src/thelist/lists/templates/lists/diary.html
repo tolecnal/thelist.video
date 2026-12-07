@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load i18n posters %}
+{% block title %}{% translate "Watch Diary" %} · thelist.video{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock meta %}
+{% block main %}
+  <div class="space-y-8">
+    <header class="cinema-hero rounded-3xl border border-zinc-200/80 bg-white/85 p-6 shadow-sm backdrop-blur-md sm:p-8 dark:border-white/[0.08] dark:bg-zinc-900/65">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="space-y-2">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Personal log" %}</p>
+          <h1 class="text-3xl font-extrabold tracking-tight sm:text-4xl">{% translate "Watch diary" %}</h1>
+          <p class="max-w-prose text-sm text-zinc-600 dark:text-zinc-400">
+            {% translate "A private timeline of every movie you've checked off across your watch checklists." %}
+          </p>
+        </div>
+
+        {% if years %}
+          <nav aria-label="{% translate 'Filter diary by year' %}" class="flex flex-wrap items-center gap-1.5 text-xs">
+            <a href="{% url 'lists:diary' %}"
+               class="rounded-full border px-3.5 py-1.5 font-semibold transition {% if not selected_year %}border-brand-600 bg-brand-600 text-white shadow-xs{% else %}border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200{% endif %}">
+              {% translate "All time" %}
+            </a>
+            {% for y in years %}
+              <a href="{% url 'lists:diary' %}?year={{ y }}"
+                 class="rounded-full border px-3.5 py-1.5 font-mono font-semibold transition {% if selected_year == y %}border-brand-600 bg-brand-600 text-white shadow-xs{% else %}border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200{% endif %}">
+                {{ y }}
+              </a>
+            {% endfor %}
+          </nav>
+        {% endif %}
+      </div>
+
+      <dl class="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-white/[0.07] dark:bg-zinc-950/60">
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Watches" %}</dt>
+          <dd class="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-950 dark:text-white">{{ total_watches }}</dd>
+        </div>
+        <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-white/[0.07] dark:bg-zinc-950/60">
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Unique films" %}</dt>
+          <dd class="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-950 dark:text-white">{{ unique_movie_count }}</dd>
+        </div>
+        <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-white/[0.07] dark:bg-zinc-950/60">
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Time watched" %}</dt>
+          <dd class="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-950 dark:text-white">{{ total_runtime_label }}</dd>
+        </div>
+        <div class="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-white/[0.07] dark:bg-zinc-950/60">
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Checklists" %}</dt>
+          <dd class="mt-1 font-mono text-2xl font-extrabold tabular-nums text-zinc-950 dark:text-white">{{ checklist_count }}</dd>
+        </div>
+      </dl>
+    </header>
+
+    {% if dated_entries %}
+      <section class="space-y-3" aria-labelledby="diary-dated-heading">
+        <h2 id="diary-dated-heading" class="text-sm font-extrabold uppercase tracking-[0.14em] text-brand-600 dark:text-brand-400">
+          {% if selected_year %}{% blocktranslate with y=selected_year %}Watched in {{ y }}{% endblocktranslate %}{% else %}{% translate "Dated entries" %}{% endif %}
+        </h2>
+        <ol class="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/90 shadow-xs dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900/70">
+          {% for entry in dated_entries %}
+            <li class="flex flex-wrap items-center gap-3.5 px-4 py-3 transition hover:bg-zinc-50/90 dark:hover:bg-white/[0.03]">
+              <time datetime="{{ entry.watched_on|date:'Y-m-d' }}" class="w-24 shrink-0 font-mono text-xs font-bold tabular-nums text-brand-600 dark:text-brand-400">
+                {{ entry.watched_on|date:"Y-m-d" }}
+              </time>
+              <a href="{{ entry.movie.get_absolute_url }}" class="w-9 shrink-0 overflow-hidden rounded shadow-xs ring-1 ring-black/10 dark:ring-white/10">
+                {% poster_picture entry.movie.default_poster width=92 alt=entry.movie.title %}
+              </a>
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                  <a href="{{ entry.movie.get_absolute_url }}" class="font-bold text-zinc-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">{{ entry.movie.title }}</a>
+                  {% if entry.movie.release_date %}
+                    <span class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ entry.movie.release_date.year }}</span>
+                  {% endif %}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <span class="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-300">{{ entry.session.name }}</span>
+                  {% if entry.list_accessible %}
+                    <span>·</span>
+                    <a href="{{ entry.session.list.canonical_url }}?watch={{ entry.session.pk }}" class="transition hover:text-brand-600 hover:underline dark:hover:text-brand-400">{{ entry.session.list.title }}</a>
+                  {% endif %}
+                </div>
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+      </section>
+    {% endif %}
+
+    {% if undated_entries %}
+      <section class="space-y-3" aria-labelledby="diary-undated-heading">
+        <h2 id="diary-undated-heading" class="text-sm font-extrabold uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+          {% translate "Checked off without a watch date" %}
+        </h2>
+        <ol class="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/90 shadow-xs dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900/70">
+          {% for entry in undated_entries %}
+            <li class="flex flex-wrap items-center gap-3.5 px-4 py-3 transition hover:bg-zinc-50/90 dark:hover:bg-white/[0.03]">
+              <a href="{{ entry.movie.get_absolute_url }}" class="w-9 shrink-0 overflow-hidden rounded shadow-xs ring-1 ring-black/10 dark:ring-white/10">
+                {% poster_picture entry.movie.default_poster width=92 alt=entry.movie.title %}
+              </a>
+              <div class="min-w-0 flex-1 space-y-0.5">
+                <div class="flex flex-wrap items-baseline gap-x-2">
+                  <a href="{{ entry.movie.get_absolute_url }}" class="font-bold text-zinc-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">{{ entry.movie.title }}</a>
+                  {% if entry.movie.release_date %}
+                    <span class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ entry.movie.release_date.year }}</span>
+                  {% endif %}
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <span class="rounded-full bg-zinc-100 px-2 py-0.5 font-medium text-zinc-700 dark:bg-white/[0.06] dark:text-zinc-300">{{ entry.session.name }}</span>
+                  {% if entry.list_accessible %}
+                    <span>·</span>
+                    <a href="{{ entry.session.list.canonical_url }}?watch={{ entry.session.pk }}" class="transition hover:text-brand-600 hover:underline dark:hover:text-brand-400">{{ entry.session.list.title }}</a>
+                  {% endif %}
+                </div>
+              </div>
+            </li>
+          {% endfor %}
+        </ol>
+      </section>
+    {% endif %}
+
+    {% if not dated_entries and not undated_entries %}
+      <div class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 p-12 text-center dark:border-zinc-800 dark:bg-zinc-900/30">
+        <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">{% translate "You haven't checked off any movies yet." %}</p>
+        <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-500">{% translate "Open any movie list and start a watch checklist to build your diary." %}</p>
+        <p class="mt-4">
+          <a href="{% url 'lists:browse' %}" class="btn-glow inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Browse lists" %}</a>
+        </p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock main %}

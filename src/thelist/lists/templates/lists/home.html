@@ -2,30 +2,103 @@
 {% load i18n %}
 {% block meta %}<meta name="description" content="{% translate 'Make movie lists and share them.' %}">{% endblock meta %}
 {% block main %}
-  <div class="space-y-12">
+  <div class="space-y-14">
+    <section class="cinema-hero relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/80 p-8 shadow-sm backdrop-blur-md sm:p-10 dark:border-white/[0.08] dark:bg-zinc-900/60">
+      <div class="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div class="max-w-2xl space-y-3">
+          <p class="inline-flex items-center gap-2 rounded-full border border-brand-500/25 bg-brand-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-700 dark:text-brand-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>
+            {% translate "Curated film lists" %}
+          </p>
+          <p class="text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
+            {% translate "Curate the films worth remembering." %}
+          </p>
+          <p class="text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
+            {% translate "Build ranked favourites, midnight marathons, and seasonal watchlists powered by TMDB—keep them private, share by secret link, or publish for everyone." %}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          {% if user.is_authenticated %}
+            <a href="{% url 'lists:create' %}" class="btn-glow inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              {% translate "New list" %}
+            </a>
+            <a href="{% url 'catalog:search' %}" class="inline-flex items-center gap-2 rounded-full border border-zinc-300 bg-white px-5 py-2.5 text-sm font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+              <svg class="h-4 w-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              {% translate "Search movies" %}
+            </a>
+          {% else %}
+            <a href="{% url 'account_login' %}" class="btn-glow inline-flex items-center gap-2 rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">
+              {% translate "Start curating" %}
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
     {% if user.is_authenticated %}
-      <section id="your-lists" class="space-y-4" aria-labelledby="your-lists-heading">
-        <div class="flex items-baseline justify-between">
-          <h2 id="your-lists-heading" class="text-xl font-semibold">{% translate "Your lists" %}</h2>
-          <a href="{% url 'lists:create' %}" class="rounded bg-brand-600 px-3 py-1 text-sm text-white hover:bg-brand-700">{% translate "New list" %}</a>
+      <section id="your-lists" class="space-y-5" aria-labelledby="your-lists-heading">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div class="space-y-1">
+            <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Personal archive" %}</p>
+            <h2 id="your-lists-heading" class="text-2xl font-bold tracking-tight">{% translate "Your lists" %}</h2>
+          </div>
+          <a href="{% url 'lists:create' %}" class="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-600 hover:text-white dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            {% translate "New list" %}
+          </a>
         </div>
         {% if my_lists %}
-          <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {% for list in my_lists %}{% include "lists/_list_card.html" with show_visibility=True %}{% endfor %}
           </ul>
         {% else %}
-          <p class="text-sm text-zinc-500">{% translate "You have no lists yet." %}</p>
+          <div class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 p-10 text-center dark:border-zinc-800 dark:bg-zinc-900/30">
+            <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">{% translate "You have no lists yet." %}</p>
+            <p class="mt-3">
+              <a href="{% url 'lists:create' %}" class="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Create your first list" %}</a>
+            </p>
+          </div>
         {% endif %}
       </section>
+
+      {% if saved_lists %}
+        <section id="saved-lists" class="space-y-5" aria-labelledby="saved-lists-heading">
+          <div class="flex flex-wrap items-end justify-between gap-4">
+            <div class="space-y-1">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-600 dark:text-amber-400">{% translate "Bookmarked & tracked" %}</p>
+              <h2 id="saved-lists-heading" class="text-2xl font-bold tracking-tight">{% translate "Saved lists" %}</h2>
+            </div>
+            <a href="{% url 'lists:diary' %}" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-semibold text-zinc-700 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200">
+              {% translate "Watch diary" %}
+            </a>
+          </div>
+          <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {% for list in saved_lists %}{% include "lists/_list_card.html" %}{% endfor %}
+          </ul>
+        </section>
+      {% endif %}
     {% endif %}
-    <section class="space-y-4" aria-labelledby="recent-heading">
-      <h1 id="recent-heading" class="text-2xl font-bold">{% translate "Recently updated lists" %}</h1>
+
+    <section class="space-y-5" aria-labelledby="recent-heading">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">{% translate "Community showcase" %}</p>
+          <h1 id="recent-heading" class="text-2xl font-bold tracking-tight sm:text-3xl">{% translate "Recently updated lists" %}</h1>
+        </div>
+        <a href="{% url 'lists:browse' %}" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-semibold text-zinc-700 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+          {% translate "Browse all lists" %} →
+        </a>
+      </div>
       {% if lists %}
-        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {% for list in lists %}{% include "lists/_list_card.html" %}{% endfor %}
         </ul>
       {% else %}
-        <p class="text-sm text-zinc-500">{% translate "No public lists yet." %}</p>
+        <div class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 p-10 text-center dark:border-zinc-800 dark:bg-zinc-900/30">
+          <p class="text-sm text-zinc-500 dark:text-zinc-400">{% translate "No public lists yet." %}</p>
+        </div>
       {% endif %}
     </section>
   </div>

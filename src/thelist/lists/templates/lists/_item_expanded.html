@@ -1,0 +1,55 @@
+{% load i18n posters %}
+<li id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="group flex flex-col gap-4 rounded-2xl border border-zinc-200/85 bg-white/90 p-4 shadow-sm transition hover:border-brand-500/35 sm:flex-row sm:items-start sm:gap-5 sm:p-5 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:hover:border-brand-500/40">
+  <div class="flex shrink-0 items-start gap-2.5">
+    <div class="flex shrink-0 flex-col items-center gap-1 pt-1">
+      {% if reorderable %}
+        <span class="drag-handle cursor-grab select-none rounded px-1.5 py-0.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>
+      {% endif %}
+      <span class="w-7 text-center font-mono text-sm font-bold tabular-nums text-zinc-400 dark:text-zinc-600" aria-hidden="true">
+        {{ item.rank|default:forloop.counter|stringformat:"02d" }}
+      </span>
+    </div>
+    <a href="{{ item.movie.get_absolute_url }}" class="w-24 shrink-0 overflow-hidden rounded-xl shadow-md ring-1 ring-black/10 transition group-hover:scale-[1.02] sm:w-32 dark:ring-white/10">
+      {% poster_picture item.display_poster width=342 alt=item.movie.title %}
+    </a>
+  </div>
+
+  <div class="min-w-0 flex-1 space-y-2.5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 space-y-1.5">
+        <a href="{{ item.movie.get_absolute_url }}" class="block text-lg font-extrabold tracking-tight text-zinc-950 transition hover:text-brand-600 sm:text-xl dark:text-white dark:hover:text-brand-400">
+          {{ item.movie.title }}
+        </a>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+          {% if item.movie.release_date %}
+            <span class="rounded-full bg-zinc-900 px-2.5 py-0.5 tabular-nums text-white dark:bg-white/15 dark:text-zinc-100">{{ item.movie.release_date.year }}</span>
+          {% endif %}
+          {% if item.runtime_label %}
+            <span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 tabular-nums text-zinc-700 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300">{{ item.runtime_label }}</span>
+          {% endif %}
+          {% for genre in item.movie.genres %}
+            <span class="rounded-full border border-brand-500/20 bg-brand-500/10 px-2.5 py-0.5 text-brand-700 dark:text-brand-300">{{ genre }}</span>
+          {% endfor %}
+        </div>
+      </div>
+      {% if active_session %}
+        {% include "lists/_watch_control.html" with watch_layout="default" %}
+      {% endif %}
+    </div>
+
+    {% if item.movie.tagline %}
+      <p class="text-sm italic text-zinc-500 dark:text-zinc-400">“{{ item.movie.tagline }}”</p>
+    {% endif %}
+
+    {% if item.movie.overview %}
+      <p class="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">{{ item.movie.overview }}</p>
+    {% endif %}
+
+    {% if item.note %}
+      <div class="rounded-xl border border-brand-500/25 bg-brand-500/[0.06] px-3.5 py-2.5 text-sm leading-relaxed text-zinc-800 dark:border-brand-400/25 dark:bg-brand-500/10 dark:text-zinc-200">
+        <span class="mr-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-300">{% translate "Note" %}</span>
+        {{ item.note }}
+      </div>
+    {% endif %}
+  </div>
+</li>

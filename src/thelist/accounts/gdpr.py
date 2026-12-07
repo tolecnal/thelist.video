@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from thelist.accounts.models import User
 from thelist.lists.access import can_have_preview
-from thelist.lists.models import MovieList, Report
+from thelist.lists.models import ListBookmark, MovieList, Report, WatchSession
 from thelist.lists.tasks import delete_og_many
 
 
@@ -108,5 +108,38 @@ def build_export(user: User) -> dict[str, Any]:
                 "resolution": r.resolution,
             }
             for r in Report.objects.filter(reporter=user).select_related("list__owner")
+        ],
+        "saved_lists": [
+            {
+                "list": (
+                    b.list.title
+                    if b.list.owner_id == user.pk or _still_public(b.list)
+                    else "(no longer public)"
+                ),
+                "saved_at": _iso(b.created_at),
+            }
+            for b in ListBookmark.objects.filter(user=user).select_related("list__owner")
+        ],
+        "watch_checklists": [
+            {
+                "name": s.name,
+                "track_dates": s.track_dates,
+                "created_at": _iso(s.created_at),
+                "list": (
+                    s.list.title
+                    if s.list.owner_id == user.pk or _still_public(s.list)
+                    else "(no longer public)"
+                ),
+                "entries": [
+                    {
+                        "tmdb_id": e.movie.tmdb_id,
+                        "title": e.movie.title,
+                        "watched_on": e.watched_on.isoformat() if e.watched_on else None,
+                        "created_at": _iso(e.created_at),
+                    }
+                    for e in s.entries.select_related("movie").order_by("created_at")
+                ],
+            }
+            for s in WatchSession.objects.filter(user=user).select_related("list__owner")
         ],
     }

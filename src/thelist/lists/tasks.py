@@ -89,3 +89,20 @@ def render_og(list_id: int) -> None:
         return
     if old and old != name:
         _remove_file(old)
+
+
+def queue_import(job_id: int) -> None:
+    """Enqueue a bulk CSV / IMDb list import after commit."""
+
+    def _defer() -> None:
+        with contextlib.suppress(AlreadyEnqueued):
+            import_list_items.configure(queueing_lock=f"import-{job_id}").defer(job_id=job_id)
+
+    transaction.on_commit(_defer)
+
+
+@app.task(name="lists.import_list_items")
+def import_list_items(job_id: int) -> None:
+    from thelist.lists.transfer import process_import_job
+
+    process_import_job(job_id)

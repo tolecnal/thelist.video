@@ -11,6 +11,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, render
+from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -71,6 +72,64 @@ def import_view(request: HttpRequest) -> HttpResponse:
     return HttpResponseRedirect(movie.get_absolute_url())
 
 
+def _movie_credits_and_rating(movie: Movie) -> dict[str, Any]:
+    raw: dict[str, Any] = movie.raw if isinstance(movie.raw, dict) else {}
+    vote_avg = raw.get("vote_average")
+    vote_count = raw.get("vote_count") or 0
+    rating = f"{float(vote_avg):.1f}" if vote_avg and vote_count else ""
+    raw_credits = raw.get("credits")
+    credits: dict[str, Any] = raw_credits if isinstance(raw_credits, dict) else {}
+    raw_crew = credits.get("crew")
+    crew: list[Any] = raw_crew if isinstance(raw_crew, list) else []
+    raw_cast = credits.get("cast")
+    cast_raw: list[Any] = raw_cast if isinstance(raw_cast, list) else []
+    directors: list[str] = []
+    for member in crew:
+        if isinstance(member, dict) and member.get("job") == "Director" and member.get("name"):
+            name = str(member["name"])
+            if name not in directors:
+                directors.append(name)
+            if len(directors) >= 3:
+                break
+    cast_members: list[dict[str, str]] = []
+    for member in cast_raw:
+        if isinstance(member, dict) and member.get("name"):
+            cast_members.append(
+                {
+                    "name": str(member["name"]),
+                    "character": str(member.get("character") or ""),
+                }
+            )
+            if len(cast_members) >= 6:
+                break
+    return {
+        "tmdb_rating": rating,
+        "tmdb_votes": int(vote_count) if vote_count else 0,
+        "directors": directors,
+        "cast_members": cast_members,
+    }
+
+
+def _personal_watch_history(request: HttpRequest, movie: Movie) -> list[Any]:
+    if not request.user.is_authenticated:
+        return []
+    from thelist.lists.models import MovieList, WatchedItem
+
+    entries = list(
+        WatchedItem.objects.filter(session__user_id=request.user.pk, movie=movie)
+        .select_related("session__list__owner")
+        .order_by("-watched_on", "-created_at", "-pk")[:20]
+    )
+    for entry in entries:
+        lst = entry.session.list
+        entry.list_accessible = lst.owner_id == request.user.pk or (  # type: ignore[attr-defined]
+            lst.visibility != MovieList.Visibility.PRIVATE
+            and lst.hidden_at is None
+            and lst.owner.suspended_at is None
+        )
+    return entries
+
+
 def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
     movie = get_object_or_404(
         Movie.objects.visible().select_related("default_poster"), tmdb_id=tmdb_id
@@ -86,8 +145,13 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "og_image": _og_image(request, movie),
         "lists": access.with_cards(access.public_lists_with(movie.pk))[:MOVIE_LISTS],
         "add_menu": _add_menu(request, movie),
+        "watch_history": _personal_watch_history(request, movie),
+        **_movie_credits_and_rating(movie),
     }
-    return render(request, "catalog/movie.html", context)
+    response = render(request, "catalog/movie.html", context)
+    if request.user.is_authenticated:
+        patch_cache_control(response, private=True)
+    return response
 
 
 def _og_image(request: HttpRequest, movie: Movie) -> str:

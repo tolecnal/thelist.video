@@ -1,6 +1,6 @@
 from django.urls import URLPattern, path, register_converter
 
-from thelist.lists import item_views, views
+from thelist.lists import diary_views, item_views, transfer, views, watch_views
 
 app_name = "lists"
 
@@ -21,12 +21,22 @@ L = "l/<slug:slug>-<shortid:short_id>/"
 
 urlpatterns: list[URLPattern] = [
     path(L, views.detail, name="detail"),
+    path(L + "card.jpg", views.card, name="card"),
+    path(L + "export/", transfer.export_list, name="export"),
+    path(L + "bookmark/", diary_views.toggle_bookmark, name="bookmark"),
+    path(L + "clone/", diary_views.clone_list, name="clone"),
     path(L + "edit/", views.edit, name="edit"),
     path(L + "delete/", views.delete, name="delete"),
     path(L + "token/", views.regenerate_token, name="regenerate_token"),
     path(L + "report/", views.report, name="report"),
     path("u/<str:token>/", views.shared, name="shared"),
+    path("u/<str:token>/card.jpg", views.shared_card, name="shared_card"),
+    path("u/<str:token>/export/", transfer.export_list_shared, name="export_shared"),
+    path("u/<str:token>/bookmark/", diary_views.toggle_bookmark_shared, name="bookmark_shared"),
+    path("u/<str:token>/clone/", diary_views.clone_list_shared, name="clone_shared"),
     path("lists/new/", views.create, name="create"),
+    path("lists/browse/", diary_views.browse, name="browse"),
+    path("diary/", diary_views.diary, name="diary"),
     path("", views.home, name="home"),
     path("p/<int:user_id>/", views.profile, name="profile"),
 ]
@@ -36,11 +46,24 @@ E = "lists/<shortid:short_id>/"
 urlpatterns += [
     path(E + "search/", item_views.search, name="item_search"),
     path(E + "items/", item_views.add, name="item_add"),
+    path(E + "items/restore/", item_views.restore, name="item_restore"),
     path(E + "items/quick-add/", item_views.quick_add, name="item_quick_add"),
+    path(E + "import/", transfer.start_import, name="item_import"),
+    path(E + "import/<int:job_id>/", transfer.import_status, name="item_import_status"),
     path("movies/<int:tmdb_id>/my-lists/", item_views.my_lists, name="my_lists"),
     path(E + "items/order/", item_views.order, name="item_order"),
     path(E + "items/<int:item_id>/move/", item_views.move, name="item_move"),
     path(E + "items/<int:item_id>/remove/", item_views.remove, name="item_remove"),
     path(E + "items/<int:item_id>/note/", item_views.note, name="item_note"),
     path(E + "items/<int:item_id>/posters/", item_views.posters, name="item_posters"),
+    path(E + "watch/", watch_views.create_session, name="watch_create"),
+    path("lists/watch/<int:session_id>/toggle/", watch_views.toggle_item, name="watch_toggle"),
+    path("lists/watch/<int:session_id>/date/", watch_views.set_date, name="watch_date"),
+    path("lists/watch/<int:session_id>/rename/", watch_views.rename_session, name="watch_rename"),
+    path(
+        "lists/watch/<int:session_id>/track-dates/",
+        watch_views.toggle_track_dates,
+        name="watch_track_dates",
+    ),
+    path("lists/watch/<int:session_id>/delete/", watch_views.delete_session, name="watch_delete"),
 ]

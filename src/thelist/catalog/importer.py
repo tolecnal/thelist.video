@@ -54,12 +54,16 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     listed = (data.get("images") or {}).get("posters") or []
     seen: set[str] = set()
     for p in listed:
-        if p.get("file_path"):
-            Poster.objects.update_or_create(
-                movie=movie, file_path=p["file_path"], defaults=_poster_fields(p)
-            )
-            seen.add(p["file_path"])
-    default_path = data.get("poster_path")
+        fp = p.get("file_path")
+        if isinstance(fp, str) and tmdb.IMAGE_PATH_RE.fullmatch(fp):
+            Poster.objects.update_or_create(movie=movie, file_path=fp, defaults=_poster_fields(p))
+            seen.add(fp)
+    raw_default = data.get("poster_path")
+    default_path = (
+        raw_default
+        if isinstance(raw_default, str) and tmdb.IMAGE_PATH_RE.fullmatch(raw_default)
+        else None
+    )
     if default_path and default_path not in seen:
         Poster.objects.update_or_create(
             movie=movie, file_path=default_path, defaults={"tmdb_removed": False}

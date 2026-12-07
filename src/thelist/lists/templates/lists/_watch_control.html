@@ -1,0 +1,55 @@
+{% load i18n %}
+{% if oob_progress %}{% include "lists/_watch_progress.html" %}{% endif %}
+<div id="watch-item-{{ item.movie_id }}"
+     data-watch-control
+     data-watch-layout="{{ watch_layout|default:'default' }}"
+     class="{% if watch_layout == 'inline' %}flex shrink-0 flex-wrap items-center justify-end gap-1.5{% elif watch_layout == 'card' %}flex w-full flex-col items-stretch gap-1.5 pt-1{% else %}flex shrink-0 flex-col items-end gap-1.5 pt-0.5{% endif %}">
+  <form method="post"
+        action="{% url 'lists:watch_toggle' session_id=active_session.pk %}"
+        hx-post="{% url 'lists:watch_toggle' session_id=active_session.pk %}"
+        hx-target="#watch-item-{{ item.movie_id }}"
+        hx-swap="outerHTML"
+        {% if watch_layout == 'card' %}class="w-full"{% endif %}>
+    {% csrf_token %}
+    <input type="hidden" name="movie_id" value="{{ item.movie_id }}">
+    <input type="hidden" name="layout" value="{{ watch_layout|default:'default' }}">
+    {% if share_token %}<input type="hidden" name="share_token" value="{{ share_token }}">{% endif %}
+    <button type="submit"
+            role="checkbox"
+            aria-checked="{% if item.watch_entry %}true{% else %}false{% endif %}"
+            aria-label="{% if item.watch_entry %}{% blocktranslate with title=item.movie.title %}Unmark {{ title }} as watched{% endblocktranslate %}{% else %}{% blocktranslate with title=item.movie.title %}Mark {{ title }} as watched{% endblocktranslate %}{% endif %}"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border font-semibold transition {% if watch_layout == 'inline' %}px-2.5 py-1 text-[11px]{% elif watch_layout == 'card' %}w-full justify-center px-2.5 py-1 text-[11px]{% else %}px-3 py-1.5 text-xs{% endif %} {% if item.watch_entry %}border-emerald-500/45 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300{% else %}border-zinc-300 bg-zinc-50 text-zinc-600 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-brand-400/50 dark:hover:text-brand-300{% endif %}">
+      {% if item.watch_entry %}
+        <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <span>{% translate "Watched" %}</span>
+      {% else %}
+        <span class="h-3.5 w-3.5 shrink-0 rounded border border-current opacity-60" aria-hidden="true"></span>
+        <span>{% translate "Watch" %}</span>
+      {% endif %}
+    </button>
+  </form>
+
+  {% if active_session.track_dates and item.watch_entry %}
+    <form method="post"
+          action="{% url 'lists:watch_date' session_id=active_session.pk %}"
+          hx-post="{% url 'lists:watch_date' session_id=active_session.pk %}"
+          hx-target="#watch-item-{{ item.movie_id }}"
+          hx-swap="outerHTML"
+          hx-trigger="change"
+          class="flex items-center gap-1 {% if watch_layout == 'card' %}w-full{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="movie_id" value="{{ item.movie_id }}">
+      <input type="hidden" name="layout" value="{{ watch_layout|default:'default' }}">
+      {% if share_token %}<input type="hidden" name="share_token" value="{{ share_token }}">{% endif %}
+      <label for="watched-on-{{ item.movie_id }}" class="sr-only">{% blocktranslate with title=item.movie.title %}Date watched for {{ title }}{% endblocktranslate %}</label>
+      <input id="watched-on-{{ item.movie_id }}"
+             type="date"
+             name="watched_on"
+             value="{{ item.watch_entry.watched_on|date:'Y-m-d'|default:'' }}"
+             class="cursor-pointer rounded-lg border border-zinc-300 bg-white px-2 py-1 font-mono text-[11px] font-medium text-zinc-700 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-200 {% if watch_layout == 'card' %}w-full{% endif %}">
+      <noscript>
+        <button type="submit" class="rounded border border-zinc-300 px-2 py-0.5 text-[11px]">{% translate "Save" %}</button>
+      </noscript>
+    </form>
+  {% endif %}
+</div>

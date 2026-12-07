@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -30,7 +31,7 @@ from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
 from thelist.core.site_settings import get_setting
-from thelist.lists import access
+from thelist.lists import access, view_modes, watch_views
 from thelist.lists.forms import NoteForm
 from thelist.lists.models import ListItem, MovieList
 from thelist.lists.og import OG_ITEMS
@@ -85,16 +86,53 @@ def _is_htmx(request: HttpRequest) -> bool:
 
 
 def _items_response(
-    request: HttpRequest, lst: MovieList, message: str = "", status: int = 200
+    request: HttpRequest,
+    lst: MovieList,
+    message: str = "",
+    status: int = 200,
+    *,
+    view_mode: bool = False,
+    undo_item: dict[str, Any] | None = None,
 ) -> HttpResponse:
+    list_view = (
+        access.clean_view(
+            request.POST.get("list_view")
+            or request.GET.get("view")
+            or request.COOKIES.get(access.LIST_VIEW_COOKIE)
+        )
+        if view_mode
+        else "standard"
+    )
     if not _is_htmx(request):
-        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+        if view_mode:
+            target = lst.canonical_url()
+            params: dict[str, str] = {}
+            if list_view != "standard":
+                params["view"] = list_view
+            watch_id = request.POST.get("watch") or request.GET.get("watch") or ""
+            if watch_id.isascii() and watch_id.isdigit():
+                params["watch"] = watch_id
+            if params:
+                target = f"{target}?{urlencode(params)}"
+        else:
+            target = lst.get_absolute_url() + "edit/"
+        return HttpResponseRedirect(target)
+    items = list(access.visible_items(lst))
+    watch_ctx = watch_views.build_watch_context(request, lst, items) if view_mode else {}
+    view_modes.attach_display_meta(items)
+    active_session = watch_ctx.get("active_session")
     context = {
         "list": lst,
-        "items": access.visible_items(lst),
-        "editing": True,
+        "items": items,
+        "editing": not view_mode,
+        "view_mode": list_view,
+        "list_summary": view_modes.build_list_summary(items, active_session),
+        "reorderable": view_mode and list_view != "grouped",
         "partial": True,
         "message": message,
+        "undo_item": undo_item,
+        "share_token": lst.share_token if lst.visibility == MovieList.Visibility.UNLISTED else "",
+        **watch_ctx,
     }
     return render(request, "lists/_items.html", context, status=status)
 
@@ -165,6 +203,7 @@ def import_and_add(lst: MovieList, tmdb_id: int) -> AddOutcome:
 
 @login_required
 @require_GET
+@ratelimit("poll", "ratelimit.poll")
 def my_lists(request: HttpRequest, tmdb_id: int) -> HttpResponse:
     """The signed-in user's lists, each marked with whether it has this movie."""
     return render(request, "lists/_add_menu.html", add_menu_context(request.user, tmdb_id))
@@ -210,11 +249,67 @@ def remove(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     with transaction.atomic():
         MovieList.objects.select_for_update().get(pk=lst.pk)
         item = get_object_or_404(ListItem.objects.select_related("movie"), pk=item_id, list=lst)
+        undo_item = {
+            "tmdb_id": item.movie.tmdb_id,
+            "title": item.movie.title,
+            "note": item.note,
+            "poster_id": item.poster_id or "",
+            "position": item.position,
+        }
         item.delete()
         renumber(lst)
     _touch(lst)
     queue_og(lst)
-    return _items_response(request, lst, _("Removed %(title)s.") % {"title": item.movie.title})
+    return _items_response(
+        request,
+        lst,
+        _("Removed %(title)s.") % {"title": item.movie.title},
+        undo_item=undo_item,
+    )
+
+
+@login_required
+@require_POST
+@ratelimit("write", "ratelimit.write")
+def restore(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Undo a removal: re-insert the movie with its previous note, poster, and position."""
+    lst = access.get_owned_list(request.user, short_id)
+    raw_tmdb = request.POST.get("tmdb_id", "").strip()
+    if not _is_id(raw_tmdb):
+        return HttpResponseBadRequest()
+    movie = Movie.objects.visible().filter(tmdb_id=int(raw_tmdb)).first()
+    if movie is None:
+        raise Http404
+    note_val = request.POST.get("note", "")[:500]
+    raw_pos = request.POST.get("position", "").strip()
+    want_pos = int(raw_pos) if _is_id(raw_pos) else None
+    raw_poster = request.POST.get("poster_id", "").strip()
+    poster = (
+        Poster.objects.filter(pk=int(raw_poster), movie=movie).first()
+        if _is_id(raw_poster)
+        else None
+    )
+    with transaction.atomic():
+        MovieList.objects.select_for_update().get(pk=lst.pk)
+        if lst.items.filter(movie=movie).exists():
+            return _items_response(
+                request, lst, _("%(title)s is already in this list.") % {"title": movie.title}
+            )
+        if lst.items.count() >= int(get_setting("lists.max_items")):
+            limit = int(get_setting("lists.max_items"))
+            return _items_response(
+                request, lst, _("A list can hold at most %(n)d movies.") % {"n": limit}
+            )
+        existing = list(lst.items.all())
+        pos = len(existing) if want_pos is None else min(want_pos, len(existing))
+        created = ListItem.objects.create(
+            list=lst, movie=movie, position=pos, note=note_val, poster=poster
+        )
+        ordered = [*existing[:pos], created, *existing[pos:]]
+        _save_order(ordered)
+    _touch(lst)
+    queue_og(lst)
+    return _items_response(request, lst, _("Restored %(title)s.") % {"title": movie.title})
 
 
 @login_required
@@ -274,7 +369,9 @@ def order(request: HttpRequest, short_id: str) -> HttpResponse:
         _save_order([items[i] for i in ids] + hidden)
     _touch(lst)
     queue_og(lst)
-    return _items_response(request, lst)
+    view_mode = request.POST.get("mode") == "view"
+    msg = _("Custom order saved.") if view_mode else ""
+    return _items_response(request, lst, msg, view_mode=view_mode)
 
 
 @login_required
@@ -298,7 +395,9 @@ def move(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
         _save_order(items)
     _touch(lst)
     queue_og(lst)
-    return _items_response(request, lst)
+    view_mode = request.POST.get("mode") == "view"
+    msg = _("Custom order saved.") if view_mode else ""
+    return _items_response(request, lst, msg, view_mode=view_mode)
 
 
 PICKER_MAX = 60

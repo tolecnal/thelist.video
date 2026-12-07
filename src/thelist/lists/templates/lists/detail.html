@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 {% block title %}{{ list.title }} · thelist.video{% endblock %}
 {% block meta %}
   {% if noindex %}<meta name="robots" content="noindex, nofollow">{% endif %}
+  {% if is_owner %}<meta name="csrf-token" content="{{ csrf_token }}">{% endif %}
   {% if list.description %}<meta name="description" content="{{ list.description|truncatechars:200 }}">{% endif %}
   {% if og %}
     <meta property="og:site_name" content="thelist.video">
@@ -11,33 +12,110 @@
     <meta property="og:description" content="{{ og.description|truncatechars:200 }}">
     <meta property="og:url" content="{{ og.url }}">
     <meta property="og:image" content="{{ og.image }}">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
+    <meta property="og:image:width" content="{{ og.width|default:'1200' }}">
+    <meta property="og:image:height" content="{{ og.height|default:'630' }}">
     <meta name="twitter:card" content="summary_large_image">
   {% endif %}
 {% endblock meta %}
 {% block main %}
-  <article class="space-y-6">
-    <header class="space-y-2">
-      <div class="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 class="text-3xl font-bold tracking-tight">{{ list.title }}</h1>
-        {% if is_owner %}
-          <a href="{% url 'lists:edit' slug=list.slug short_id=list.short_id %}" class="text-sm text-brand-600 hover:underline">{% translate "Edit" %}</a>
-        {% endif %}
+  <article class="space-y-8">
+    {% if messages %}
+      <ul class="space-y-2">
+        {% for message in messages %}
+          <li role="status" class="rounded-2xl border border-brand-500/30 bg-brand-500/10 px-4 py-3 text-sm font-medium text-brand-900 dark:text-brand-100">{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <header class="cinema-hero{% if list.accent and list.accent != 'rose' %} cinema-hero-{{ list.accent }}{% endif %} relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/85 p-6 shadow-sm backdrop-blur-md sm:p-8 dark:border-white/[0.08] dark:bg-zinc-900/65">
+      {% if cover_backdrop_url %}
+        <img src="{{ cover_backdrop_url }}"
+             alt=""
+             aria-hidden="true"
+             class="hero-cover-backdrop pointer-events-none absolute inset-0 h-full w-full object-cover">
+      {% endif %}
+      <div class="relative z-10 flex flex-wrap items-start justify-between gap-4">
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-semibold text-zinc-700 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300">
+              {{ list.get_visibility_display }}
+            </span>
+            <span class="text-zinc-500 dark:text-zinc-400">
+              {% url 'lists:profile' user_id=list.owner_id as profile_url %}
+              {% blocktranslate with name=list.owner.public_name %}A list by <a href="{{ profile_url }}" class="font-semibold text-zinc-800 hover:text-brand-600 dark:text-zinc-200 dark:hover:text-brand-400">{{ name }}</a>{% endblocktranslate %}
+            </span>
+          </div>
+          <h1 class="text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">{{ list.title }}</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          {% if user.is_authenticated and not is_owner %}
+            {% include "lists/_bookmark_btn.html" %}
+          {% endif %}
+          {% if can_share %}{% include "lists/_share_modal.html" %}{% endif %}
+
+          <details data-menu class="relative">
+            <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              {% translate "Export" %}
+            </summary>
+            <div class="absolute right-0 z-30 mt-2 w-44 rounded-2xl border border-zinc-200 bg-white p-1.5 text-xs font-semibold shadow-xl dark:border-white/10 dark:bg-zinc-900">
+              {% if share_token %}
+                {% url 'lists:export_shared' token=share_token as export_url %}
+              {% else %}
+                {% url 'lists:export' slug=list.slug short_id=list.short_id as export_url %}
+              {% endif %}
+              <a href="{{ export_url }}?format=csv" class="block rounded-xl px-3 py-2 text-zinc-700 transition hover:bg-zinc-100 hover:text-brand-600 dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:text-brand-300">{% translate "Download CSV" %}</a>
+              <a href="{{ export_url }}?format=md" class="block rounded-xl px-3 py-2 text-zinc-700 transition hover:bg-zinc-100 hover:text-brand-600 dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:text-brand-300">{% translate "Download Markdown" %}</a>
+              {% if user.is_authenticated %}
+                <div class="my-1 border-t border-zinc-200/80 dark:border-white/10"></div>
+                {% if share_token %}
+                  {% url 'lists:clone_shared' token=share_token as clone_url %}
+                {% else %}
+                  {% url 'lists:clone' slug=list.slug short_id=list.short_id as clone_url %}
+                {% endif %}
+                <form method="post" action="{{ clone_url }}">
+                  {% csrf_token %}
+                  <button type="submit" class="w-full cursor-pointer rounded-xl px-3 py-2 text-left text-zinc-700 transition hover:bg-zinc-100 hover:text-brand-600 dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:text-brand-300">
+                    {% translate "Clone to my lists" %}
+                  </button>
+                </form>
+              {% endif %}
+            </div>
+          </details>
+
+          {% if is_owner %}
+            <a href="{% url 'lists:edit' slug=list.slug short_id=list.short_id %}" class="btn-glow inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              {% translate "Edit" %}
+            </a>
+          {% endif %}
+        </div>
       </div>
-      <p class="text-sm text-zinc-500">{% url 'lists:profile' user_id=list.owner_id as profile_url %}{% blocktranslate with name=list.owner.public_name %}A list by <a href="{{ profile_url }}" class="hover:underline">{{ name }}</a>{% endblocktranslate %}</p>
-      {% if list.description %}<div class="max-w-prose text-zinc-700 dark:text-zinc-300">{{ list.description|linebreaks }}</div>{% endif %}
+      {% if list.description %}
+        <div class="relative z-10 mt-4 max-w-prose space-y-2 text-base leading-relaxed text-zinc-700 dark:text-zinc-300">{{ list.description|linebreaks }}</div>
+      {% endif %}
     </header>
+
     {% if is_owner and list.hidden_at %}
-      <div role="alert" class="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+      <div role="alert" class="rounded-2xl border border-red-300 bg-red-50 px-5 py-4 text-sm text-red-900 shadow-sm dark:border-red-500/40 dark:bg-red-950/60 dark:text-red-200">
         <p class="font-semibold">{% translate "This list has been hidden by moderation. Only you can see it." %}</p>
-        {% if list.hidden_reason %}<p>{% blocktranslate with reason=list.hidden_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>{% endif %}
+        {% if list.hidden_reason %}<p class="mt-1">{% blocktranslate with reason=list.hidden_reason %}Reason: {{ reason }}{% endblocktranslate %}</p>{% endif %}
       </div>
     {% endif %}
+
     {% if is_owner and list.visibility == "unlisted" %}{% include "lists/_share.html" %}{% endif %}
-    {% include "lists/_items.html" %}
+
+    {% if user.is_authenticated %}{% include "lists/_watch_bar.html" %}{% endif %}
+
+    {% include "lists/_view.html" %}
+
     {% if user.is_authenticated and not is_owner and list.visibility == "public" %}
-      <div id="report">{% include "lists/_report.html" %}</div>
+      <div id="report" class="border-t border-zinc-200/80 pt-6 dark:border-white/[0.08]">{% include "lists/_report.html" %}</div>
     {% endif %}
   </article>
 {% endblock main %}
+{% block scripts %}
+  {% if is_owner %}
+    <script src="{% static 'vendor/sortable.min.js' %}" nonce="{{ csp_nonce }}"></script>
+  {% endif %}
+{% endblock scripts %}

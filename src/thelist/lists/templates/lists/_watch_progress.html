@@ -1,0 +1,7 @@
+{% load i18n %}
+<div id="watch-progress"{% if oob_progress %} hx-swap-oob="outerHTML"{% endif %} class="flex min-w-[14rem] flex-1 items-center gap-3">
+  <progress class="watch-progress w-36 sm:w-48" aria-label="{% translate 'Watch checklist progress' %}" value="{{ watch_watched_count }}" max="{{ watch_total_count|default:1 }}"></progress>
+  <span class="text-xs font-semibold tabular-nums text-zinc-700 dark:text-zinc-200">
+    {% blocktranslate with done=watch_watched_count total=watch_total_count pct=watch_pct %}{{ done }} / {{ total }} watched ({{ pct }}%){% endblocktranslate %}
+  </span>
+</div>

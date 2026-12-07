@@ -54,7 +54,7 @@ def download_poster(context: JobContext | None = None, *, poster_id: int) -> Non
     try:
         original = tmdb.get_client(interactive=False).image(poster.file_path)
         poster.files = render_poster(poster, original)
-    except (tmdb.TmdbNotFound, InvalidImage) as e:
+    except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
         logger.warning("poster %s failed: %s", poster_id, e)
         poster.status, poster.error = Poster.Status.FAILED, str(e)[:500]
         poster.save(update_fields=["status", "error", "attempts"])
@@ -180,7 +180,7 @@ def fetch_thumb(tmdb_id: int, poster_path: str) -> None:
     try:
         data = tmdb.get_client(interactive=False).image(poster_path, size="w154")
         write_thumb(tmdb_id, render_thumb(data))
-    except (tmdb.TmdbNotFound, InvalidImage) as e:
+    except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
         logger.warning("thumbnail for %s failed: %s", tmdb_id, e)
         mark_thumb_failed(tmdb_id)
 

@@ -1,10 +1,79 @@
 {% load i18n %}
 {# innerHTML, not the node: a live region that is itself replaced is often not announced. #}
-{% if partial %}<p id="list-message" hx-swap-oob="innerHTML">{{ message }}</p>{% endif %}
-<ol id="list-items"{% if editing %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}"{% endif %} class="divide-y divide-zinc-200 dark:divide-zinc-800">
-  {% for item in items %}
-    {% include "lists/_item.html" %}
-  {% empty %}
-    <li class="py-6 text-sm text-zinc-500">{% translate "No movies in this list yet." %}</li>
-  {% endfor %}
-</ol>
+{% if partial %}
+  <p id="list-message" hx-swap-oob="innerHTML">{{ message }}</p>
+  {% if editing %}
+    <div id="list-undo" hx-swap-oob="outerHTML" class="empty:hidden">
+      {% if undo_item %}
+        <form method="post"
+              action="{% url 'lists:item_restore' short_id=list.short_id %}"
+              hx-post="{% url 'lists:item_restore' short_id=list.short_id %}"
+              hx-target="#list-items"
+              hx-swap="outerHTML"
+              class="inline-flex items-center gap-2">
+          {% csrf_token %}
+          <input type="hidden" name="tmdb_id" value="{{ undo_item.tmdb_id }}">
+          <input type="hidden" name="note" value="{{ undo_item.note }}">
+          <input type="hidden" name="poster_id" value="{{ undo_item.poster_id }}">
+          <input type="hidden" name="position" value="{{ undo_item.position }}">
+          <button type="submit" class="cursor-pointer rounded-full border border-brand-500/40 bg-brand-500/10 px-3 py-0.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-600 hover:text-white dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white">
+            {% translate "Undo remove" %}
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endif %}
+{% if editing %}
+  <ol id="list-items" x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}" data-mode="edit" data-view="standard" class="space-y-3">
+    {% for item in items %}
+      {% include "lists/_item.html" %}
+    {% empty %}
+      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
+    {% endfor %}
+  </ol>
+{% elif view_mode == "condensed" %}
+  {% if items %}
+    <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="condensed"{% endif %} class="divide-y divide-zinc-200/80 overflow-hidden rounded-2xl border border-zinc-200/85 bg-white/90 shadow-xs dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900/70">
+      {% for item in items %}
+        {% include "lists/_item_condensed.html" %}
+      {% endfor %}
+    </ol>
+  {% else %}
+    <ol id="list-items" class="space-y-3">
+      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
+    </ol>
+  {% endif %}
+{% elif view_mode == "posters" %}
+  {% if items %}
+    <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="posters"{% endif %} class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+      {% for item in items %}
+        {% include "lists/_item_poster.html" %}
+      {% endfor %}
+    </ol>
+  {% else %}
+    <ol id="list-items" class="space-y-3">
+      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
+    </ol>
+  {% endif %}
+{% elif view_mode == "expanded" %}
+  <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="expanded"{% endif %} class="space-y-4">
+    {% for item in items %}
+      {% include "lists/_item_expanded.html" %}
+    {% empty %}
+      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
+    {% endfor %}
+  </ol>
+{% elif view_mode == "table" %}
+  {% include "lists/_items_table.html" %}
+{% elif view_mode == "grouped" %}
+  {% include "lists/_items_grouped.html" %}
+{% else %}
+  <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="standard"{% endif %} class="space-y-3">
+    {% for item in items %}
+      {% include "lists/_item.html" %}
+    {% empty %}
+      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
+    {% endfor %}
+  </ol>
+{% endif %}

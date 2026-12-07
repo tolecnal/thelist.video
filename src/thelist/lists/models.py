@@ -1,5 +1,6 @@
 """Movie lists (spec §9). Who may see a list is decided only in thelist.lists.access."""
 
+import builtins
 import secrets
 from typing import Any, ClassVar
 
@@ -28,6 +29,14 @@ class MovieList(models.Model):
         UNLISTED = "unlisted", _("Unlisted (anyone with the link)")
         PRIVATE = "private", _("Private (only you)")
 
+    class Accent(models.TextChoices):
+        ROSE = "rose", _("Crimson")
+        AMBER = "amber", _("Amber Gold")
+        EMERALD = "emerald", _("Emerald")
+        SKY = "sky", _("Ocean")
+        VIOLET = "violet", _("Violet")
+        SLATE = "slate", _("Noir")
+
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="lists"
     )
@@ -37,6 +46,10 @@ class MovieList(models.Model):
     description = models.TextField(max_length=2000, blank=True)
     visibility = models.CharField(
         max_length=10, choices=Visibility.choices, default=Visibility.PRIVATE
+    )
+    accent = models.CharField(max_length=12, choices=Accent.choices, default=Accent.ROSE)
+    cover_poster = models.ForeignKey(
+        Poster, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     share_token = models.CharField(
         max_length=40, unique=True, default=new_share_token, editable=False
@@ -133,3 +146,91 @@ class Report(models.Model):
 
     def __str__(self) -> str:
         return f"report {self.pk} ({self.reason})"
+
+
+class WatchSession(models.Model):
+    """A user's private watch checklist for a movie list (supports repeated/annual runs)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="watch_sessions"
+    )
+    list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="watch_sessions")
+    name = models.CharField(max_length=80)
+    track_dates = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        indexes: ClassVar = [models.Index(fields=["user", "list"])]
+
+    def __str__(self) -> str:
+        return f"{self.name} (#{self.pk})"
+
+
+class WatchedItem(models.Model):
+    """One movie checked off inside a WatchSession, with an optional watch date."""
+
+    session = models.ForeignKey(WatchSession, on_delete=models.CASCADE, related_name="entries")
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name="+")
+    watched_on = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=("session", "movie"), name="watcheditem_unique_session_movie"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"session {self.session_id}: movie {self.movie_id}"
+
+
+class ListBookmark(models.Model):
+    """A signed-in user's private bookmark of a list they want to keep handy."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="list_bookmarks"
+    )
+    list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="bookmarks")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints: ClassVar = [
+            models.UniqueConstraint(fields=("user", "list"), name="listbookmark_unique_user_list")
+        ]
+
+    def __str__(self) -> str:
+        return f"bookmark {self.user_id}:{self.list_id}"
+
+
+class ListImport(models.Model):
+    """Tracks a background CSV / Letterboxd / IMDb bulk import into a list."""
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", _("Queued")
+        RUNNING = "running", _("Importing")
+        DONE = "done", _("Finished")
+        FAILED = "failed", _("Failed")
+
+    list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="imports")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="list_imports"
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.QUEUED)
+    total_rows = models.PositiveSmallIntegerField(default=0)
+    added_count = models.PositiveSmallIntegerField(default=0)
+    skipped_count = models.PositiveSmallIntegerField(default=0)
+    failed_count = models.PositiveSmallIntegerField(default=0)
+    entries = models.JSONField(default=builtins.list, blank=True)
+    errors = models.JSONField(default=builtins.list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"import {self.pk} ({self.status})"

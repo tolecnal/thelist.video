@@ -46,7 +46,7 @@ def test_movie_uses_single_request_with_append(tmdb_mock) -> None:
     assert data["id"] == 603
     assert len(tmdb_mock.requests) == 1
     params = tmdb_mock.requests[0].url.params
-    assert params["append_to_response"] == "images,release_dates,external_ids"
+    assert params["append_to_response"] == "images,release_dates,external_ids,credits"
     assert params["include_image_language"] == "en,null"
 
 
@@ -279,3 +279,30 @@ def test_get_client_shares_one_image_pool(settings) -> None:
     b = tmdb.get_client(interactive=False)
     assert a.image_http is b.image_http
     assert a.image_http is not a.http
+
+
+@pytest.mark.parametrize(
+    "bad_path",
+    [
+        "/../../secret.jpg",
+        "/foo/bar.jpg",
+        "/poster.svg",
+        "https://evil.example/x.jpg",
+        "/poster.jpg?x=1",
+    ],
+)
+def test_image_rejects_unsafe_paths(tmdb_mock, bad_path) -> None:
+    with pytest.raises(tmdb.TmdbInvalidImage):
+        tmdb_mock.client().image(bad_path)
+    assert tmdb_mock.requests == []
+
+
+def test_image_rejects_oversized_response(tmdb_mock, monkeypatch) -> None:
+    monkeypatch.setattr(tmdb, "MAX_IMAGE_BYTES", 1024)
+    tmdb_mock.add(
+        "GET",
+        "/t/p/original/big.jpg",
+        callback=lambda r: httpx.Response(200, content=b"x" * 2048),
+    )
+    with pytest.raises(tmdb.TmdbInvalidImage):
+        tmdb_mock.client().image("/big.jpg")

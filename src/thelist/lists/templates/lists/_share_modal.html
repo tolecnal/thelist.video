@@ -1,0 +1,283 @@
+{% load i18n posters %}
+<div x-data="shareModal"
+     data-base-url="{{ share_base_url }}"
+     data-card-url="{{ card_base_url }}"
+     data-title="{{ list.title }}"
+     data-grid="{{ grid }}"
+     data-cols="{{ grid_cols }}"
+     data-rows="{{ grid_rows }}"
+     data-ratio="{{ card_ratio|default:'landscape' }}"
+     data-ranks="{% if card_ranks %}1{% else %}0{% endif %}"
+     data-show-title="{% if card_title %}1{% else %}0{% endif %}"
+     data-version="{{ card_version }}"
+     data-default-order="{{ default_items_csv }}"
+     data-custom-items="{{ custom_items_csv }}"
+     data-copy="{% translate 'Copy link' %}"
+     data-copied="{% translate 'Copied' %}"
+     class="inline-flex">
+  <button type="button"
+          x-ref="opener"
+          x-on:click="open"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+    {% translate "Share" %}
+  </button>
+  <dialog x-ref="dialog"
+          aria-labelledby="share-dialog-title"
+          class="poster-dialog m-auto max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-6 text-zinc-900 shadow-2xl sm:p-7 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="space-y-6">
+      <div class="flex items-start justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-white/10">
+        <div class="space-y-1">
+          <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Dynamic share card" %}</p>
+          <h2 id="share-dialog-title" class="text-xl font-extrabold tracking-tight">{% translate "Share this list" %}</h2>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400">{% translate "Pick a preset or custom grid, optionally drag posters to customize slot order, then copy the link or download the image." %}</p>
+        </div>
+        <button type="button"
+                x-on:click="close"
+                class="cursor-pointer rounded-full border border-zinc-200 px-3 py-1 text-xs font-semibold transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/10 dark:hover:text-brand-400">
+          {% translate "Close" %}
+        </button>
+      </div>
+
+      <p x-ref="status" role="status" aria-live="polite" class="sr-only"></p>
+
+      <div class="space-y-3">
+        <p class="text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-300">{% translate "Poster grid layout" %}</p>
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="{% translate 'Poster grid layout' %}">
+          {% for opt in grid_options %}
+            <button type="button"
+                    data-grid="{{ opt.key }}"
+                    aria-pressed="{% if opt.key == grid %}true{% else %}false{% endif %}"
+                    x-on:click="selectGrid"
+                    class="share-option-btn{% if opt.key == grid %} is-active{% endif %} cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition">
+              <svg class="share-option-check h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>{{ opt.label }}</span>
+            </button>
+          {% endfor %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-xs dark:border-white/[0.08] dark:bg-white/[0.03]">
+          <span class="font-semibold text-zinc-600 dark:text-zinc-300">{% translate "Custom grid:" %}</span>
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-zinc-500 dark:text-zinc-400">{% translate "Cols" %}</span>
+            <select x-ref="cols"
+                    x-on:change="applyCustomGrid"
+                    aria-label="{% translate 'Grid columns' %}"
+                    class="cursor-pointer rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-semibold text-zinc-800 focus:border-brand-500 focus:outline-none dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
+              {% for n in grid_dim_choices %}
+                <option value="{{ n }}"{% if n == grid_cols %} selected{% endif %}>{{ n }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <span class="font-bold text-zinc-400" aria-hidden="true">×</span>
+          <label class="inline-flex items-center gap-1.5">
+            <span class="text-zinc-500 dark:text-zinc-400">{% translate "Rows" %}</span>
+            <select x-ref="rows"
+                    x-on:change="applyCustomGrid"
+                    aria-label="{% translate 'Grid rows' %}"
+                    class="cursor-pointer rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs font-semibold text-zinc-800 focus:border-brand-500 focus:outline-none dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
+              {% for n in grid_dim_choices %}
+                <option value="{{ n }}"{% if n == grid_rows %} selected{% endif %}>{{ n }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="button"
+                  x-on:click="applyCustomGrid"
+                  class="cursor-pointer rounded-full border border-brand-500/35 bg-brand-500/10 px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-600 hover:text-white dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white">
+            {% translate "Apply" %}
+          </button>
+          <span class="ml-auto font-mono text-[11px] text-zinc-500 dark:text-zinc-400" x-text="slotsLabel"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2.5 text-xs dark:border-white/[0.08] dark:bg-white/[0.03]">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="{% translate 'Image format' %}">
+            <span class="mr-1 font-semibold text-zinc-700 dark:text-zinc-200">{% translate "Format:" %}</span>
+            <button type="button"
+                    data-ratio="landscape"
+                    aria-pressed="{% if card_ratio != 'story' %}true{% else %}false{% endif %}"
+                    x-on:click="selectRatio"
+                    class="share-option-btn{% if card_ratio != 'story' %} is-active{% endif %} cursor-pointer rounded-full px-3 py-1.5 font-semibold transition">
+              <svg class="share-option-check h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>{% translate "Landscape (1200×630)" %}</span>
+            </button>
+            <button type="button"
+                    data-ratio="story"
+                    aria-pressed="{% if card_ratio == 'story' %}true{% else %}false{% endif %}"
+                    x-on:click="selectRatio"
+                    class="share-option-btn{% if card_ratio == 'story' %} is-active{% endif %} cursor-pointer rounded-full px-3 py-1.5 font-semibold transition">
+              <svg class="share-option-check h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span>{% translate "Story (9:16)" %}</span>
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+              <input type="checkbox"
+                     x-ref="ranksToggle"
+                     {% if card_ranks %}checked{% endif %}
+                     x-on:change="toggleOptions"
+                     class="h-3.5 w-3.5 accent-brand-600">
+              <span>{% translate "Show rank numbers" %}</span>
+            </label>
+            <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+              <input type="checkbox"
+                     x-ref="titleToggle"
+                     {% if card_title %}checked{% endif %}
+                     x-on:change="toggleOptions"
+                     class="h-3.5 w-3.5 accent-brand-600">
+              <span>{% translate "Show list title" %}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      {% if share_items|length > 1 %}
+        <details class="rounded-2xl border border-zinc-200/85 bg-zinc-50/70 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+          <summary class="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+            <span>{% translate "Customize poster order in this grid" %}</span>
+            <span class="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">{% translate "Drag posters or use arrows" %}</span>
+          </summary>
+          <div class="mt-3 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p class="text-zinc-500 dark:text-zinc-400">{% translate "Highlighted slots appear in the share card; drag any poster into the first slots to feature it." %}</p>
+              <button type="button"
+                      x-on:click="resetOrder"
+                      class="cursor-pointer rounded-full border border-zinc-300 bg-white px-3 py-1 text-xs font-semibold text-zinc-700 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+                {% translate "Reset to list order" %}
+              </button>
+            </div>
+            <ul x-ref="tray"
+                class="grid grid-cols-4 gap-2.5 sm:grid-cols-6"
+                aria-label="{% translate 'Grid poster order' %}">
+              {% for item in share_items %}
+                <li data-grid-item="{{ item.movie.tmdb_id }}"
+                    draggable="true"
+                    x-on:dragstart="onDragStart"
+                    x-on:dragover="onDragOver"
+                    x-on:dragleave="onDragLeave"
+                    x-on:drop="onDrop"
+                    x-on:dragend="onDragEnd"
+                    title="{{ item.movie.title }}"
+                    class="group relative cursor-grab rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xs transition active:cursor-grabbing dark:border-white/10 dark:bg-zinc-950">
+                  <div class="relative aspect-[2/3] overflow-hidden rounded-lg bg-zinc-900">
+                    {% poster_picture item.display_poster width=92 alt=item.movie.title %}
+                    <span data-slot-badge class="absolute top-1 left-1 rounded-md bg-brand-600 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white shadow">
+                      {{ forloop.counter }}
+                    </span>
+                  </div>
+                  <p class="mt-1 truncate text-[10px] font-medium text-zinc-700 dark:text-zinc-300">{{ item.movie.title }}</p>
+                  <div class="mt-1 flex items-center justify-between gap-1">
+                    <button type="button"
+                            data-dir="-1"
+                            x-on:click="nudgeItem"
+                            aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} earlier in grid{% endblocktranslate %}"
+                            class="flex-1 cursor-pointer rounded bg-zinc-100 py-0.5 text-[10px] font-bold text-zinc-600 transition hover:bg-brand-600 hover:text-white dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-brand-600">
+                      ←
+                    </button>
+                    <button type="button"
+                            data-dir="1"
+                            x-on:click="nudgeItem"
+                            aria-label="{% blocktranslate with title=item.movie.title %}Move {{ title }} later in grid{% endblocktranslate %}"
+                            class="flex-1 cursor-pointer rounded bg-zinc-100 py-0.5 text-[10px] font-bold text-zinc-600 transition hover:bg-brand-600 hover:text-white dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:bg-brand-600">
+                      →
+                    </button>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </details>
+      {% endif %}
+
+      <div class="flex justify-center overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 shadow-lg dark:border-white/10">
+        <img x-ref="preview"
+             src="{{ card_base_url }}?grid={{ grid }}&v={{ card_version }}"
+             alt="{% blocktranslate with title=list.title %}Share preview for {{ title }}{% endblocktranslate %}"
+             width="1200"
+             height="630"
+             loading="lazy"
+             class="max-h-[420px] w-full object-contain">
+      </div>
+
+      <div class="space-y-2">
+        <label for="dynamic-share-url" class="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Share link" %}</label>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input id="dynamic-share-url"
+                 x-ref="url"
+                 readonly
+                 value="{{ share_base_url }}{% if grid != 'fan' %}?grid={{ grid }}{% endif %}"
+                 x-bind:value="shareUrl"
+                 class="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 dark:border-white/15 dark:bg-zinc-950/80 dark:text-zinc-200">
+          <div class="flex shrink-0 gap-2">
+            <button type="button"
+                    x-on:click="copy"
+                    class="btn-glow cursor-pointer rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">
+              <span x-text="copyLabel">{% translate "Copy link" %}</span>
+            </button>
+            <a x-bind:href="downloadHref"
+               href="{{ card_base_url }}?grid={{ grid }}&v={{ card_version }}&download=1"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              {% translate "Download image" %}
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2.5">
+        <p class="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Share on social media" %}</p>
+        <div class="flex flex-wrap gap-2">
+          <a x-bind:href="xHref"
+             href="https://x.com/intent/tweet?text={{ list.title|urlencode }}&url={{ share_base_url|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-zinc-900 hover:bg-zinc-900 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-white dark:hover:bg-white dark:hover:text-zinc-950">
+            <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+            X
+          </a>
+          <a x-bind:href="facebookHref"
+             href="https://www.facebook.com/sharer/sharer.php?u={{ share_base_url|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-blue-600 hover:bg-blue-600 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-blue-500 dark:hover:bg-blue-600">
+            <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971H15.83c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z"/></svg>
+            Facebook
+          </a>
+          <a x-bind:href="blueskyHref"
+             href="https://bsky.app/intent/compose?text={{ list.title|urlencode }}%20{{ share_base_url|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-sky-500 hover:bg-sky-500 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-sky-400 dark:hover:bg-sky-500">
+            Bluesky
+          </a>
+          <a x-bind:href="redditHref"
+             href="https://www.reddit.com/submit?url={{ share_base_url|urlencode }}&title={{ list.title|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-orange-500 hover:bg-orange-500 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-orange-500 dark:hover:bg-orange-500">
+            Reddit
+          </a>
+          <a x-bind:href="whatsappHref"
+             href="https://wa.me/?text={{ list.title|urlencode }}%20{{ share_base_url|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-emerald-600 hover:bg-emerald-600 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-600">
+            WhatsApp
+          </a>
+          <a x-bind:href="linkedinHref"
+             href="https://www.linkedin.com/sharing/share-offsite/?url={{ share_base_url|urlencode }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-xs font-semibold text-zinc-800 transition hover:border-sky-700 hover:bg-sky-700 hover:text-white dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-sky-600 dark:hover:bg-sky-700">
+            LinkedIn
+          </a>
+          <button type="button"
+                  x-ref="nativeShare"
+                  x-on:click="nativeShare"
+                  class="hidden cursor-pointer items-center gap-1.5 rounded-full border border-brand-500/35 bg-brand-500/10 px-3.5 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-600 hover:text-white dark:text-brand-300 dark:hover:bg-brand-600 dark:hover:text-white">
+            {% translate "More…" %}
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</div>

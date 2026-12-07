@@ -6,51 +6,139 @@
   <meta name="csrf-token" content="{{ csrf_token }}">
 {% endblock meta %}
 {% block main %}
-  <div class="space-y-8">
-    <div class="flex flex-wrap items-baseline justify-between gap-4">
-      <h1 class="text-2xl font-bold">{{ list.title }}</h1>
-      <a href="{{ list.canonical_url }}" class="text-sm text-brand-600 hover:underline">{% translate "View list" %}</a>
+  <div class="space-y-10">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-200/80 pb-6 dark:border-white/[0.08]">
+      <div class="space-y-1">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "List editor" %}</p>
+        <h1 class="text-2xl font-extrabold tracking-tight sm:text-3xl">{{ list.title }}</h1>
+      </div>
+      <a href="{{ list.canonical_url }}" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 py-2 text-sm font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+        {% translate "View list" %}
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+      </a>
     </div>
+
     {% block editor %}
-      <section class="space-y-4" aria-labelledby="items-heading">
-        <h2 id="items-heading" class="text-lg font-semibold">{% translate "Movies" %}</h2>
-        <div class="space-y-2">
-          <label for="add-q" class="block text-sm font-medium">{% translate "Add a movie" %}</label>
-          <input id="add-q" type="search" name="q" autocomplete="off" placeholder="{% translate 'Search TMDB' %}"
-                 hx-get="{% url 'lists:item_search' short_id=list.short_id %}" hx-trigger="input changed delay:400ms, search"
-                 hx-target="#add-results" hx-sync="this:replace"
-                 class="w-full rounded border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700">
-          <div id="add-results" aria-live="polite"></div>
+      <section class="space-y-5" aria-labelledby="items-heading">
+        <div class="rounded-2xl border border-zinc-200/85 bg-white/90 p-5 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-900/70">
+          <div class="space-y-3">
+            <div class="flex items-baseline justify-between">
+              <h2 id="items-heading" class="text-lg font-bold tracking-tight">{% translate "Movies" %}</h2>
+              <span class="text-xs text-zinc-500 dark:text-zinc-400">{% translate "Drag handle or arrows to reorder" %}</span>
+            </div>
+            <label for="add-q" class="block text-sm font-medium text-zinc-700 dark:text-zinc-300">{% translate "Add a movie" %}</label>
+            <div class="relative">
+              <svg class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="add-q" type="search" name="q" autocomplete="off" placeholder="{% translate 'Search TMDB' %}"
+                     hx-get="{% url 'lists:item_search' short_id=list.short_id %}" hx-trigger="input changed delay:400ms, search"
+                     hx-target="#add-results" hx-indicator="#add-search-spinner" hx-sync="this:replace"
+                     class="w-full rounded-xl border border-zinc-300 bg-white py-2.5 pr-10 pl-10 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
+              <span id="add-search-spinner" class="htmx-indicator absolute top-1/2 right-3.5 -translate-y-1/2 text-brand-500" aria-hidden="true">
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9" stroke-opacity="0.25"/><path d="M12 3a9 9 0 0 1 9 9" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <div id="add-results" aria-live="polite"></div>
+          </div>
         </div>
-        <p id="list-message" role="status" class="min-h-5 text-sm text-zinc-600 dark:text-zinc-400"></p>
+        <div class="flex flex-wrap items-center gap-3">
+          <p id="list-message" role="status" class="min-h-5 text-sm font-medium text-brand-600 dark:text-brand-400"></p>
+          <div id="list-undo" class="empty:hidden"></div>
+        </div>
         {% include "lists/_items.html" %}
+
+        <details class="rounded-2xl border border-zinc-200/85 bg-white/85 p-5 shadow-xs backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-900/65">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            <span class="inline-flex items-center gap-2">
+              <svg class="h-4 w-4 text-brand-600 dark:text-brand-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+              {% translate "Bulk import (Letterboxd CSV, IMDb IDs, or titles)" %}
+            </span>
+            <span class="text-xs font-medium text-zinc-500 dark:text-zinc-400">{% translate "Up to 100 per import" %}</span>
+          </summary>
+          <div class="mt-4 space-y-4 border-t border-zinc-200/70 pt-4 dark:border-white/[0.08]">
+            <p class="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              {% translate "Upload a Letterboxd / IMDb CSV export, or paste one movie per line (IMDb IDs like tt0095016, TMDB IDs, or Title (Year))." %}
+            </p>
+            <form method="post"
+                  action="{% url 'lists:item_import' short_id=list.short_id %}"
+                  enctype="multipart/form-data"
+                  hx-post="{% url 'lists:item_import' short_id=list.short_id %}"
+                  hx-encoding="multipart/form-data"
+                  hx-target="#import-status"
+                  hx-swap="outerHTML"
+                  class="space-y-3">
+              {% csrf_token %}
+              <div class="space-y-1">
+                <label for="import-csv-file" class="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">{% translate "CSV file (optional, max 512 KB)" %}</label>
+                <input id="import-csv-file" type="file" name="csv_file" accept=".csv,text/csv" class="block w-full text-xs text-zinc-600 file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-brand-500/10 file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-600 hover:file:text-white dark:text-zinc-400 dark:file:text-brand-300">
+              </div>
+              <div class="space-y-1">
+                <label for="import-raw-lines" class="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">{% translate "Or paste IMDb IDs / titles (one per line)" %}</label>
+                <textarea id="import-raw-lines"
+                          name="raw_lines"
+                          rows="4"
+                          placeholder="tt0095016 · Die Hard (1988) · Elf (2003)"
+                          class="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 font-mono text-xs text-zinc-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70 dark:text-zinc-100"></textarea>
+              </div>
+              <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">
+                {% translate "Start import" %}
+              </button>
+            </form>
+            {% include "lists/_import_status.html" with job=latest_import %}
+          </div>
+        </details>
       </section>
     {% endblock editor %}
-    <section class="space-y-4" aria-labelledby="details-heading">
-      <h2 id="details-heading" class="text-lg font-semibold">{% translate "Details" %}</h2>
-      <form method="post" class="max-w-xl space-y-4">
-        {% csrf_token %}
-        {% include "lists/_fields.html" %}
-        <button type="submit" class="rounded bg-brand-600 px-4 py-2 text-white hover:bg-brand-700">{% translate "Save" %}</button>
-      </form>
-    </section>
-    {% if list.visibility == "unlisted" %}
-      <section class="space-y-2">
-        {% include "lists/_share.html" %}
-        <form method="post" action="{% url 'lists:regenerate_token' slug=list.slug short_id=list.short_id %}">
+
+    <div class="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <section class="space-y-5 rounded-2xl border border-zinc-200/85 bg-white/90 p-6 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-zinc-900/70" aria-labelledby="details-heading">
+        <h2 id="details-heading" class="text-lg font-bold tracking-tight">{% translate "Details" %}</h2>
+        <form method="post" class="space-y-5">
           {% csrf_token %}
-          <button type="submit" class="text-sm text-brand-600 hover:underline">{% translate "Get a new link (the old one stops working)" %}</button>
+          {% include "lists/_fields.html" %}
+          {% if cover_choices %}
+            <div class="space-y-1.5">
+              <label for="id_cover_poster" class="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">{% translate "Header backdrop poster" %}</label>
+              <select id="id_cover_poster"
+                      name="cover_poster"
+                      class="w-full cursor-pointer rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
+                <option value="">{% translate "None (gradient accent only)" %}</option>
+                {% for opt in cover_choices %}
+                  <option value="{{ opt.poster_id }}"{% if list.cover_poster_id == opt.poster_id %} selected{% endif %}>{{ opt.title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+          <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Save" %}</button>
         </form>
       </section>
-    {% endif %}
-    <section class="space-y-2 border-t border-zinc-200 pt-6 dark:border-zinc-800" aria-labelledby="delete-heading">
-      <h2 id="delete-heading" class="text-lg font-semibold">{% translate "Delete list" %}</h2>
-      <form method="post" action="{% url 'lists:delete' slug=list.slug short_id=list.short_id %}" class="space-y-2">
-        {% csrf_token %}
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" required> {% translate "Yes, delete this list and everything in it" %}</label>
-        <button type="submit" class="rounded border border-red-600 px-3 py-1 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950">{% translate "Delete" %}</button>
-      </form>
-    </section>
+
+      <div class="space-y-6">
+        {% if list.visibility == "unlisted" %}
+          <section class="space-y-3">
+            {% include "lists/_share.html" %}
+            <form method="post" action="{% url 'lists:regenerate_token' slug=list.slug short_id=list.short_id %}">
+              {% csrf_token %}
+              <button type="submit" class="cursor-pointer text-xs font-medium text-brand-600 transition hover:underline dark:text-brand-400">{% translate "Get a new link (the old one stops working)" %}</button>
+            </form>
+          </section>
+        {% endif %}
+
+        <section class="space-y-4 rounded-2xl border border-red-200/90 bg-red-50/50 p-6 dark:border-red-500/25 dark:bg-red-950/25" aria-labelledby="delete-heading">
+          <div class="space-y-1">
+            <h2 id="delete-heading" class="text-base font-bold text-red-900 dark:text-red-200">{% translate "Delete list" %}</h2>
+            <p class="text-xs text-red-800/80 dark:text-red-300/80">{% translate "This permanently removes the list and its notes." %}</p>
+          </div>
+          <form method="post" action="{% url 'lists:delete' slug=list.slug short_id=list.short_id %}" class="space-y-3">
+            {% csrf_token %}
+            <label class="flex items-start gap-2.5 text-sm text-red-950 dark:text-red-200">
+              <input type="checkbox" name="confirm" value="yes" required class="mt-1 h-4 w-4 rounded border-red-400 accent-red-600">
+              <span>{% translate "Yes, delete this list and everything in it" %}</span>
+            </label>
+            <button type="submit" class="cursor-pointer rounded-full border border-red-600/50 bg-red-600/10 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-600 hover:text-white dark:text-red-300 dark:hover:bg-red-600 dark:hover:text-white">{% translate "Delete" %}</button>
+          </form>
+        </section>
+      </div>
+    </div>
   </div>
 {% endblock main %}
 {% block scripts %}
