@@ -1,5 +1,6 @@
 from typing import Any
 
+from allauth.mfa.webauthn.forms import AddWebAuthnForm
 from django import forms
 from django.http import HttpRequest
 from django.urls import reverse
@@ -41,3 +42,17 @@ class ConsentSignupForm(ConsentFieldsMixin):
 
 class ConsentForm(ConsentFieldsMixin):
     """Re-acceptance after the policy version changes."""
+
+
+class AddPasskeyForm(AddWebAuthnForm):
+    """allauth calls a key you can sign in with "passwordless"; we call it a passkey, and
+    offer that by default (a key used only as a second factor is the exception here)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        field = self.fields["passwordless"]
+        field.label = _("Use as a passkey")
+        field.help_text = _(
+            "Sign in with just this device or key, unlocked with your fingerprint, face or PIN."
+        )
+        field.initial = True

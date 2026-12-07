@@ -19,8 +19,12 @@ from thelist.accounts.models import AdminAllowlistEntry, User
 
 
 @receiver(user_logged_in)
-def _on_login(sender: Any, user: Any, **kwargs: Any) -> None:
+def _on_login(sender: Any, user: Any, request: Any = None, **kwargs: Any) -> None:
     sync_staff_flags(user)
+    sociallogin = kwargs.get("sociallogin")
+    if request is not None and sociallogin is not None and sociallogin.account.provider == "google":
+        email = sociallogin.account.extra_data.get("email") or user.email
+        request.google_hint_to_set = str(email).lower()  # LoginHintMiddleware stores it
 
 
 @receiver(mfa_signals.authenticator_added)

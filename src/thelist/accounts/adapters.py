@@ -17,6 +17,8 @@ from thelist.accounts.models import User
 from thelist.core import crypto
 from thelist.core.ratelimit import client_ip
 
+QUIET_MESSAGES = {"account/messages/logged_in.txt", "account/messages/logged_out.txt"}
+
 LAST_METHOD_MESSAGE = _(
     "Add another sign-in method (a passkey or another provider) before removing this one."
 )
@@ -32,6 +34,20 @@ class AccountAdapter(DefaultAccountAdapter):
         """allauth's own rate limits key on the same client address as ours (behind Caddy
         and any front proxy), not on Caddy's address."""
         return client_ip(request)
+
+    def add_message(
+        self,
+        request: HttpRequest,
+        level: int,
+        message_template: str | None = None,
+        message_context: dict[str, Any] | None = None,
+        extra_tags: str = "",
+        message: str | None = None,
+    ) -> None:
+        """Signing in or out is visible in the header; no banner for it."""
+        if message_template in QUIET_MESSAGES:
+            return
+        super().add_message(request, level, message_template, message_context, extra_tags, message)
 
 
 class SocialAccountAdapter(DefaultSocialAccountAdapter):

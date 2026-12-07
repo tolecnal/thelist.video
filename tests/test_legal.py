@@ -35,7 +35,7 @@ def test_privacy_names_controller_authority_and_processors(settings) -> None:
         "complain",
         "90 days",
         "30 days",
-        "strictly necessary",
+        "no analytics, advertising or tracking cookies",
     ):
         assert needle in html, needle
 
@@ -49,7 +49,7 @@ def test_terms_mention_age_and_moderation() -> None:
 def test_pages_show_policy_version(settings) -> None:
     for url in ("/privacy/", "/terms/"):
         assert f"Version {settings.POLICY_VERSION}" in _text(url)
-    assert settings.POLICY_VERSION == "2026-12-07"
+    assert settings.POLICY_VERSION == "2026-12-07.2"
 
 
 def test_new_policy_version_prompts_reacceptance(make_user) -> None:

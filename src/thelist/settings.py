@@ -113,6 +113,8 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "thelist.accounts.middleware.PolicyGateMiddleware",
     "thelist.accounts.middleware.SuspendedUserMiddleware",
+    "thelist.accounts.middleware.SessionRenewalMiddleware",
+    "thelist.accounts.middleware.LoginHintMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -245,11 +247,11 @@ ADMIN_EMAILS: list[str] = [
 # Authentication (spec §8): Google, GitHub and passkeys. No passwords anywhere.
 AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
 LOGIN_URL = "/accounts/login/"
-LOGIN_REDIRECT_URL = "/accounts/"
+LOGIN_REDIRECT_URL = "/"  # or ?next=, the page the user came from
 ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
-POLICY_VERSION = "2026-12-07"
+POLICY_VERSION = "2026-12-07.2"
 SITE_URL = env.str("SITE_URL", default="https://thelist.video")
 LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.video")
 ACCOUNT_LOGIN_METHODS = {"email"}
@@ -293,6 +295,7 @@ SOCIALACCOUNT_PROVIDERS: dict[str, dict[str, Any]] = {
 }
 
 MFA_ADAPTER = "thelist.accounts.adapters.MFAAdapter"
+MFA_FORMS = {"add_webauthn": "thelist.accounts.forms.AddPasskeyForm"}
 MFA_SUPPORTED_TYPES = ["webauthn", "totp", "recovery_codes"]
 MFA_PASSKEY_LOGIN_ENABLED = True
 MFA_PASSKEY_SIGNUP_ENABLED = True
@@ -310,6 +313,9 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 SESSION_COOKIE_HTTPONLY = True
+# Stay signed in for 30 days after the last visit: SessionRenewalMiddleware saves the
+# session (and so pushes its expiry forward) at most once a day.
+SESSION_COOKIE_AGE = 30 * 24 * 3600
 X_FRAME_OPTIONS = "DENY"
 # Starting a social sign-in POSTs to us and is answered with a redirect to the provider;
 # browsers apply form-action to that redirect too, so each configured provider is allowed.

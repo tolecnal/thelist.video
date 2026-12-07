@@ -1,6 +1,10 @@
 from collections.abc import Callable
+from datetime import date
 from urllib.parse import urlencode
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 
@@ -78,3 +82,61 @@ class SuspendedUserMiddleware:
                 return response
             return HttpResponseRedirect(target)
         return self.get_response(request)
+
+
+class SessionRenewalMiddleware:
+    """Keep a signed-in user's session alive for SESSION_COOKIE_AGE after their last visit.
+
+    Saving the session renews its expiry; marking it once a day avoids a write per request.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            today = date.today().isoformat()
+            if request.session.get("renewed_on") != today:
+                request.session["renewed_on"] = today
+        return self.get_response(request)
+
+
+GOOGLE_HINT_COOKIE = "google_hint"
+GOOGLE_HINT_MAX_AGE = 365 * 24 * 3600
+
+
+def _valid_email(value: str) -> str:
+    try:
+        validate_email(value)
+    except ValidationError:
+        return ""
+    return value
+
+
+class LoginHintMiddleware:
+    """Remember which Google account signed in on this device, so the next Google sign-in
+    can ask Google to pre-select it (login_hint) instead of showing the account chooser.
+
+    The address stays on this device and goes only to Google, which already knows it.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        request.google_hint = _valid_email(  # type: ignore[attr-defined]
+            request.COOKIES.get(GOOGLE_HINT_COOKIE, "")
+        )
+        response = self.get_response(request)
+        new = _valid_email(getattr(request, "google_hint_to_set", ""))
+        if new:
+            response.set_cookie(
+                GOOGLE_HINT_COOKIE,
+                new,
+                max_age=GOOGLE_HINT_MAX_AGE,
+                secure=settings.SESSION_COOKIE_SECURE,
+                httponly=True,
+                samesite="Lax",
+            )
+        return response

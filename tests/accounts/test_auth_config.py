@@ -68,7 +68,7 @@ def test_auth_pages_keep_strict_csp(client) -> None:
 @pytest.mark.django_db
 def test_header_shows_sign_in_for_anonymous(client) -> None:
     html = client.get("/about/").content.decode()
-    assert 'href="/accounts/login/"' in html
+    assert 'href="/accounts/login/?next=/about/"' in html
 
 
 def test_form_action_allows_configured_provider_redirects() -> None:
