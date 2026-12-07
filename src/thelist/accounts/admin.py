@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING, Any
 
+from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.helpers import ActionForm
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import QuerySet
 from django.http import Http404, HttpRequest, HttpResponse
@@ -30,8 +32,18 @@ class SuspendedFilter(admin.SimpleListFilter):
         return queryset
 
 
+class ModerationActionForm(ActionForm):
+    reason = forms.CharField(
+        required=False,
+        max_length=500,
+        label="Reason (sent to the user)",
+        widget=forms.TextInput(attrs={"size": 40}),
+    )
+
+
 @admin.register(User)
 class UserAdmin(_UserAdminBase):
+    action_form = ModerationActionForm
     ordering = ("email",)
     search_fields = ("email", "display_name")
     list_display = ("email", "display_name", "is_staff", "suspended_at", "date_joined")
@@ -56,11 +68,15 @@ class UserAdmin(_UserAdminBase):
         urls = [u for u in super().get_urls() if "password" not in str(u.pattern)]
         return [path("<id>/password/", no_passwords), *urls]
 
-    @admin.action(description="Suspend selected users")
+    @admin.action(description="Suspend selected users (enter a reason)")
     def suspend_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
+        reason = request.POST.get("reason", "").strip()
+        if not reason:
+            messages.error(request, "Enter a reason: it is sent to the user.")
+            return
         for user in queryset.filter(suspended_at__isnull=True):
-            suspend_user(user, "Suspended by moderator")
-            self.log_change(request, user, "Suspended by moderator")
+            suspend_user(user, reason)
+            self.log_change(request, user, f"Suspended: {reason}")
         messages.success(request, "Users suspended.")
 
     @admin.action(description="Unsuspend selected users")

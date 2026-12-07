@@ -155,3 +155,43 @@ def test_prune_tmdb_calls_keeps_2_days() -> None:
     TmdbCall.objects.filter(pk=new.pk).update(created_at=timezone.now() - timedelta(days=1))
     prune_tmdb_calls(timestamp=0)
     assert list(TmdbCall.objects.values_list("pk", flat=True)) == [new.pk]
+
+
+def test_metrics_skip_while_valkey_down(monkeypatch) -> None:
+    attempts: list[int] = []
+
+    def boom():  # type: ignore[no-untyped-def]
+        attempts.append(1)
+        raise ConnectionError("valkey down")
+
+    monkeypatch.setattr(metrics, "_valkey", boom)
+    monkeypatch.setattr(metrics, "_paused_until", 0.0)
+    metrics.record("a", "GET", 200, 1)
+    metrics.record("a", "GET", 200, 1)
+    assert len(attempts) == 1  # the second call doesn't wait on a dead server
+
+
+def test_metrics_resume_after_pause(monkeypatch) -> None:
+    attempts: list[int] = []
+    now = [1000.0]
+
+    def boom():  # type: ignore[no-untyped-def]
+        attempts.append(1)
+        raise ConnectionError("valkey down")
+
+    monkeypatch.setattr(metrics, "_valkey", boom)
+    monkeypatch.setattr(metrics, "_paused_until", 0.0)
+    monkeypatch.setattr(metrics.time, "monotonic", lambda: now[0])
+    metrics.record("a", "GET", 200, 1)
+    now[0] += 29
+    metrics.record("a", "GET", 200, 1)
+    assert len(attempts) == 1
+    now[0] += 2  # past the 30 s pause
+    metrics.record("a", "GET", 200, 1)
+    assert len(attempts) == 2
+
+
+def test_rollup_has_run_lock() -> None:
+    from thelist.core.tasks import rollup_metrics
+
+    assert rollup_metrics.lock == "core.rollup_metrics"

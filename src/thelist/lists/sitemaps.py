@@ -22,7 +22,12 @@ class MovieSitemap(Sitemap):  # type: ignore[type-arg]
     def items(self) -> QuerySet[Movie]:
         return (
             Movie.objects.visible()
-            .filter(list_items__list__visibility=MovieList.Visibility.PUBLIC)
+            # One filter() call: all three conditions apply to the same list.
+            .filter(
+                list_items__list__visibility=MovieList.Visibility.PUBLIC,
+                list_items__list__hidden_at__isnull=True,
+                list_items__list__owner__suspended_at__isnull=True,
+            )
             .distinct()
             .order_by("pk")
         )

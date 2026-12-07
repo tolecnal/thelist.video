@@ -158,3 +158,11 @@ def make_list(db):  # type: ignore[no-untyped-def]
         return lst
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _metrics_not_paused() -> None:
+    """The metrics pause after a Valkey failure is per process: don't let it leak."""
+    from thelist.core import metrics
+
+    metrics._paused_until = 0.0

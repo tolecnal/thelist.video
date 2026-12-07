@@ -13,7 +13,7 @@ from django.utils import timezone
 from thelist.accounts.models import User
 from thelist.lists.access import can_have_preview
 from thelist.lists.models import MovieList, Report
-from thelist.lists.tasks import delete_og
+from thelist.lists.tasks import delete_og_many
 
 
 def delete_account(user: User) -> None:
@@ -24,16 +24,10 @@ def delete_account(user: User) -> None:
     before the delete and once after commit, in case a render finished in between.
     """
     lists = list(MovieList.objects.filter(owner=user))
-    for lst in lists:
-        delete_og(lst)
+    delete_og_many(lists)
     with transaction.atomic():
         user.delete()
-
-        def _sweep() -> None:
-            for lst in lists:
-                delete_og(lst)
-
-        transaction.on_commit(_sweep)
+        transaction.on_commit(lambda: delete_og_many(lists))
 
 
 def _iso(value: datetime | None) -> str | None:

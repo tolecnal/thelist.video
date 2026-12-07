@@ -10,11 +10,12 @@ from django.db import transaction
 from django.db.models import QuerySet
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
+from django.utils.translation import gettext as _
 
 from thelist.accounts.models import User
 from thelist.lists.models import MovieList, Report
-from thelist.lists.tasks import delete_og, queue_og
+from thelist.lists.tasks import delete_og, delete_og_many, queue_og
 
 
 def hide_list(lst: MovieList, reason: str) -> None:
@@ -50,17 +51,18 @@ def _notify(user: User, subject: str, template: str, reason: str = "") -> None:
     transaction.on_commit(lambda: send_mail(subject, body, None, [user.email]))
 
 
+def _site_language() -> translation.override:
+    """Emails go out in the site's language, not in the moderator's admin language."""
+    return translation.override(settings.LANGUAGE_CODE)
+
+
 def suspend_user(user: User, reason: str) -> None:
     user.suspended_at, user.suspension_reason = timezone.now(), reason[:500]
     user.save(update_fields=["suspended_at", "suspension_reason"])
-    for lst in MovieList.objects.filter(owner=user):
-        delete_og(lst)
-    _notify(
-        user,
-        "Your thelist.movie account has been suspended",
-        "accounts/email/suspended.txt",
-        reason,
-    )
+    delete_og_many(list(MovieList.objects.filter(owner=user)))
+    with _site_language():
+        subject = _("Your thelist.movie account has been suspended")
+        _notify(user, subject, "accounts/email/suspended.txt", reason)
 
 
 def unsuspend_user(user: User) -> None:
@@ -68,4 +70,6 @@ def unsuspend_user(user: User) -> None:
     user.save(update_fields=["suspended_at", "suspension_reason"])
     for lst in MovieList.objects.select_related("owner").filter(owner=user):
         queue_og(lst)
-    _notify(user, "Your thelist.movie account has been restored", "accounts/email/restored.txt")
+    with _site_language():
+        subject = _("Your thelist.movie account has been restored")
+        _notify(user, subject, "accounts/email/restored.txt")

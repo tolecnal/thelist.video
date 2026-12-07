@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+from collections.abc import Sequence
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -23,19 +24,30 @@ def _remove_file(name: str) -> None:
 
 
 def delete_og(lst: MovieList) -> None:
-    """Remove every preview image of the list now (private and deleted lists have none).
+    """Remove every preview image of the list now (private and deleted lists have none)."""
+    delete_og_many([lst])
+
+
+def delete_og_many(lists: Sequence[MovieList]) -> None:
+    """Remove every preview image of these lists, listing the og/ directory only once.
 
     Goes by file name prefix, not ``lst.og_image``: a render that raced this request may
     have written a newer file than the one this instance knows about.
     """
+    if not lists:
+        return
+    prefixes = tuple(f"{lst.short_id}-" for lst in lists)
     files: list[str] = []
     with contextlib.suppress(FileNotFoundError, NotADirectoryError):
         _, files = default_storage.listdir("og")
     for name in files:
-        if name.startswith(f"{lst.short_id}-"):
+        if name.startswith(prefixes):
             _remove_file(f"og/{name}")
-    MovieList.objects.filter(pk=lst.pk).update(og_image="", og_hash="")
-    lst.og_image = lst.og_hash = ""
+    MovieList.objects.filter(pk__in=[lst.pk for lst in lists if lst.pk]).update(
+        og_image="", og_hash=""
+    )
+    for lst in lists:
+        lst.og_image = lst.og_hash = ""
 
 
 def queue_og(lst: MovieList) -> None:

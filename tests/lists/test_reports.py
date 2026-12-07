@@ -151,9 +151,49 @@ def test_admin_suspend_action_calls_suspend_user(owner, admin_client, monkeypatc
         accounts_admin, "suspend_user", lambda user, reason: calls.append((user.pk, reason))
     )
     admin_client.post(
-        "/admin/accounts/user/", {"action": "suspend_users", "_selected_action": [owner.pk]}
+        "/admin/accounts/user/",
+        {"action": "suspend_users", "_selected_action": [owner.pk], "reason": "Spam lists"},
     )
-    assert calls == [(owner.pk, "Suspended by moderator")]
+    assert calls == [(owner.pk, "Spam lists")]
+
+
+def test_suspend_requires_reason(owner, admin_client, mailoutbox) -> None:
+    r = admin_client.post(
+        "/admin/accounts/user/",
+        {"action": "suspend_users", "_selected_action": [owner.pk], "reason": "  "},
+        follow=True,
+    )
+    owner.refresh_from_db()
+    assert owner.suspended_at is None
+    assert "Enter a reason" in r.content.decode()
+
+
+def test_suspend_reason_reaches_email(
+    owner, admin_client, mailoutbox, django_capture_on_commit_callbacks
+) -> None:
+    with django_capture_on_commit_callbacks(execute=True):
+        admin_client.post(
+            "/admin/accounts/user/",
+            {"action": "suspend_users", "_selected_action": [owner.pk], "reason": "Spam lists"},
+        )
+    [msg] = mailoutbox
+    assert "Reason: Spam lists" in msg.body
+
+
+def test_dismiss_logs_only_open_reports(
+    owner, reporter, make_user, make_list, admin_client
+) -> None:
+    lst = make_list(owner)
+    _report(_as(reporter), lst)
+    _report(_as(make_user("r2@example.com")), lst)
+    done, still_open = Report.objects.order_by("pk")
+    moderation.dismiss_reports(Report.objects.filter(pk=done.pk))
+    LogEntry.objects.all().delete()
+    admin_client.post(
+        "/admin/lists/report/?resolved=all",  # the "All" filter shows resolved ones too
+        {"action": "dismiss_reports", "_selected_action": [done.pk, still_open.pk]},
+    )
+    assert list(LogEntry.objects.values_list("object_id", flat=True)) == [str(still_open.pk)]
 
 
 def test_admin_unsuspend_action(owner, admin_client) -> None:

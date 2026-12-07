@@ -26,6 +26,8 @@ KEY_TTL = 3600
 SKIP_PREFIXES = ("/static/", "/media/", "/healthz", "/readyz")
 TMDB_WINDOW = timedelta(days=2)
 _last_warning = 0.0
+PAUSE_SECONDS = 30
+_paused_until = 0.0  # after a failure, skip recording for a while (time.monotonic)
 
 
 def _valkey() -> Any:
@@ -45,6 +47,10 @@ def _warn(exc: Exception) -> None:
 
 
 def record(key: str, method: str, status: int, ms: int, at: datetime | None = None) -> None:
+    """Count one request. While Valkey is down, requests don't each wait to find out."""
+    global _paused_until
+    if time.monotonic() < _paused_until:
+        return
     name = PREFIX + _stamp(at or timezone.now())
     try:
         pipe = _valkey().pipeline()
@@ -52,6 +58,7 @@ def record(key: str, method: str, status: int, ms: int, at: datetime | None = No
         pipe.expire(name, KEY_TTL)
         pipe.execute()
     except Exception as exc:
+        _paused_until = time.monotonic() + PAUSE_SECONDS
         _warn(exc)
 
 

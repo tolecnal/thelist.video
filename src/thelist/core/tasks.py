@@ -28,7 +28,10 @@ METRICS_RETENTION = timedelta(days=90)
 
 
 @app.periodic(cron="* * * * *")
-@app.task(name="core.rollup_metrics", queueing_lock="core.rollup_metrics")
+# lock: a slow run must finish before the next minute's run starts, not overlap it.
+@app.task(
+    name="core.rollup_metrics", queueing_lock="core.rollup_metrics", lock="core.rollup_metrics"
+)
 def rollup_metrics(timestamp: int) -> None:
     current = timezone.now().replace(second=0, microsecond=0)
     metrics.rollup_requests(current)
