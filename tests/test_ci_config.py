@@ -154,6 +154,6 @@ def test_backup_image_takes_restic_from_release_and_upgrades_packages() -> None:
 
 def test_caddy_trusts_configured_proxies() -> None:
     caddyfile = (ROOT / "docker/Caddyfile").read_text()
-    assert "trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}" in caddyfile
+    assert "trusted_proxies static {$FRONT_PROXY_CIDRS:127.0.0.1/32}" in caddyfile
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
-    assert "CADDY_TRUSTED_PROXIES" in compose["services"]["caddy"]["environment"]
+    assert "FRONT_PROXY_CIDRS" in compose["services"]["caddy"]["environment"]

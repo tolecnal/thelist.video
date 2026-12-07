@@ -2,13 +2,13 @@
 # like "myhost" get certificates from Caddy's own CA instead of failing public ACME.
 # CADDY_DEFAULT_SNI: the certificate for clients that send no server name, which is what
 # browsers do when you browse to an IP address. Set it to the IP you use.
-# CADDY_TRUSTED_PROXIES: space-separated CIDRs of a proxy in front of Caddy (such as Nginx
+# FRONT_PROXY_CIDRS: space-separated CIDRs of a proxy in front of Caddy (such as Nginx
 # Proxy Manager), whose X-Forwarded-* headers Caddy then passes on. The default trusts nobody.
 {
 	{$CADDY_GLOBAL_OPTIONS}
 	default_sni {$CADDY_DEFAULT_SNI:localhost}
 	servers {
-		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies static {$FRONT_PROXY_CIDRS:127.0.0.1/32}
 	}
 }
 

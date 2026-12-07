@@ -15,6 +15,7 @@ from django.utils.translation import gettext_lazy as _
 
 from thelist.accounts.models import User
 from thelist.core import crypto
+from thelist.core.ratelimit import client_ip
 
 LAST_METHOD_MESSAGE = _(
     "Add another sign-in method (a passkey or another provider) before removing this one."
@@ -27,7 +28,10 @@ def _has_passkey(user_id: int) -> bool:
 
 
 class AccountAdapter(DefaultAccountAdapter):
-    pass
+    def get_client_ip(self, request: HttpRequest) -> str:
+        """allauth's own rate limits key on the same client address as ours (behind Caddy
+        and any front proxy), not on Caddy's address."""
+        return client_ip(request)
 
 
 class SocialAccountAdapter(DefaultSocialAccountAdapter):

@@ -10,6 +10,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -63,11 +64,18 @@ if not TMDB_READ_TOKEN and not DEBUG:
         "Set the TMDB_READ_TOKEN environment variable (or TMDB_READ_TOKEN_FILE)."
     )
 
-# Proxies whose X-Forwarded-For we believe (Caddy on the compose network).
+# Proxies whose X-Forwarded-For we believe (Caddy on the compose network): REMOTE_ADDR only.
 TRUSTED_PROXIES = [
     ipaddress.ip_network(c.strip())
     for c in env.str("TRUSTED_PROXY_CIDRS", default="127.0.0.1/32,172.16.0.0/12").split(",")
     if c.strip()
+]
+# A proxy in front of Caddy (such as Nginx Proxy Manager). Its address is the only one skipped
+# inside X-Forwarded-For. Space- or comma-separated; Caddy reads the same variable.
+FRONT_PROXIES = [
+    ipaddress.ip_network(c)
+    for c in re.split(r"[\s,]+", env.str("FRONT_PROXY_CIDRS", default=""))
+    if c
 ]
 
 INSTALLED_APPS = [

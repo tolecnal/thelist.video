@@ -118,10 +118,8 @@ NPM = "192.168.126.10"
 def behind_npm(settings):  # type: ignore[no-untyped-def]
     import ipaddress
 
-    settings.TRUSTED_PROXIES = [
-        ipaddress.ip_network("172.16.0.0/12"),
-        ipaddress.ip_network(f"{NPM}/32"),
-    ]
+    settings.TRUSTED_PROXIES = [ipaddress.ip_network("172.16.0.0/12")]
+    settings.FRONT_PROXIES = [ipaddress.ip_network(f"{NPM}/32")]
 
 
 def test_npm_hop_skipped(behind_npm) -> None:  # type: ignore[no-untyped-def]
@@ -137,3 +135,32 @@ def test_spoofed_left_entries_ignored(behind_npm) -> None:  # type: ignore[no-un
 def test_all_trusted_falls_back_to_leftmost(behind_npm) -> None:  # type: ignore[no-untyped-def]
     r = _req("172.18.0.5", **{"X-Forwarded-For": NPM})
     assert rl.client_ip(r) == NPM
+
+
+def test_client_forged_hop_in_compose_range_not_skipped(behind_npm) -> None:  # type: ignore[no-untyped-def]
+    # NPM appended 172.18.0.1 (say, a Docker gateway); left of it is the client's own text.
+    r = _req("172.18.0.5", **{"X-Forwarded-For": f"1.2.3.4, 172.18.0.1, {NPM}"})
+    assert rl.client_ip(r) == "172.18.0.1"
+
+
+def test_forged_hop_without_front_proxy_not_skipped(settings) -> None:  # type: ignore[no-untyped-def]
+    settings.FRONT_PROXIES = []
+    r = _req("172.18.0.5", **{"X-Forwarded-For": "1.2.3.4, 172.31.1.1"})
+    assert rl.client_ip(r) == "172.31.1.1"
+
+
+def test_private_client_from_forwarded_header_is_logged(behind_npm, caplog) -> None:  # type: ignore[no-untyped-def]
+    rl._warned_private.clear()
+    r = _req("172.18.0.5", **{"X-Forwarded-For": "192.168.126.99"})
+    with caplog.at_level("WARNING"):
+        assert rl.client_ip(r) == "192.168.126.99"
+        rl.client_ip(r)
+    msgs = [m for m in caplog.messages if "FRONT_PROXY_CIDRS" in m]
+    assert len(msgs) == 1
+
+
+def test_allauth_uses_same_client_ip(behind_npm) -> None:  # type: ignore[no-untyped-def]
+    from allauth.account.adapter import get_adapter
+
+    r = _req("172.18.0.5", **{"X-Forwarded-For": f"203.0.113.9, {NPM}"})
+    assert get_adapter(r).get_client_ip(r) == "203.0.113.9"
