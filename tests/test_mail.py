@@ -170,3 +170,33 @@ def test_signup_survives_mail_provider_down(procrastinate_app, settings, client)
     _run(procrastinate_app)
     [job] = _mail_jobs(procrastinate_app)
     assert job["status"] == "todo" and job["attempts"] == 1
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        __import__("smtplib").SMTPSenderRefused(451, b"try later", "from@example.com"),
+        __import__("smtplib").SMTPRecipientsRefused({"a@example.com": (421, b"throttled")}),
+        __import__("smtplib").SMTPRecipientsRefused(
+            {"a@example.com": (550, b"no such user"), "b@example.com": (450, b"greylisted")}
+        ),
+    ],
+)
+def test_temporary_smtp_refusal_is_retried(exc) -> None:  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+
+    from thelist.mail.tasks import deliver_email
+
+    job = SimpleNamespace(attempts=0)
+    assert deliver_email.retry_strategy.get_retry_decision(exception=exc, job=job) is not None
+
+
+def test_permanent_smtp_sender_refusal_not_retried() -> None:
+    from smtplib import SMTPSenderRefused
+    from types import SimpleNamespace
+
+    from thelist.mail.tasks import deliver_email
+
+    exc = SMTPSenderRefused(553, b"sender rejected", "from@example.com")
+    job = SimpleNamespace(attempts=0)
+    assert deliver_email.retry_strategy.get_retry_decision(exception=exc, job=job) is None

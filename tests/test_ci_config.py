@@ -98,3 +98,12 @@ def test_backup_image_built_and_scanned() -> None:
         line.replace("$CI_REGISTRY_IMAGE:", "$CI_REGISTRY_IMAGE/backup:")
         for line in ci["trivy"]["script"]
     ]
+
+
+def test_non_uv_jobs_using_selftest_have_database_url() -> None:
+    ci = _ci()
+    for name, job in ci.items():
+        if not isinstance(job, dict) or "script" not in job or job.get("extends") == ".uv":
+            continue
+        if any("selftest.sh" in line for line in job["script"]):
+            assert "DATABASE_URL" in job.get("variables", {}), name

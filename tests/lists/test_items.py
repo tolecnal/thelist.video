@@ -227,3 +227,11 @@ def test_add_unknown_tmdb_id_says_not_found(oc, lst, tmdb_mock) -> None:
     html = unescape(r.content.decode())
     assert "couldn't find that movie on TMDB" in html
     assert "TMDB is busy" not in html
+
+
+def test_note_save_does_not_move_focus_to_poster(oc, owner, make_list, make_movie) -> None:
+    lst = make_list(owner, movies=[make_movie(1)])
+    item = lst.items.get()
+    r = oc.post(f"/lists/{lst.short_id}/items/{item.pk}/note/", {"note": "Hi"}, headers=HX)
+    assert r.status_code == 200
+    assert "data-focus-opener" not in r.content.decode()

@@ -174,9 +174,7 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     _touch(lst)
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
-    # The picker's dialog goes away with the swapped item: send focus back to its opener.
-    context = {"list": lst, "item": item, "editing": True, "focus_poster": True}
-    return render(request, "lists/_item.html", context)
+    return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
 
 
 def _is_id(value: str) -> bool:

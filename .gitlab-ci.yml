@@ -107,6 +107,8 @@ pytest:
 backup-selftest:
   stage: test
   image: postgres:19-alpine
+  variables:
+    DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
   services:
     - name: postgres:19-alpine
       alias: postgres
