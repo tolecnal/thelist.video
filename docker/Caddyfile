@@ -2,9 +2,14 @@
 # like "myhost" get certificates from Caddy's own CA instead of failing public ACME.
 # CADDY_DEFAULT_SNI: the certificate for clients that send no server name, which is what
 # browsers do when you browse to an IP address. Set it to the IP you use.
+# CADDY_TRUSTED_PROXIES: space-separated CIDRs of a proxy in front of Caddy (such as Nginx
+# Proxy Manager), whose X-Forwarded-* headers Caddy then passes on. The default trusts nobody.
 {
 	{$CADDY_GLOBAL_OPTIONS}
 	default_sni {$CADDY_DEFAULT_SNI:localhost}
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+	}
 }
 
 # SITE_ADDRESS: "localhost" for local testing (internal CA), "thelist.video" in production.
@@ -22,7 +27,7 @@
 	}
 
 	handle {
-		# Caddy replaces any client-sent X-Forwarded-* headers with its own.
+		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.
 		reverse_proxy app:8000
 	}
 }

@@ -58,17 +58,27 @@ def _warn_untrusted(remote: str) -> None:
 
 
 def client_ip(request: HttpRequest) -> str:
-    """The client's IP. X-Forwarded-For is believed only from our own proxy (Caddy)."""
+    """The client's IP. X-Forwarded-For is believed only from trusted proxies.
+
+    Each proxy appends the address it got the request from, so the list is read from the
+    right: trusted hops (Caddy, a front proxy such as NPM) are skipped and the first other
+    address is the client. Entries left of it were sent by the client and are ignored.
+    """
     remote = str(request.META.get("REMOTE_ADDR", ""))
     if not _trusted(remote):
         if request.META.get("HTTP_X_FORWARDED_FOR"):
             _warn_untrusted(remote)
         return remote
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
-    try:
-        return str(ipaddress.ip_address(forwarded))
-    except ValueError:
-        return remote
+    hops = [h.strip() for h in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")]
+    hops = [h for h in hops if h]
+    for hop in reversed(hops):
+        try:
+            ip = str(ipaddress.ip_address(hop))
+        except ValueError:
+            return remote
+        if not _trusted(ip):
+            return ip
+    return str(ipaddress.ip_address(hops[0])) if hops else remote
 
 
 def _counts(keys: list[str], window: int) -> list[int]:

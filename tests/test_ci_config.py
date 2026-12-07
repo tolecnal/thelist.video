@@ -121,3 +121,10 @@ def test_backup_image_takes_restic_from_release_and_upgrades_packages() -> None:
     renovate = json.loads((ROOT / "renovate.json").read_text())
     managers = renovate["customManagers"]
     assert any(m.get("depNameTemplate") == "restic/restic" for m in managers)
+
+
+def test_caddy_trusts_configured_proxies() -> None:
+    caddyfile = (ROOT / "docker/Caddyfile").read_text()
+    assert "trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}" in caddyfile
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
+    assert "CADDY_TRUSTED_PROXIES" in compose["services"]["caddy"]["environment"]

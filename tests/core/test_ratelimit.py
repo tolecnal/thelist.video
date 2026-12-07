@@ -109,3 +109,31 @@ def test_ratelimit_methods_filter() -> None:
     assert post().status_code == 200
     assert post().status_code == 200
     assert post().status_code == 429
+
+
+NPM = "192.168.126.10"
+
+
+@pytest.fixture
+def behind_npm(settings):  # type: ignore[no-untyped-def]
+    import ipaddress
+
+    settings.TRUSTED_PROXIES = [
+        ipaddress.ip_network("172.16.0.0/12"),
+        ipaddress.ip_network(f"{NPM}/32"),
+    ]
+
+
+def test_npm_hop_skipped(behind_npm) -> None:  # type: ignore[no-untyped-def]
+    r = _req("172.18.0.5", **{"X-Forwarded-For": f"203.0.113.9, {NPM}"})
+    assert rl.client_ip(r) == "203.0.113.9"
+
+
+def test_spoofed_left_entries_ignored(behind_npm) -> None:  # type: ignore[no-untyped-def]
+    r = _req("172.18.0.5", **{"X-Forwarded-For": f"1.2.3.4, 203.0.113.9, {NPM}"})
+    assert rl.client_ip(r) == "203.0.113.9"
+
+
+def test_all_trusted_falls_back_to_leftmost(behind_npm) -> None:  # type: ignore[no-untyped-def]
+    r = _req("172.18.0.5", **{"X-Forwarded-For": NPM})
+    assert rl.client_ip(r) == NPM

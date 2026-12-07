@@ -168,6 +168,9 @@ The `backup` service takes an encrypted restic backup of the database and media
 every night. Setup, restore steps and the self-test are in
 [docs/ops/backups.md](docs/ops/backups.md).
 
+Behind a front proxy such as Nginx Proxy Manager: see
+[docs/ops/reverse-proxy.md](docs/ops/reverse-proxy.md).
+
 ## Error tracking (optional)
 
 Set `SENTRY_DSN` to send errors to Sentry. It is off by default. When on, no cookies,
