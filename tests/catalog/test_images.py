@@ -284,3 +284,29 @@ def test_new_poster_dir_uses_upload_dir_permissions(settings) -> None:
     images._write_atomic("posters/3/a-92.webp", b"data")
     for d in ("posters", "posters/3"):
         assert stat.S_IMODE(os.stat(default_storage.path(d)).st_mode) == 0o750
+
+
+def _ctx(attempts: int):  # type: ignore[no-untyped-def]
+    from types import SimpleNamespace
+
+    return SimpleNamespace(job=SimpleNamespace(attempts=attempts))
+
+
+def test_tmdb_error_before_last_attempt_retries(poster, tmdb_mock) -> None:
+    from thelist.catalog.tmdb import TmdbError
+
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", status=503, content=b"")
+    with pytest.raises(TmdbError):
+        download_poster(_ctx(0), poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.PENDING
+
+
+def test_tmdb_error_on_last_attempt_marks_failed(poster, tmdb_mock) -> None:
+    from thelist.catalog.tasks import DOWNLOAD_RETRY
+
+    tmdb_mock.add("GET", "/t/p/original/p1.jpg", status=503, content=b"")
+    download_poster(_ctx(DOWNLOAD_RETRY.max_attempts), poster_id=poster.pk)
+    poster.refresh_from_db()
+    assert poster.status == Poster.Status.FAILED
+    assert "503" in poster.error

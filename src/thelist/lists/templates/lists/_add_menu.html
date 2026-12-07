@@ -1,5 +1,9 @@
 {% load i18n %}
-<div class="divide-y divide-zinc-200 dark:divide-zinc-800" role="group" aria-label="{% translate 'Your lists' %}">
+<div class="divide-y divide-zinc-200 dark:divide-zinc-800"
+     role="group"
+     aria-label="{% translate 'Your lists' %}"
+     tabindex="-1"
+     data-add-menu>
   {% for list in lists %}
     {% include "lists/_add_menu_row.html" with in_list=list.in_list %}
   {% empty %}

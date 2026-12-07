@@ -36,7 +36,9 @@ summary="$(restic backup --json --host "$HOST" --tag db --stdin-filename db.dump
 db_bytes="$(printf '%s' "$summary" | grep -o '"total_bytes_processed":[0-9]*' | cut -d: -f2)"
 
 mkdir -p "$MEDIA_DIR"
-restic backup --host "$HOST" --tag media "$MEDIA_DIR" > /dev/null 2>>"$ERR"
+# media/thumbs holds search thumbnails: a cache, fetched again from TMDB on demand.
+restic backup --host "$HOST" --tag media --exclude "$MEDIA_DIR/thumbs" "$MEDIA_DIR" \
+  > /dev/null 2>>"$ERR"
 
 # One snapshot per day for 30 days (the privacy policy promises 30), grouped by tag
 # only, so snapshots made under another hostname age out too. Two --tag flags mean

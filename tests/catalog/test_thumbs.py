@@ -137,3 +137,41 @@ def test_add_results_show_thumbs(client, make_user, make_list, tmdb_mock) -> Non
     client.force_login(owner)
     html = client.get(f"/lists/{lst.short_id}/search/?q=matrix").content.decode()
     assert '<img src="/media/thumbs/603.webp"' in html
+
+
+def test_thumb_path_rejects_trailing_newline(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    calls = []
+    monkeypatch.setattr(tasks.tmdb, "get_client", lambda **kw: calls.append(kw))
+    tasks.fetch_thumb(tmdb_id=603, poster_path="/p1.jpg\n")
+    assert calls == []
+
+
+def test_failed_thumb_not_requeued(client, user, tmdb_mock, procrastinate_app) -> None:  # type: ignore[no-untyped-def]
+    tmdb_mock.add("GET", "/t/p/w154/p1.jpg", status=404, content=b"")
+    tasks.fetch_thumb(tmdb_id=603, poster_path="/p1.jpg")
+    tmdb_mock.add("GET", "/3/search/movie", json=RESULTS)
+    client.force_login(user)
+    html = client.get("/movies/search/?q=matrix").content.decode()
+    assert _thumb_jobs(procrastinate_app) == []
+    assert "/movies/thumbs/603/" not in html
+
+
+def test_known_movie_failed_poster_gets_thumb(
+    client, user, tmdb_mock, make_movie, procrastinate_app
+) -> None:  # type: ignore[no-untyped-def]
+    from thelist.catalog.models import Poster
+
+    movie = make_movie(603)
+    Poster.objects.filter(pk=movie.default_poster_id).update(status=Poster.Status.FAILED)
+    tmdb_mock.add("GET", "/3/search/movie", json=RESULTS)
+    client.force_login(user)
+    html = client.get("/movies/search/?q=matrix").content.decode()
+    assert len(_thumb_jobs(procrastinate_app)) == 1
+    assert "/movies/thumbs/603/" in html
+
+
+def test_thumb_poll_stops_once_failed(client) -> None:  # type: ignore[no-untyped-def]
+    from thelist.catalog.thumbs import mark_thumb_failed
+
+    mark_thumb_failed(603)
+    assert "hx-get" not in client.get("/movies/thumbs/603/?w=64&n=1").content.decode()

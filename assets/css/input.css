@@ -13,3 +13,8 @@
   --color-brand-600: oklch(0.56 0.21 20);
   --color-brand-700: oklch(0.48 0.18 20);
 }
+
+/* Add-to-list menus: Safari ignores list-style on <summary> and needs its own marker hidden. */
+details[data-menu] > summary::-webkit-details-marker {
+  display: none;
+}

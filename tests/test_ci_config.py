@@ -192,10 +192,9 @@ def _script(job: str) -> str:
 def test_main_reuses_mr_image() -> None:
     script = _script("build-image")
     assert 'docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"' in script
-    assert (
-        'docker buildx imagetools create -t "$CI_REGISTRY_IMAGE:latest" '
-        '"$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"' in script
-    )
+    retag = script.split("docker buildx imagetools create")[1].split("exit 0")[0]
+    assert '-t "$CI_REGISTRY_IMAGE:latest"' in retag
+    assert retag.rstrip().endswith('"$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"')
     assert 'imagetools inspect "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"' in _script(
         "build-backup-image"
     )
@@ -206,3 +205,21 @@ def test_main_build_falls_back_to_full_build() -> None:
         script = _script(job)
         assert "docker buildx build" in script
         assert script.index("imagetools inspect") < script.index("docker buildx build"), job
+
+
+def test_backup_skips_thumbnail_cache() -> None:
+    assert '--exclude "$MEDIA_DIR/thumbs"' in (ROOT / "docker/backup/backup.sh").read_text()
+
+
+def test_main_retag_refreshes_ref_tag_and_says_so() -> None:
+    script = _script("build-image")
+    assert '-t "$CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG"' in script.split("imagetools create")[1]
+    assert 'echo "Reusing' in _script("build-backup-image")
+
+
+def test_template_overrides_keep_disable_switches() -> None:
+    ci = _ci()
+    sast = str(ci["semgrep-sast"]["rules"])
+    assert "$SAST_DISABLED" in sast
+    assert "exists" in sast
+    assert "$SECRET_DETECTION_DISABLED" in str(ci["secret_detection"]["rules"])

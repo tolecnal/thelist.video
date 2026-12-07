@@ -3,6 +3,8 @@
       action="{% url 'lists:item_quick_add' short_id=list.short_id %}"
       hx-post="{% url 'lists:item_quick_add' short_id=list.short_id %}"
       hx-swap="outerHTML"
+      tabindex="-1"
+      data-add-row
       class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1.5">
   {% csrf_token %}
   <input type="hidden" name="tmdb_id" value="{{ tmdb_id }}">

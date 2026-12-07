@@ -19,6 +19,7 @@ from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import queue_thumbs
 from thelist.catalog.templatetags.posters import poster_context, thumb_context
+from thelist.catalog.thumbs import thumb_failed
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
@@ -120,7 +121,7 @@ def thumb_fragment(request: HttpRequest, tmdb_id: int) -> HttpResponse:
         polls = max(0, int(request.GET.get("n", "1")))
     except ValueError:
         return HttpResponseBadRequest()
-    context = thumb_context(tmdb_id, width, polls, pending=True)
+    context = thumb_context(tmdb_id, width, polls, pending=not thumb_failed(tmdb_id))
     return render(request, "catalog/_poster.html", context)
 
 
@@ -131,4 +132,5 @@ def _add_menu(request: HttpRequest, movie: Movie) -> dict[str, Any] | None:
     from thelist.lists.item_views import add_menu_context
 
     context = add_menu_context(request.user, movie.tmdb_id)
-    return context if context["lists"].exists() else None
+    context["lists"] = list(context["lists"])  # one query, reused by the template
+    return context if context["lists"] else None

@@ -78,3 +78,16 @@ document.addEventListener("click", (event) => {
     if (!menu.contains(event.target)) menu.open = false;
   }
 });
+
+// Add-to-list menus: when a menu's lists arrive, focus moves into them; when "Add" replaces
+// its row, focus stays on that row instead of falling back to the page.
+document.addEventListener("htmx:load", (event) => {
+  const el = event.detail.elt;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.matches("[data-add-menu]")) {
+    (el.querySelector("button") || el).focus();
+  } else if (el.matches("[data-add-row]")
+    && (document.activeElement === document.body || !document.activeElement)) {
+    (el.querySelector("button") || el).focus();
+  }
+});

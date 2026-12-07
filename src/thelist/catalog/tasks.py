@@ -12,7 +12,7 @@ from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
-from procrastinate import RetryStrategy
+from procrastinate import JobContext, RetryStrategy
 from procrastinate.contrib.django import app
 from procrastinate.exceptions import AlreadyEnqueued
 
@@ -26,6 +26,7 @@ from thelist.catalog.images import (
 )
 from thelist.catalog.importer import apply_details, enqueue_downloads
 from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall
+from thelist.catalog.thumbs import mark_thumb_failed, thumb_failed
 from thelist.core.site_settings import get_setting
 
 CHANGES_CURSOR = "tmdb_changes"
@@ -35,12 +36,16 @@ MAX_REFRESH_BATCH = 500  # per hourly run, while catching up on a backlog
 logger = logging.getLogger(__name__)
 
 
-@app.task(name="catalog.download_poster", retry=RetryStrategy(max_attempts=3, exponential_wait=10))
-def download_poster(poster_id: int) -> None:
+DOWNLOAD_RETRY = RetryStrategy(max_attempts=3, exponential_wait=10)
+
+
+@app.task(name="catalog.download_poster", retry=DOWNLOAD_RETRY, pass_context=True)
+def download_poster(context: JobContext | None = None, *, poster_id: int) -> None:
     """Download one poster from TMDB and render its local sizes.
 
-    TMDB being busy/down raises, so procrastinate retries. A missing or unusable image
-    marks the poster ``failed`` (no retry); a later call can try again.
+    TMDB being busy/down raises, so procrastinate retries; on the last attempt the poster is
+    marked ``failed`` instead, so pages stop waiting for it. A missing or unusable image
+    marks it ``failed`` at once. A later call can try again either way.
     """
     poster = Poster.objects.select_related("movie").filter(pk=poster_id).first()
     if poster is None or poster.status == Poster.Status.READY or poster.movie.is_adult:
@@ -54,7 +59,13 @@ def download_poster(poster_id: int) -> None:
         poster.status, poster.error = Poster.Status.FAILED, str(e)[:500]
         poster.save(update_fields=["status", "error", "attempts"])
         return
-    except tmdb.TmdbError:
+    except tmdb.TmdbError as e:
+        job = context.job if context is not None else None
+        if job is not None and job.attempts >= (DOWNLOAD_RETRY.max_attempts or 0):
+            logger.warning("poster %s failed after retries: %s", poster_id, e)
+            poster.status, poster.error = Poster.Status.FAILED, str(e)[:500]
+            poster.save(update_fields=["status", "error", "attempts"])
+            return
         poster.save(update_fields=["attempts"])
         raise
     poster.status, poster.error = Poster.Status.READY, ""
@@ -154,7 +165,7 @@ def prune_tmdb_calls(timestamp: int) -> None:
 
 THUMB_RETENTION_DAYS = 30
 # TMDB image paths look like "/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"; anything else is refused.
-_THUMB_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
+_THUMB_PATH = re.compile(r"/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)")  # used with fullmatch
 
 
 @app.task(
@@ -164,20 +175,23 @@ _THUMB_PATH = re.compile(r"^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$")
 )
 def fetch_thumb(tmdb_id: int, poster_path: str) -> None:
     """Download TMDB's small thumbnail for a search hit and keep it as WebP."""
-    if not _THUMB_PATH.match(poster_path) or default_storage.exists(thumb_name(tmdb_id)):
+    if not _THUMB_PATH.fullmatch(poster_path) or default_storage.exists(thumb_name(tmdb_id)):
         return
     try:
         data = tmdb.get_client(interactive=False).image(poster_path, size="w154")
         write_thumb(tmdb_id, render_thumb(data))
     except (tmdb.TmdbNotFound, InvalidImage) as e:
         logger.warning("thumbnail for %s failed: %s", tmdb_id, e)
+        mark_thumb_failed(tmdb_id)
 
 
 def queue_thumbs(results: list) -> None:  # type: ignore[type-arg]
-    """Queue thumbnails for search hits we have no movie for. Paths come only from TMDB's
-    own (cached) search response, never from the request."""
+    """Queue thumbnails for search hits without a usable poster of our own. Paths come only
+    from TMDB's own (cached) search response, never from the request."""
+    from thelist.catalog.templatetags.posters import own_poster
+
     for r in results:
-        if r.movie is not None or not r.poster_path:
+        if own_poster(r) is not None or not r.poster_path or thumb_failed(r.tmdb_id):
             continue
         if default_storage.exists(thumb_name(r.tmdb_id)):
             continue

@@ -16,6 +16,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -193,7 +194,7 @@ def quick_add(request: HttpRequest, short_id: str) -> HttpResponse:
     if not _is_htmx(request):
         level = messages.SUCCESS if outcome.in_list else messages.ERROR
         messages.add_message(request, level, outcome.message)
-        target = outcome.movie.get_absolute_url() if outcome.movie else "/movies/search/"
+        target = outcome.movie.get_absolute_url() if outcome.movie else reverse("catalog:search")
         return HttpResponseRedirect(target)
     error = "" if outcome.in_list else outcome.message
     context = {"list": lst, "tmdb_id": tmdb_id, "in_list": outcome.in_list, "error": error}

@@ -149,3 +149,56 @@ def test_quick_add_without_htmx_shows_error_on_movie_page(oc, owner, make_list, 
     make_movie(603, "The Matrix")
     r = oc.post(f"/lists/{lst.short_id}/items/quick-add/", {"tmdb_id": 603}, follow=True)
     assert "A list can hold at most 1 movies." in r.content.decode()
+
+
+SEARCH = {
+    "page": 1,
+    "total_pages": 1,
+    "results": [{"id": 603, "title": "The Matrix", "release_date": "1999-03-30", "adult": False}],
+}
+
+
+def _menu(html: str) -> str:
+    return html.split("data-menu")[1].split("</details>")[0]
+
+
+def test_unknown_hit_menu_without_js_offers_movie_page(oc, owner, make_list, tmdb_mock) -> None:  # type: ignore[no-untyped-def]
+    make_list(owner, "Mine")
+    tmdb_mock.add("GET", "/3/search/movie", json=SEARCH)
+    menu = _menu(oc.get("/movies/search/?q=matrix").content.decode())
+    assert 'action="/movies/import/"' in menu
+    assert "Loading" not in menu
+
+
+def test_search_menu_is_not_a_nested_live_region(oc, owner, make_list, tmdb_mock) -> None:  # type: ignore[no-untyped-def]
+    make_list(owner, "Mine")
+    tmdb_mock.add("GET", "/3/search/movie", json=SEARCH)
+    assert "aria-live" not in _menu(oc.get("/movies/search/?q=matrix").content.decode())
+
+
+def test_add_row_can_take_focus(oc, owner, make_list, make_movie) -> None:  # type: ignore[no-untyped-def]
+    make_movie(603)
+    lst = make_list(owner, "Mine")
+    html = _quick(oc, lst, 603, **HX).content.decode()
+    assert 'tabindex="-1"' in html
+    assert "data-add-row" in html
+
+
+def test_summary_marker_hidden_in_safari() -> None:
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "assets/css/input.css").read_text()
+    assert "::-webkit-details-marker" in css
+
+
+def test_movie_page_reads_lists_once(oc, owner, make_list, make_movie) -> None:  # type: ignore[no-untyped-def]
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    movie = make_movie(603)
+    make_list(owner, "Mine")
+    with CaptureQueriesContext(connection) as ctx:
+        oc.get(movie.get_absolute_url())
+    mine = f'"lists_movielist"."owner_id" = {owner.pk}'
+    owner_lists = [q for q in ctx.captured_queries if mine in q["sql"]]
+    assert len(owner_lists) == 1, [q["sql"][:120] for q in owner_lists]

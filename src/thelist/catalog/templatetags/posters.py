@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from thelist.catalog.images import thumb_name
 from thelist.catalog.models import Poster
+from thelist.catalog.thumbs import thumb_failed
 
 register = template.Library()
 
@@ -86,10 +87,17 @@ def result_poster(result: Any, width: int = 64) -> dict[str, Any]:
     Our own poster when we have the movie (polling while it downloads), else TMDB's
     thumbnail cached by the worker (catalog.fetch_thumb), else a placeholder.
     """
-    movie = result.movie
-    if movie is not None and movie.default_poster is not None:
-        poster = movie.default_poster
-        if poster.status in (Poster.Status.READY, Poster.Status.PENDING):
-            return poster_context(poster, width, "")
-    pending = movie is None and bool(result.poster_path)
+    poster = own_poster(result)
+    if poster is not None:
+        return poster_context(poster, width, "")
+    pending = bool(result.poster_path) and not thumb_failed(result.tmdb_id)
     return thumb_context(result.tmdb_id, width, 0, pending)
+
+
+def own_poster(result: Any) -> Poster | None:
+    """Our poster for a search hit, if it is ready or still downloading."""
+    movie = result.movie
+    poster: Poster | None = movie.default_poster if movie is not None else None
+    if poster is not None and poster.status in (Poster.Status.READY, Poster.Status.PENDING):
+        return poster
+    return None

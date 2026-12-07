@@ -178,7 +178,9 @@ build-image:
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] \
         && docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" >/dev/null 2>&1; then
-        docker buildx imagetools create -t "$CI_REGISTRY_IMAGE:latest" "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        echo "Reusing the merge request's image $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+        docker buildx imagetools create -t "$CI_REGISTRY_IMAGE:latest" \
+          -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_REF_SLUG" "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
         exit 0
       fi
     # buildx can't create a builder straight from DOCKER_TLS_* env vars; go through a context.
@@ -221,6 +223,7 @@ build-backup-image:
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ] \
         && docker buildx imagetools inspect "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA" >/dev/null 2>&1; then
+        echo "Reusing the merge request's image $CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
         exit 0
       fi
     - docker context create ci-builder
@@ -247,12 +250,29 @@ trivy-backup:
   script:
     - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
 
-# GitLab's template jobs, same rule as the other checks.
+# GitLab's template jobs, same rule as the other checks. Overriding rules replaces the
+# template's, so its on/off switches and file guards are repeated here (its Advanced SAST
+# rules are left out: that analyzer is Ultimate-only and not on this instance).
 semgrep-sast:
-  rules: *not-main
+  rules:
+    - if: $SAST_DISABLED == 'true' || $SAST_DISABLED == '1'
+      when: never
+    - if: $SAST_EXCLUDED_ANALYZERS =~ /semgrep/
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH
+      exists:
+        - "**/*.py"
+        - "**/*.js"
 
 secret_detection:
-  rules: *not-main
+  rules:
+    - if: $SECRET_DETECTION_DISABLED == 'true' || $SECRET_DETECTION_DISABLED == '1'
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH
 
 # ---------- deploy
 deploy-production:
