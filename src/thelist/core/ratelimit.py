@@ -92,6 +92,7 @@ def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
         # (say, a whole list) would leave later requests with nothing to aim at.
         response["HX-Retarget"] = "#flash"
         response["HX-Reswap"] = "innerHTML"
+        response["HX-Push-Url"] = "false"  # never put a "slow down" result in history
     return response
 
 

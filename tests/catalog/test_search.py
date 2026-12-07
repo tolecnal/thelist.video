@@ -155,3 +155,44 @@ def test_import_view_rejects_adult_and_bad_input(client, user, tmdb_mock) -> Non
     assert client.post("/movies/import/", {"tmdb_id": "9"}).status_code == 404
     assert client.post("/movies/import/", {"tmdb_id": "abc"}).status_code == 400
     assert client.get("/movies/import/").status_code == 405
+
+
+@pytest.mark.django_db
+def test_import_unknown_tmdb_id_is_404(client, user, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/3/movie/999999", status=404, json={})
+    client.force_login(user)
+    assert client.post("/movies/import/", {"tmdb_id": 999999}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_busy_503_not_logged_as_error(client, user, tmdb_mock, caplog) -> None:
+    import logging
+
+    tmdb_mock.add("GET", "/3/search/movie", status=500, json={})
+    client.force_login(user)
+    with caplog.at_level(logging.WARNING):
+        r = client.get("/movies/search/?q=matrix")
+    assert r.status_code == 503
+    errors = [rec for rec in caplog.records if rec.levelno >= logging.ERROR]
+    assert errors == []
+    assert [r.name for r in caplog.records if r.name == "thelist.unavailable"] == [
+        "thelist.unavailable"
+    ]
+
+
+@pytest.mark.django_db
+def test_error_results_not_pushed_to_history(client, user, tmdb_mock, settings) -> None:
+    from thelist.core.models import SiteSetting
+
+    tmdb_mock.add("GET", "/3/search/movie", status=500, json={})
+    client.force_login(user)
+    hx = {"HX-Request": "true"}
+    busy = client.get("/movies/search/?q=matrix", headers=hx)
+    assert busy.status_code == 503 and busy["HX-Push-Url"] == "false"
+    SiteSetting.objects.update_or_create(key="ratelimit.search", defaults={"value": "1/m"})
+    from django.core.cache import cache
+
+    cache.clear()
+    client.get("/movies/search/?q=a", headers=hx)
+    limited = client.get("/movies/search/?q=b", headers=hx)
+    assert limited.status_code == 429 and limited["HX-Push-Url"] == "false"

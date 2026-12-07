@@ -218,3 +218,12 @@ def test_write_touches_updated_at(oc, lst, make_movie) -> None:
     _add(oc, lst, 1)
     lst.refresh_from_db()
     assert lst.updated_at > before
+
+
+def test_add_unknown_tmdb_id_says_not_found(oc, lst, tmdb_mock) -> None:
+    tmdb_mock.add("GET", "/3/movie/999999", status=404, json={})
+    r = _add(oc, lst, 999999)
+    assert r.status_code == 200
+    html = unescape(r.content.decode())
+    assert "couldn't find that movie on TMDB" in html
+    assert "TMDB is busy" not in html
