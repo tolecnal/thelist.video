@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING, Any
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest, HttpResponse
+from django.urls import path
 
 from thelist.accounts.models import AdminAllowlistEntry, User
 from thelist.lists.moderation import suspend_user, unsuspend_user
@@ -44,6 +45,16 @@ class UserAdmin(_UserAdminBase):
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email",)}),)
     readonly_fields = ("last_login", "date_joined", "suspended_at", "suspension_reason")
+
+    def get_urls(self) -> list[Any]:
+        # Nobody has a password here (sign-in is Google, GitHub or passkeys): drop the
+        # admin's "set password" page, which would give a user a usable password.
+        # A 404 route, not just a missing one: the admin's catch-all would redirect it.
+        def no_passwords(request: HttpRequest, id: str) -> HttpResponse:
+            raise Http404
+
+        urls = [u for u in super().get_urls() if "password" not in str(u.pattern)]
+        return [path("<id>/password/", no_passwords), *urls]
 
     @admin.action(description="Suspend selected users")
     def suspend_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:

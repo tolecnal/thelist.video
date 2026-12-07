@@ -112,3 +112,12 @@ def test_consent_form_requires_both_boxes(client, user, settings) -> None:
     r = client.post("/accounts/consent/", {"accept_policy": "on"})
     assert r.status_code == 200
     assert not PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()
+
+
+@pytest.mark.django_db
+def test_reaccept_does_not_duplicate(client, make_user) -> None:
+    u = make_user("again@example.com", consent=False)
+    client.force_login(u)
+    client.post("/accounts/consent/", {**CONSENT, "next": "/"})
+    client.post("/accounts/consent/", {**CONSENT, "next": "/"})
+    assert PolicyAcceptance.objects.filter(user=u, version=settings.POLICY_VERSION).count() == 1

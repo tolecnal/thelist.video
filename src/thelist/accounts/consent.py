@@ -17,6 +17,8 @@ def has_current_acceptance(user: User) -> bool:
 
 
 def record_acceptance(user: User) -> PolicyAcceptance:
-    acceptance = PolicyAcceptance.objects.create(user=user, version=settings.POLICY_VERSION)
+    acceptance, _ = PolicyAcceptance.objects.get_or_create(
+        user=user, version=settings.POLICY_VERSION
+    )
     setattr(user, _CACHE_ATTR, (settings.POLICY_VERSION, True))
     return acceptance
