@@ -84,3 +84,17 @@ def test_renovate_runs_checksum_update() -> None:
         re.search(r"python3 bin/update_tailwind_checksums\.py", c) for c in tasks["commands"]
     )
     assert tasks["fileFilters"] == ["docker/Dockerfile"]
+
+
+def test_backup_image_built_and_scanned() -> None:
+    ci = _ci()
+    build = ci["build-backup-image"]
+    script = "\n".join(build["script"])
+    assert "-f docker/backup/Dockerfile" in script and script.rstrip().endswith("docker/backup")
+    assert "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA" in script
+    scan = ci["trivy-backup"]
+    assert scan["needs"] == ["build-backup-image"]
+    assert scan["script"] == [
+        line.replace("$CI_REGISTRY_IMAGE:", "$CI_REGISTRY_IMAGE/backup:")
+        for line in ci["trivy"]["script"]
+    ]

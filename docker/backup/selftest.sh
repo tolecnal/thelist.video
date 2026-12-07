@@ -76,6 +76,21 @@ fi
 [ -n "$(q "$SCRATCH_URL" "SELECT message FROM core_backuprun ORDER BY id DESC LIMIT 1")" ] \
   || fail "failed run has no message"
 
+echo "--- a failing pg_dump is recorded as failed and saves no snapshot"
+db_snapshots() { restic snapshots --tag db --json | grep -o '"short_id"' | wc -l; }
+before="$(db_snapshots)"
+mkdir -p "$WORK/broken-bin"
+printf '#!/bin/sh\necho "pg_dump: simulated failure" >&2\nexit 1\n' > "$WORK/broken-bin/pg_dump"
+chmod +x "$WORK/broken-bin/pg_dump"
+if PATH="$WORK/broken-bin:$PATH" backup.sh 2> /dev/null; then
+  fail "backup.sh succeeded although pg_dump failed"
+fi
+[ "$(q "$SCRATCH_URL" "SELECT status FROM core_backuprun ORDER BY id DESC LIMIT 1")" = failed ] \
+  || fail "failed pg_dump not recorded"
+q "$SCRATCH_URL" "SELECT message FROM core_backuprun ORDER BY id DESC LIMIT 1" \
+  | grep -q "simulated failure" || fail "the pg_dump error is not in the run's message"
+[ "$(db_snapshots)" = "$before" ] || fail "a snapshot was saved from a failed pg_dump"
+
 echo "--- forget keeps the database snapshots"
 backup.sh > /dev/null
 count="$(restic snapshots --tag db --json | grep -o '"short_id"' | wc -l)"
