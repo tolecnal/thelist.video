@@ -193,3 +193,49 @@ def test_admin_cannot_set_passwords(client, make_user, passkey_for, settings) ->
     other = make_user("someone@example.com")
     assert client.get(f"/admin/accounts/user/{other.pk}/change/").status_code == 200
     assert client.get(f"/admin/accounts/user/{other.pk}/password/").status_code == 404
+
+
+def _db_admin(make_user, passkey_for, email="a@example.com"):  # type: ignore[no-untyped-def]
+    u = make_user(email)
+    passkey_for(u)
+    entry = AdminAllowlistEntry.objects.create(email=email)
+    assert _flags(u) == (True, True)
+    return u, entry
+
+
+@pytest.mark.django_db
+def test_allowlist_email_change_resyncs_old_user(make_user, passkey_for) -> None:
+    u, entry = _db_admin(make_user, passkey_for)
+    entry.email = "b@example.com"
+    entry.save()
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_email_unverified_drops_flags(make_user, passkey_for) -> None:
+    from allauth.account.models import EmailAddress
+
+    u, _ = _db_admin(make_user, passkey_for)
+    address = EmailAddress.objects.get(user=u, email="a@example.com")
+    address.verified = False
+    address.save()
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_email_deleted_drops_flags(make_user, passkey_for) -> None:
+    from allauth.account.models import EmailAddress
+
+    u, _ = _db_admin(make_user, passkey_for)
+    EmailAddress.objects.filter(user=u).delete()
+    assert _flags(u) == (False, False)
+
+
+@pytest.mark.django_db
+def test_authenticator_deleted_in_admin_drops_flags(make_user, passkey_for) -> None:
+    from allauth.mfa.models import Authenticator
+
+    u, _ = _db_admin(make_user, passkey_for)
+    for authenticator in Authenticator.objects.filter(user=u):
+        authenticator.delete()  # as Django admin's delete view does, one object at a time
+    assert _flags(u) == (False, False)
