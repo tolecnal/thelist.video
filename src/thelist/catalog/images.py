@@ -4,12 +4,14 @@ The original is downloaded once; we keep only resized copies in AVIF, WebP and J
 named by a hash of the original so they can be cached forever.
 """
 
+import contextlib
 import hashlib
 import io
 import os
 import tempfile
 import warnings
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -86,8 +88,35 @@ def _write_atomic(name: str, data: bytes) -> None:
     if os.path.exists(path) and os.path.getsize(path) == len(data):
         return
     directory = os.path.dirname(path)
-    os.makedirs(directory, exist_ok=True)
+    _makedirs(directory)
     with tempfile.NamedTemporaryFile(dir=directory, prefix=".tmp-", delete=False) as tmp:
-        tmp.write(data)
-    os.chmod(tmp.name, 0o644)
-    os.replace(tmp.name, path)
+        try:
+            tmp.write(data)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        except BaseException:
+            tmp.close()
+            os.unlink(tmp.name)
+            raise
+    try:
+        os.chmod(tmp.name, 0o644)
+        os.replace(tmp.name, path)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp.name)
+        raise
+
+
+def _makedirs(directory: str) -> None:
+    """Create ``directory`` and its missing parents with FILE_UPLOAD_DIRECTORY_PERMISSIONS
+    when that is set (as Django's FileSystemStorage does); otherwise the umask decides."""
+    missing = []
+    current = directory
+    while not os.path.isdir(current):
+        missing.append(current)
+        current = os.path.dirname(current)
+    os.makedirs(directory, exist_ok=True)
+    mode = settings.FILE_UPLOAD_DIRECTORY_PERMISSIONS
+    if mode is not None:
+        for d in missing:
+            os.chmod(d, mode)
