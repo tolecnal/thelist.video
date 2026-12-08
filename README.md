@@ -9,8 +9,8 @@ Design: `docs/superpowers/specs/2026-12-06-thelist-movie-design.md`.
 
 ```bash
 uv sync
-docker run -d --name tl-pg -e POSTGRES_USER=thelist -e POSTGRES_PASSWORD=thelist -p 55432:5432 postgres:19-alpine
-docker run -d --name tl-vk -p 6379:6379 valkey/valkey:9.1-alpine
+docker run -d --name tl-pg -e POSTGRES_USER=thelist -e POSTGRES_PASSWORD=thelist -p 127.0.0.1:55432:5432 postgres:19-alpine
+docker run -d --name tl-vk -p 127.0.0.1:6379:6379 valkey/valkey:9.2-alpine
 uv run pytest
 ```
 

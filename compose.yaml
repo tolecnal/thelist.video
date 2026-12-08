@@ -108,7 +108,7 @@ services:
       retries: 10
 
   valkey:
-    image: valkey/valkey:9.1-alpine
+    image: valkey/valkey:9.2-alpine
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -123,11 +123,13 @@ services:
       VALKEY_MAXMEMORY: ${VALKEY_MAXMEMORY:-256mb}
     # A disposable cache: no snapshots into the small tmpfs (a failed one would make
     # stop-writes-on-bgsave-error refuse every write), and bounded memory with eviction.
+    # volatile-lru evicts only keys that expire anyway; the few counters kept without an
+    # expiry (MDBList's daily budget) can't be pushed out by a flood of cached searches.
     command:
       - sh
       - -c
       - |
-        set -- --save "" --appendonly no --maxmemory "$$VALKEY_MAXMEMORY" --maxmemory-policy allkeys-lru
+        set -- --save "" --appendonly no --maxmemory "$$VALKEY_MAXMEMORY" --maxmemory-policy volatile-lru
         if [ -n "$$VALKEY_PASSWORD" ]; then
           exec valkey-server "$$@" --requirepass "$$VALKEY_PASSWORD"
         fi

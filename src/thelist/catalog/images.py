@@ -32,6 +32,9 @@ class InvalidImage(ValueError):
 
 
 PROVIDER_LOGO_SIZE = 92
+# What TMDB serves for posters and logos. Pillow can decode dozens of formats; anything
+# else in a download is refused rather than handed to a rarely used decoder.
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 
 
 def _load(original: bytes) -> Image.Image:
@@ -39,7 +42,7 @@ def _load(original: bytes) -> Image.Image:
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
-            img = Image.open(io.BytesIO(original))
+            img = Image.open(io.BytesIO(original), formats=ALLOWED_FORMATS)
             if img.width * img.height > MAX_PIXELS:
                 raise InvalidImage(f"Image too large ({img.width}x{img.height}).")
             img.load()

@@ -76,7 +76,7 @@ def test_valkey_is_a_bounded_cache_that_never_snapshots() -> None:
     # A snapshot into the small read-only tmpfs would fail once the data outgrew it, and
     # stop-writes-on-bgsave-error would then refuse every write.
     command = " ".join(_services()["valkey"]["command"])
-    for flag in ('--save ""', "--appendonly no", "--maxmemory ", "--maxmemory-policy allkeys-lru"):
+    for flag in ('--save ""', "--appendonly no", "--maxmemory ", "--maxmemory-policy volatile-lru"):
         assert flag in command, flag
 
 

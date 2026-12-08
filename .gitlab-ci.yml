@@ -105,7 +105,7 @@ pytest:
         POSTGRES_USER: thelist
         POSTGRES_PASSWORD: thelist
         POSTGRES_DB: thelist
-    - name: valkey/valkey:9.1-alpine
+    - name: valkey/valkey:9.2-alpine
       alias: valkey
   script:
     - uv run python manage.py makemigrations --check --dry-run

@@ -116,6 +116,15 @@ def _sync_providers(providers: dict[int, tuple[str, str]]) -> None:
                 queue_provider_logo(pid)
 
 
+# IMDb ids are "tt" and 7 to 10 digits. Anything else from TMDB would end up in CSV
+# exports (formula injection) and Markdown links, so it is dropped.
+IMDB_ID_RE = re.compile(r"tt[0-9]{7,10}")
+
+
+def _imdb_id(value: object) -> str:
+    return value if isinstance(value, str) and IMDB_ID_RE.fullmatch(value) else ""
+
+
 def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     """Copy a TMDB movie payload onto ``movie`` (saving it) and sync its posters.
 
@@ -130,7 +139,7 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     movie.runtime = data.get("runtime") or None
     movie.genres = [g["name"] for g in data.get("genres") or [] if g.get("name")]
     movie.tagline = data.get("tagline") or ""
-    movie.imdb_id = (data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id") or ""
+    movie.imdb_id = _imdb_id((data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id"))
     movie.is_adult = bool(data.get("adult"))
     offers, providers = _watch_providers(data.pop("watch/providers", None))
     movie.watch_providers = offers

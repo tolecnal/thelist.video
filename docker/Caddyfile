@@ -17,6 +17,19 @@
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
+	# No version banner (Caddy's or the app server's) and no proxy hop in responses.
+	header {
+		-Server
+		-Via
+	}
+
+	# TRACE echoes the request back, and nothing here answers cross-origin preflights.
+	# A handle of its own: handle blocks run before a bare respond would.
+	@trace method TRACE TRACK OPTIONS
+	handle @trace {
+		respond 405
+	}
+
 	handle_path /media/* {
 		root * /data/media
 		file_server
@@ -33,6 +46,13 @@
 		# here, before the app reads them into its small /tmp.
 		request_body {
 			max_size 1MB
+		}
+		# Pages need no camera, microphone, location or the like. Passkeys and the
+		# clipboard keep their defaults (this origin only). Other sites may not embed
+		# our responses as resources.
+		header {
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()"
+			Cross-Origin-Resource-Policy same-origin
 		}
 		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.
 		reverse_proxy app:8000

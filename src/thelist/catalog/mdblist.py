@@ -51,6 +51,18 @@ def _budget_key() -> str:
     return f"mdblist:used:{datetime.now(UTC).date().isoformat()}"
 
 
+def _drop_old_budgets(today: str) -> None:
+    client = cache._cache.get_client(write=True)  # type: ignore[attr-defined]
+    keep = cache.make_key(today)
+    old = [
+        k
+        for k in client.scan_iter(match=cache.make_key("mdblist:used:*"))
+        if (k.decode() if isinstance(k, bytes) else k) != keep
+    ]
+    if old:
+        client.delete(*old)
+
+
 def take_budget() -> None:
     """Count one request against ``mdblist.daily_budget`` (days in UTC, like MDBList's).
 
@@ -59,7 +71,10 @@ def take_budget() -> None:
     limit = int(get_setting("mdblist.daily_budget"))
     key = _budget_key()
     try:
-        cache.add(key, 0, 2 * 24 * 3600)
+        # No expiry: Valkey evicts only keys with one (volatile-lru), so the count can't
+        # be dropped to make room. Earlier days are removed when a new day starts.
+        if cache.add(key, 0, None):
+            _drop_old_budgets(key)
         used = int(cache.incr(key))
     except Exception:
         raise MdblistBudgetExhausted("MDBList budget unavailable") from None
