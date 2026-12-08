@@ -90,3 +90,10 @@ def test_no_mdblist_requests_on_page_view(client, scored, monkeypatch) -> None: 
     monkeypatch.setattr(mdblist, "get_client", boom)
     monkeypatch.setattr(mdblist, "take_budget", boom)
     assert "83%" in _page(client, scored)
+
+
+@pytest.mark.django_db
+def test_about_uses_the_single_enabled_check(client, settings, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    settings.MDBLIST_API_KEY = ""
+    monkeypatch.setattr(mdblist, "enabled", lambda: True)
+    assert "mdblist.com" in client.get(reverse("about")).content.decode()

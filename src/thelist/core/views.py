@@ -8,6 +8,7 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.utils.translation import gettext as _
 
+from thelist.catalog import mdblist
 from thelist.core.third_party import third_party_entries
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ def readyz(request: HttpRequest) -> JsonResponse:
 def about(request: HttpRequest) -> HttpResponse:
     context = {
         "third_party": third_party_entries(),
-        "mdblist_enabled": bool(settings.MDBLIST_API_KEY),
+        "mdblist_enabled": mdblist.enabled(),
     }
     return render(request, "core/about.html", context)
 

@@ -151,7 +151,11 @@ class Client(Protocol):
 
 
 class _Stop(Exception):
-    pass
+    """Ends a run. ``failed``: MDBList itself failed (worth a WARNING), not a limit."""
+
+    def __init__(self, reason: str, *, failed: bool = False) -> None:
+        super().__init__(reason)
+        self.failed = failed
 
 
 def _ask(client: Client, call: Any, *args: Any) -> Any:
@@ -162,7 +166,7 @@ def _ask(client: Client, call: Any, *args: Any) -> Any:
         mdblist.take_budget()
         return call(*args)
     except mdblist.MdblistError as e:
-        raise _Stop(str(e)) from None
+        raise _Stop(str(e), failed=isinstance(e, mdblist.MdblistUnavailable)) from None
 
 
 def _eligible(qs: QuerySet[Any], prefix: str = "") -> QuerySet[Any]:
@@ -232,6 +236,8 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
                 apply(s.movie, _ask(client, client.movie, s.movie.tmdb_id), with_parental=True)
                 done["parental"] += 1
     except _Stop as e:
-        logger.info("mdblist sync stopped early: %s", e)
+        logger.log(
+            logging.WARNING if e.failed else logging.INFO, "mdblist sync stopped early: %s", e
+        )
     logger.info("mdblist sync: %s", done)
     return done

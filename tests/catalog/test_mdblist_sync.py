@@ -288,3 +288,22 @@ def test_batch_with_odd_ids_does_not_crash() -> None:
     ]
     assert mdblist_sync.run(client)["refreshed"] == 2
     assert MovieScores.objects.get(movie=movies[1]).rt_critic == 77
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("error", "level"),
+    [
+        (mdblist.MdblistUnavailable("MDBList answered 401"), "WARNING"),
+        (mdblist.MdblistRateLimited(60), "INFO"),
+        (mdblist.MdblistBudgetExhausted("MDBList daily budget of 800 used"), "INFO"),
+    ],
+)
+def test_failures_logged_louder_than_limits(caplog, error, level) -> None:  # type: ignore[no-untyped-def]
+    _movies(1)
+    client = FakeClient()
+    client.fail_on[1] = error
+    with caplog.at_level("INFO", logger="thelist.catalog.mdblist_sync"):
+        mdblist_sync.run(client)
+    stops = [r for r in caplog.records if "stopped early" in r.getMessage()]
+    assert [r.levelname for r in stops] == [level]

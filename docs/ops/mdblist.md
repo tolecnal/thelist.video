@@ -35,7 +35,16 @@ Each run refreshes stale ratings first (cheap), then fetches new movies newest f
 then stale parental guides. `mdblist.daily_budget` (default 800) caps the sync's own requests per UTC day, counted
 in Valkey. The sync also stops while the key has 25 or fewer requests left in MDBList's
 window, so a key shared with other tools is not drained. A large catalogue is backfilled
-over several days; each run continues where the last one stopped. All three settings
+over several days; each run continues where the last one stopped.
+
+Valkey is a disposable cache (`allkeys-lru`, no persistence), so a restart or eviction
+can reset the day's counter and let the sync spend more than `mdblist.daily_budget`.
+MDBList's own limit still holds: the sync stops at the first `429`, or when the key has
+25 or fewer requests left, and resumes on the next hourly run. Keep the budget well below
+the plan's daily limit if the key is shared with other tools.
+
+A run that stops because MDBList failed (an outage, or a revoked key answering `401`) logs
+`mdblist sync stopped early` at WARNING; rate and budget limits log at INFO. All three settings
 are editable in the admin under site settings.
 
 ## Privacy and secrets
