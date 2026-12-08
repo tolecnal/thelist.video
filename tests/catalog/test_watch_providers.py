@@ -131,3 +131,61 @@ def test_refresh_stale_treats_missing_providers_as_overdue(
         if j["task_name"] == "catalog.refresh_movie"
     }
     assert queued == {Movie.objects.get(tmdb_id=1).pk}
+
+
+def test_regions_script_is_not_gitignored() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    assert (root / "bin" / "update_watch_regions.py").exists()
+    assert "!bin/update_watch_regions.py" in (root / ".gitignore").read_text().splitlines()
+
+
+def test_refresh_404_is_not_refetched_hourly(
+    tmdb_mock, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:  # type: ignore[no-untyped-def]
+    from thelist.catalog.tasks import refresh_movie
+
+    gone = Movie.objects.create(tmdb_id=603, title="Gone", last_synced_at=None)
+    tmdb_mock.add("GET", "/3/movie/603", status=404, json={})
+    refresh_movie(movie_id=gone.pk)
+    gone.refresh_from_db()
+    assert gone.tmdb_missing and gone.watch_providers == {}
+    with django_capture_on_commit_callbacks(execute=True):
+        refresh_stale(timestamp=0)
+    assert not [
+        j
+        for j in procrastinate_app.connector.jobs.values()
+        if j["task_name"] == "catalog.refresh_movie"
+    ]
+
+
+def test_provider_created_concurrently_does_not_fail(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Another import created the provider between our read and our insert."""
+    WatchProvider.objects.create(provider_id=8, name="Netflix", logo_path="/n.png")
+    real_in_bulk = WatchProvider.objects.in_bulk
+    monkeypatch.setattr(
+        type(WatchProvider.objects), "in_bulk", lambda self, ids=None: {}, raising=False
+    )
+    movie = Movie(tmdb_id=603)
+    apply_details(movie, _payload({"NO": NO}))  # must not raise IntegrityError
+    monkeypatch.setattr(type(WatchProvider.objects), "in_bulk", real_in_bulk, raising=False)
+    assert WatchProvider.objects.filter(pk=8).count() == 1
+
+
+@pytest.mark.parametrize(
+    "offer",
+    [
+        _offer(2**31, "Huge id", "/h.png", 1),
+        _offer(12, "Long logo", "/" + "a" * 120 + ".png", 1),
+    ],
+)
+def test_out_of_range_provider_fields_do_not_fail(offer) -> None:  # type: ignore[no-untyped-def]
+    movie = Movie(tmdb_id=603)
+    apply_details(movie, _payload({"NO": {"flatrate": [offer]}}))
+    movie.refresh_from_db()
+    if offer["provider_id"] == 2**31:
+        assert movie.watch_providers["NO"]["flatrate"] == []
+    else:
+        assert movie.watch_providers["NO"]["flatrate"] == [12]
+        assert WatchProvider.objects.get(pk=12).logo_path == ""

@@ -114,3 +114,22 @@ def test_diary_stays_private(client_for, me, make_list) -> None:  # type: ignore
     _entries(me, make_list, 2)
     resp = client_for.get(URL)
     assert "no-store" in resp["Cache-Control"]
+
+
+def test_diary_bounds_undated_entries(client_for, me, make_list) -> None:  # type: ignore[no-untyped-def]
+    """Checklists without dates are the default: undated entries must page too."""
+    _entries(me, make_list, 0, 120)
+    resp = client_for.get(URL)
+    shown = len(resp.context["dated_entries"]) + len(resp.context["undated_entries"])
+    assert shown == 50
+    assert resp.context["total_watches"] == 120
+    last = client_for.get(URL + "?page=3")
+    assert len(last.context["undated_entries"]) == 20
+
+
+def test_diary_dated_before_undated_across_pages(client_for, me, make_list) -> None:  # type: ignore[no-untyped-def]
+    _entries(me, make_list, 30, 40)
+    first = client_for.get(URL).context
+    assert (len(first["dated_entries"]), len(first["undated_entries"])) == (30, 20)
+    second = client_for.get(URL + "?page=2").context
+    assert (len(second["dated_entries"]), len(second["undated_entries"])) == (0, 20)

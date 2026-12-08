@@ -40,9 +40,12 @@ A page view never downloads anything.
   To regenerate it from TMDB:
 
   ```bash
-  docker compose exec -T app python - < bin/update_watch_regions.py \
-    > src/thelist/catalog/data/watch_regions.json
+  docker compose exec -T app python - < bin/update_watch_regions.py > /tmp/watch_regions.json \
+    && mv /tmp/watch_regions.json src/thelist/catalog/data/watch_regions.json
   ```
+
+  Write to a temporary file first: the app reads this file at start-up, and a failed run
+  redirected straight into it would leave it empty.
 
 - **Privacy:** the streaming country is personal data. It is named in the privacy policy
   (version `2026-12-08.1`) and included in the GDPR export.

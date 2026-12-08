@@ -103,7 +103,9 @@ def refresh_movie(movie_id: int) -> None:
         data = tmdb.get_client(interactive=False).movie(movie.tmdb_id)
     except tmdb.TmdbNotFound:
         movie.tmdb_missing, movie.last_synced_at = True, timezone.now()
-        movie.save(update_fields=["tmdb_missing", "last_synced_at"])
+        if movie.watch_providers is None:  # else refresh_stale would ask again every hour
+            movie.watch_providers = {}
+        movie.save(update_fields=["tmdb_missing", "last_synced_at", "watch_providers"])
         return
     with transaction.atomic():
         movie.tmdb_missing = False

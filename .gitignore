@@ -6,6 +6,7 @@ __pycache__/
 bin/*
 !bin/update_checksums.py
 !bin/make_favicons.py
+!bin/update_watch_regions.py
 build/
 staticfiles/
 .coverage

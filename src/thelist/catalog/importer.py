@@ -33,7 +33,9 @@ def _poster_fields(p: dict[str, Any]) -> dict[str, Any]:
 
 
 OFFER_TYPES = ("flatrate", "free", "ads", "rent", "buy")
-REGION_RE = re.compile(r"^[A-Z]{2}$")
+REGION_RE = re.compile(r"[A-Z]{2}")
+MAX_DB_INT = 2**31 - 1
+MAX_LOGO_PATH = 100  # WatchProvider.logo_path max_length
 
 
 def _watch_providers(
@@ -52,7 +54,7 @@ def _watch_providers(
     for region, entry in results.items():
         if (
             not isinstance(region, str)
-            or not REGION_RE.match(region)
+            or not REGION_RE.fullmatch(region)
             or not isinstance(entry, dict)
         ):
             continue
@@ -66,12 +68,18 @@ def _watch_providers(
             ids: list[int] = []
             for offer in sorted(rows, key=_priority):
                 pid, name = offer.get("provider_id"), offer.get("provider_name")
-                if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0 or pid in ids:
+                if not isinstance(pid, int) or isinstance(pid, bool) or pid in ids:
+                    continue
+                if not 0 < pid <= MAX_DB_INT:
                     continue
                 if not isinstance(name, str) or not name.strip():
                     continue
                 logo = offer.get("logo_path")
-                valid = isinstance(logo, str) and tmdb.IMAGE_PATH_RE.fullmatch(logo)
+                valid = (
+                    isinstance(logo, str)
+                    and len(logo) <= MAX_LOGO_PATH
+                    and tmdb.IMAGE_PATH_RE.fullmatch(logo)
+                )
                 providers[pid] = (name.strip()[:100], logo if valid else "")  # type: ignore[assignment]
                 ids.append(pid)
             trimmed[kind] = ids
@@ -92,7 +100,11 @@ def _sync_providers(providers: dict[int, tuple[str, str]]) -> None:
     for pid, (name, logo_path) in providers.items():
         current = existing.get(pid)
         if current is None:
-            WatchProvider.objects.create(provider_id=pid, name=name, logo_path=logo_path)
+            # Another import may create it at the same moment: never fail on that.
+            WatchProvider.objects.bulk_create(
+                [WatchProvider(provider_id=pid, name=name, logo_path=logo_path)],
+                ignore_conflicts=True,
+            )
             if logo_path:
                 queue_provider_logo(pid)
             continue

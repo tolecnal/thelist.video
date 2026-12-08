@@ -60,18 +60,16 @@ def diary(request: HttpRequest) -> HttpResponse:
         minutes=Sum("movie__runtime"),
     )
 
-    entries = scoped.select_related("movie__default_poster", "session__list__owner")
-    paginator = Paginator(
-        entries.filter(watched_on__isnull=False).order_by("-watched_on", "-created_at", "-pk"),
-        DIARY_PER_PAGE,
+    # Dated entries newest first, then undated ones (the default for checklists that
+    # don't track dates), all in one paginated sequence so every page is bounded.
+    entries = scoped.select_related("movie__default_poster", "session__list__owner").order_by(
+        F("watched_on").desc(nulls_last=True), "-created_at", "-pk"
     )
+    paginator = Paginator(entries, DIARY_PER_PAGE)
     page_obj = paginator.get_page(request.GET.get("page"))
-    dated_entries = list(page_obj.object_list)
-    undated_entries: list[WatchedItem] = []
-    if page_obj.number == paginator.num_pages:  # undated entries close the last page
-        undated_entries = list(
-            entries.filter(watched_on__isnull=True).order_by("-created_at", "-pk")
-        )
+    page_entries = list(page_obj.object_list)
+    dated_entries = [e for e in page_entries if e.watched_on is not None]
+    undated_entries = [e for e in page_entries if e.watched_on is None]
     # Hide list titles/links the user may no longer see (made private or unlisted, link
     # regenerated, hidden by moderation).
     for entry in [*dated_entries, *undated_entries]:
