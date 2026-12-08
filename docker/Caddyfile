@@ -53,7 +53,7 @@
 		# clipboard keep their defaults (this origin only). Other sites may not embed
 		# our responses as resources.
 		header {
-			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), browsing-topics=()"
+			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
 			Cross-Origin-Resource-Policy same-origin
 		}
 		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.

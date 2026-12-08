@@ -92,8 +92,10 @@ def test_caddy_sets_permissions_policy_and_corp() -> None:
     app_block = _caddy()[_caddy().index("\thandle {") :]
     policy = re.search(r'Permissions-Policy\s+"([^"]+)"', app_block)
     assert policy
-    for feature in ("camera=()", "microphone=()", "geolocation=()", "browsing-topics=()"):
+    for feature in ("camera=()", "microphone=()", "geolocation=()", "display-capture=()"):
         assert feature in policy.group(1)
+    # Chrome retired the Topics API; keeping browsing-topics=() logs a DevTools warning.
+    assert "browsing-topics" not in policy.group(1)
     # Passkeys and the "copy link" button must keep working.
     for feature in ("publickey-credentials", "clipboard"):
         assert f"{feature}" not in policy.group(1) or "(self)" in policy.group(1)
