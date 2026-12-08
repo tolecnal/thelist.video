@@ -103,6 +103,8 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
 - The app and worker connect as `APP_DB_USER` (`thelist_app`), never the postgres superuser: it owns the app's database and every object in `public`, but has no superuser, `CREATEDB` or `CREATEROLE`. Migrations must not need more (no `CREATE EXTENSION` beyond what ships enabled). The superuser stays for the container and backups (`BACKUP_DATABASE_URL`); `app`/`worker` blank `POSTGRES_PASSWORD` and `BACKUP_DATABASE_URL`. See `docs/ops/database-roles.md`.
 - The worker healthcheck reads procrastinate's heartbeat (`procrastinate_workers.last_heartbeat`), not just database reachability.
 - Backup scripts take database passwords out of URLs with `docker/backup/dburl.sh` (`db_conn VAR URL`, which percent-decodes into `PGPASSWORD`); don't inline that parsing again.
+- The image's `app` and `worker` roles run `manage.py check --deploy --fail-level ERROR` first, so they refuse `DEBUG` (`thelist.E002`). DEBUG belongs to `compose.dev.yaml`, whose commands skip that check.
+- Valkey runs as its image's `valkey` user (`user: "999:1000"`), and its healthcheck passes the password in `VALKEYCLI_AUTH`, never `-a` (arguments show in `ps`).
 - HSTS `preload` is opt-in (`HSTS_PRELOAD=1`); don't hard-code it in settings or the Caddyfile.
 - Every variable a backup script reads must reach the `backup` service. Its `environment:` is an explicit allowlist, and `entrypoint.sh` filters again in `write_env`, so keep the two lists in step (non-S3 restic backends included).
 - CI: `lint` and `test` run on merge requests only; `main` reuses the MR's image (`build-image` retags it). A failing MR pipeline blocks the merge, so never push to `main` to get around it.

@@ -11,6 +11,8 @@ services:
       - ./build/static/css:/app/.venv/lib/python3.15/site-packages/thelist/static/css:ro
       - media:/data/media
   worker:
+    # The image's worker role refuses DEBUG (check --deploy); run the same steps without it.
+    command: ["sh", "-c", "python manage.py migrate_locked && exec python manage.py procrastinate worker"]
     environment:
       DJANGO_DEBUG: "1"
     volumes:

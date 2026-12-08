@@ -53,7 +53,14 @@ class PolicyAcceptance(models.Model):
     accepted_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        indexes: ClassVar = [models.Index(fields=["user", "version"])]
+        # One row per user and version: a double submit can't create two, which would
+        # make get_or_create raise MultipleObjectsReturned later. The constraint's index
+        # also serves the has_current_acceptance lookup.
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=["user", "version"], name="policyacceptance_unique_user_version"
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.user_id} accepted {self.version}"

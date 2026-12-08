@@ -221,11 +221,18 @@ def _parse_lines_text(text: str) -> list[dict[str, Any]]:
     return entries
 
 
+class CsvUnreadable(ValueError):
+    """The CSV can't be parsed (a field over the csv module's limit, a stray quote...)."""
+
+
 def parse_import_payload(csv_text: str = "", lines_text: str = "") -> list[dict[str, Any]]:
     """Parse Letterboxd/IMDb CSV and/or plain-text lines into normalized import entries."""
     entries: list[dict[str, Any]] = []
     if csv_text.strip():
-        parsed_csv = _parse_csv_text(csv_text)
+        try:
+            parsed_csv = _parse_csv_text(csv_text)
+        except csv.Error as e:
+            raise CsvUnreadable(str(e)) from e
         entries.extend(parsed_csv if parsed_csv else _parse_lines_text(csv_text))
     if lines_text.strip() and len(entries) < MAX_IMPORT_ROWS:
         entries.extend(_parse_lines_text(lines_text)[: MAX_IMPORT_ROWS - len(entries)])
@@ -365,7 +372,14 @@ def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
         except UnicodeDecodeError:
             return HttpResponseBadRequest(_("Upload a UTF-8 CSV file."))
     lines_text = request.POST.get("raw_lines", "")[:64_000]
-    entries = parse_import_payload(csv_text, lines_text)
+    try:
+        entries = parse_import_payload(csv_text, lines_text)
+    except CsvUnreadable:
+        return _import_error(
+            request,
+            lst,
+            _("Couldn't read that CSV file: a field is too long, or the file is malformed."),
+        )
     if not entries:
         return _import_error(
             request,

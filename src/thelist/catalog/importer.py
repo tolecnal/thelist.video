@@ -125,6 +125,23 @@ def _imdb_id(value: object) -> str:
     return value if isinstance(value, str) and IMDB_ID_RE.fullmatch(value) else ""
 
 
+# TMDB's data is user-edited: anything outside these shapes is dropped, not saved (a
+# negative runtime would fail the save; a genre that isn't a dict would raise).
+MAX_RUNTIME = 10_000  # minutes; the longest films run about 14,400, none we'd list
+
+
+def _runtime(value: object) -> int | None:
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_RUNTIME
+    return value if ok else None  # type: ignore[return-value]
+
+
+def _genres(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    names = (g.get("name") for g in value if isinstance(g, dict))
+    return [n[:100] for n in names if isinstance(n, str) and n]
+
+
 def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     """Copy a TMDB movie payload onto ``movie`` (saving it) and sync its posters.
 
@@ -136,8 +153,8 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     movie.original_title = data.get("original_title") or ""
     movie.release_date = _date(data.get("release_date"))
     movie.overview = data.get("overview") or ""
-    movie.runtime = data.get("runtime") or None
-    movie.genres = [g["name"] for g in data.get("genres") or [] if g.get("name")]
+    movie.runtime = _runtime(data.get("runtime"))
+    movie.genres = _genres(data.get("genres"))
     movie.tagline = data.get("tagline") or ""
     movie.imdb_id = _imdb_id((data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id"))
     movie.is_adult = bool(data.get("adult"))

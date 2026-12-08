@@ -7,6 +7,21 @@ from django.conf import settings
 from django.core.checks import Error, register
 
 
+@register(deploy=True)
+def check_debug_off(app_configs: Any, **kwargs: Any) -> list[Error]:
+    """DEBUG shows settings and stack traces to anyone. The image's entrypoint runs
+    ``check --deploy`` before granian and the worker, so it can't run with it on."""
+    if settings.DEBUG:
+        return [
+            Error(
+                "DEBUG is on.",
+                hint="Set DJANGO_DEBUG=0. Use compose.dev.yaml (runserver) for development.",
+                id="thelist.E002",
+            )
+        ]
+    return []
+
+
 @register()
 def check_encryption_keys(app_configs: Any, **kwargs: Any) -> list[Error]:
     keys = list(getattr(settings, "FIELD_ENCRYPTION_KEYS", []))

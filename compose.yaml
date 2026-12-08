@@ -119,6 +119,9 @@ services:
 
   valkey:
     image: valkey/valkey:9.2-alpine
+    # The image drops to its valkey user only when the command is valkey-server itself;
+    # ours starts with sh, so name the user here.
+    user: "999:1000"
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -150,11 +153,8 @@ services:
       test:
         - CMD-SHELL
         - |
-          if [ -n "$$VALKEY_PASSWORD" ]; then
-            valkey-cli -a "$$VALKEY_PASSWORD" --no-auth-warning ping
-          else
-            valkey-cli ping
-          fi
+          # Password from the environment, not -a: arguments are visible in ps.
+          VALKEYCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping
       interval: 5s
       timeout: 3s
       retries: 10

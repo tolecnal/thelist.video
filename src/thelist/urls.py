@@ -3,6 +3,7 @@ from django.contrib.sitemaps.views import sitemap
 from django.urls import URLPattern, URLResolver, include, path
 
 from thelist.core import views
+from thelist.core.ratelimit import ratelimit
 from thelist.lists.sitemaps import SITEMAPS
 from thelist.lists.views import robots_txt
 
@@ -15,7 +16,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("favicon.ico", views.favicon, name="favicon"),
     path(
         "sitemap.xml",
-        sitemap,
+        # Anonymous and uncached, over every public list: the browse budget.
+        ratelimit("browse", "ratelimit.browse")(sitemap),
         {"sitemaps": SITEMAPS},
         name="django.contrib.sitemaps.views.sitemap",
     ),

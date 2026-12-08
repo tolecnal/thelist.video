@@ -41,6 +41,8 @@ IMAGE_PATH_RE = re.compile(r"/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)")
 IMDB_ID_RE = re.compile(r"tt[0-9]{6,10}")
 IMAGE_SIZES = frozenset({"w92", "w154", "w185", "w342", "w500", "w780", "original"})
 MAX_IMAGE_BYTES = 15 * 1024 * 1024  # cap streamed poster downloads before Pillow decodes
+# Cap on an API (JSON) response. The biggest movie with everything appended is ~200 KB.
+MAX_API_BYTES = 4 * 1024 * 1024
 
 
 class TmdbError(Exception):
@@ -306,7 +308,7 @@ class TmdbClient:
                 self._gate(breaker)
                 sent = True
                 try:
-                    response = http.get(url, params=params)
+                    response = _get_capped(http, url, params)
                 except httpx.RequestError as e:  # timeouts, connection and decoding errors
                     status = 0
                     self._failure(breaker)
@@ -339,6 +341,28 @@ class TmdbClient:
         finally:
             if sent:
                 _record(label, status, started, size, retries)
+
+
+def _get_capped(http: httpx.Client, url: str, params: dict[str, Any] | None) -> httpx.Response:
+    """GET with the body read in chunks and refused past MAX_API_BYTES (no retry)."""
+    with http.stream("GET", url, params=params) as streamed:
+        declared = streamed.headers.get("Content-Length", "")
+        if declared.isdigit() and int(declared) > MAX_API_BYTES:
+            raise TmdbError("TMDB response too large", streamed.status_code)
+        body = bytearray()
+        for chunk in streamed.iter_bytes():
+            body += chunk
+            if len(body) > MAX_API_BYTES:
+                raise TmdbError("TMDB response too large", streamed.status_code)
+    # The body is already decoded: drop the headers that describe the encoded form.
+    headers = {
+        k: v
+        for k, v in streamed.headers.items()
+        if k.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+    }
+    return httpx.Response(
+        streamed.status_code, headers=headers, content=bytes(body), request=streamed.request
+    )
 
 
 def _record(label: str, status: int, started: float, size: int, retries: int) -> None:

@@ -137,6 +137,7 @@ def too_many(request: HttpRequest, retry_after: int) -> HttpResponse:
     )
     response = render(request, template, {"retry_after": retry_after}, status=429)
     response["Retry-After"] = str(retry_after)
+    response["Cache-Control"] = "no-store"  # a cache must not serve "slow down" to others
     if request.headers.get("HX-Request"):
         # Show the message in the page's status area; replacing the request's own target
         # (say, a whole list) would leave later requests with nothing to aim at.
@@ -179,7 +180,9 @@ def ratelimit(
                 return view(request, *args, **kwargs)
             if max(counts) > limit:
                 if quiet:
-                    return HttpResponse(status=204)
+                    quiet_response = HttpResponse(status=204)
+                    quiet_response["Cache-Control"] = "no-store"
+                    return quiet_response
                 return too_many(request, window - now % window)
             return view(request, *args, **kwargs)
 

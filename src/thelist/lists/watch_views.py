@@ -260,7 +260,8 @@ def toggle_item(request: HttpRequest, session_id: int) -> HttpResponse:
             [WatchedItem(session=session, movie=item.movie, watched_on=watched_on)],
             ignore_conflicts=True,
         )
-        entry = WatchedItem.objects.get(session=session, movie=item.movie)
+        # A concurrent un-tick may already have removed it: show it unticked then.
+        entry = WatchedItem.objects.filter(session=session, movie=item.movie).first()
     WatchSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
     return _watch_response(request, session, item, entry)
 
