@@ -101,6 +101,9 @@ def import_movie(tmdb_id: int, *, client: tmdb.TmdbClient | None = None) -> Movi
             with transaction.atomic():
                 movie = Movie(tmdb_id=tmdb_id)
                 enqueue_downloads(apply_details(movie, data))
+                from thelist.catalog.tasks import queue_mdblist_sync  # tasks imports us
+
+                queue_mdblist_sync()
                 return movie
         except IntegrityError:
             # Someone imported it while we were fetching: use theirs.

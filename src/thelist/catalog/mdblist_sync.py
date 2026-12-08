@@ -1,12 +1,20 @@
 """MDBList responses into MovieScores rows, and choosing which movies to fetch."""
 
+import logging
 import re
+from collections.abc import Iterator
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Protocol
 
+from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
+from thelist.catalog import mdblist
 from thelist.catalog.models import SCORE_SITES, Movie, MovieScores
+from thelist.core.site_settings import get_setting
+
+logger = logging.getLogger(__name__)
 
 MAX_SUMMARY = 1000
 MAX_VOTES = 2**31 - 1
@@ -127,3 +135,95 @@ def apply(movie: Movie, data: dict[str, Any] | None, *, with_parental: bool) -> 
         )
     scores, _ = MovieScores.objects.update_or_create(movie=movie, defaults=defaults)
     return scores
+
+
+# Stop while the key still has this many requests left today, for other tools sharing it.
+KEY_RESERVE = 25
+
+
+class Client(Protocol):
+    remaining: int | None
+
+    def movie(self, tmdb_id: int) -> dict[str, Any] | None: ...
+
+    def movies(self, tmdb_ids: list[int]) -> list[dict[str, Any]]: ...
+
+
+class _Stop(Exception):
+    pass
+
+
+def _ask(client: Client, call: Any, *args: Any) -> Any:
+    """One MDBList request within our daily budget and the key's own remaining quota."""
+    if client.remaining is not None and client.remaining <= KEY_RESERVE:
+        raise _Stop(f"key has {client.remaining} requests left")
+    try:
+        mdblist.take_budget()
+        return call(*args)
+    except mdblist.MdblistError as e:
+        raise _Stop(str(e)) from None
+
+
+def _eligible(qs: QuerySet[Any], prefix: str = "") -> QuerySet[Any]:
+    return qs.filter(**{f"{prefix}is_adult": False, f"{prefix}tmdb_missing": False})
+
+
+def _pages(qs: QuerySet[Any], size: int) -> Iterator[list[Any]]:
+    """Successive first pages of ``qs``; each page's rows must drop out once handled."""
+    seen: set[int] = set()
+    while page := [row for row in qs[:size] if row.pk not in seen]:
+        seen.update(row.pk for row in page)  # guards against a row that never drops out
+        yield page
+
+
+def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
+    """Fetch scores for new movies, then stale ratings, then stale parental guides.
+
+    Stops at the first rate limit, budget limit or MDBList failure; the next run carries on
+    where this one stopped, since every handled movie gets a fresh timestamp.
+    """
+    now = now or timezone.now()
+    done = {"new": 0, "refreshed": 0, "parental": 0}
+    ratings_cutoff = now - timedelta(days=int(get_setting("mdblist.refresh_interval_days")))
+    parental_cutoff = now - timedelta(days=int(get_setting("mdblist.parental_refresh_days")))
+    try:
+        new = _eligible(Movie.objects.filter(scores__isnull=True)).order_by("pk")
+        for page in _pages(new, 50):
+            for movie in page:
+                apply(movie, _ask(client, client.movie, movie.tmdb_id), with_parental=True)
+                done["new"] += 1
+
+        stale = (
+            _eligible(MovieScores.objects.filter(fetched_at__lt=ratings_cutoff), "movie__")
+            .select_related("movie")
+            .order_by("fetched_at", "pk")
+        )
+        for page in _pages(stale, mdblist.MAX_BATCH):
+            ids = [s.movie.tmdb_id for s in page]
+            found = {
+                d.get("ids", {}).get("tmdb"): d
+                for d in _ask(client, client.movies, ids)
+                if isinstance(d.get("ids"), dict)
+            }
+            for s in page:
+                apply(s.movie, found.get(s.movie.tmdb_id), with_parental=False)
+            done["refreshed"] += len(page)
+
+        old_guides = (
+            _eligible(
+                MovieScores.objects.filter(
+                    Q(parental_fetched_at__lt=parental_cutoff) | Q(parental_fetched_at__isnull=True)
+                ),
+                "movie__",
+            )
+            .select_related("movie")
+            .order_by(F("parental_fetched_at").asc(nulls_first=True), "pk")
+        )
+        for page in _pages(old_guides, 50):
+            for s in page:
+                apply(s.movie, _ask(client, client.movie, s.movie.tmdb_id), with_parental=True)
+                done["parental"] += 1
+    except _Stop as e:
+        logger.info("mdblist sync stopped early: %s", e)
+    logger.info("mdblist sync: %s", done)
+    return done

@@ -119,6 +119,30 @@ def queue_refresh(movie_id: int) -> None:
     transaction.on_commit(_defer)
 
 
+@app.periodic(cron="35 * * * *")
+@app.task(name="catalog.sync_mdblist", queueing_lock="catalog.sync_mdblist", lock="mdblist")
+def sync_mdblist(timestamp: int | None = None) -> None:
+    """MDBList scores and parental guides: new movies first, then the stale ones."""
+    from thelist.catalog import mdblist, mdblist_sync
+
+    if mdblist.enabled():
+        mdblist_sync.run(mdblist.get_client())
+
+
+def queue_mdblist_sync() -> None:
+    """After commit, queue a sync (once) so new movies get their scores within minutes."""
+    from thelist.catalog import mdblist
+
+    if not mdblist.enabled():
+        return
+
+    def _defer() -> None:
+        with contextlib.suppress(AlreadyEnqueued):
+            sync_mdblist.defer()
+
+    transaction.on_commit(_defer)
+
+
 @app.periodic(cron="17 3 * * *")
 @app.task(name="catalog.check_changes", queueing_lock="catalog.check_changes")
 def check_changes(timestamp: int) -> None:

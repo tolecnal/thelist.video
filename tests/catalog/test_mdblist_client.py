@@ -135,3 +135,12 @@ def test_sentry_scrub_redacts_apikey() -> None:
         "exception": {"values": [{"value": "failed: https://h/?apikey=k-secret"}]},
     }
     assert KEY not in json.dumps(scrub(event, {}))
+
+
+def test_remaining_tracks_rate_limit_header() -> None:
+    client = _client(
+        lambda r: httpx.Response(200, json={}, headers={"X-RateLimit-Remaining": "41"})
+    )
+    assert client.remaining is None
+    client.movie(603)
+    assert client.remaining == 41

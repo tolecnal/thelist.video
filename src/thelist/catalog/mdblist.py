@@ -70,6 +70,9 @@ def take_budget() -> None:
 class MdblistClient:
     def __init__(self, api_key: str, *, transport: httpx.BaseTransport | None = None) -> None:
         self._key = api_key
+        # The key's remaining requests in MDBList's current window, from the last answer.
+        # Other tools may share the key, so this can be lower than our own count says.
+        self.remaining: int | None = None
         self._http = httpx.Client(
             base_url=BASE_URL,
             transport=transport,
@@ -116,6 +119,9 @@ class MdblistClient:
         if failure:  # raised outside the except block: no chained exception with the URL
             raise MdblistUnavailable(f"MDBList unreachable ({failure})")
         status = response.status_code
+        remaining = response.headers.get("X-RateLimit-Remaining", "")
+        if remaining.isdigit():
+            self.remaining = int(remaining)
         if status == 429:
             raise MdblistRateLimited(_retry_after(response))
         if status == 404 and missing_ok:
