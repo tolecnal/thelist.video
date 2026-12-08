@@ -187,6 +187,7 @@ def clone_list_shared(request: HttpRequest, token: str) -> HttpResponse:
 
 
 @require_GET
+@ratelimit("browse", "ratelimit.browse")  # anonymous, uncached, full-text over all lists
 def browse(request: HttpRequest) -> HttpResponse:
     """Paginated search & discovery across all public, unmoderated lists."""
     q = request.GET.get("q", "").strip()[:100]

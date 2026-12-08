@@ -16,6 +16,7 @@ DEFAULTS: dict[str, int | str] = {
     "ratelimit.poll": "300/m",  # pending posters asking whether they are ready
     "ratelimit.card": "60/m",  # share cards: each custom card is drawn on request
     "ratelimit.list_export": "30/m",  # CSV / Markdown downloads of a list
+    "ratelimit.browse": "60/m",  # public list search: anonymous and uncached
     "mdblist.refresh_interval_days": 7,
     "mdblist.parental_refresh_days": 90,
     "mdblist.daily_budget": 800,  # of MDBList's 1,000 a day (free tier), UTC days
