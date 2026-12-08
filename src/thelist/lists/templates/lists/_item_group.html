@@ -1,0 +1,22 @@
+{% load i18n %}
+<section class="space-y-2.5" aria-labelledby="group-heading-{{ group.key }}">
+  <header class="flex flex-wrap items-center justify-between gap-2 px-1">
+    <div class="flex items-center gap-2.5">
+      <h2 id="group-heading-{{ group.key }}" class="text-sm font-extrabold uppercase tracking-[0.14em] {% if group.key == 'watched' %}text-emerald-700 dark:text-emerald-300{% else %}text-brand-600 dark:text-brand-400{% endif %}">
+        {{ group.label }}
+      </h2>
+      <span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-zinc-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300">
+        {{ group.count }}
+      </span>
+    </div>
+    {% if group.runtime_label %}
+      <span class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ group.runtime_label }}</span>
+    {% endif %}
+  </header>
+
+  <ol id="group-items-{{ group.key }}" class="space-y-2.5">
+    {% for item in group.items %}
+      {% include "lists/_item_grouped.html" %}
+    {% endfor %}
+  </ol>
+</section>

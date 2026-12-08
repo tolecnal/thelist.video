@@ -21,7 +21,7 @@
         <span class="drag-handle cursor-grab select-none rounded px-1 py-0.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>
       {% endif %}
       <span class="hidden w-7 text-right font-mono text-sm font-bold tabular-nums text-zinc-400 sm:inline-block dark:text-zinc-600" aria-hidden="true">
-        {{ forloop.counter|stringformat:"02d" }}
+        {{ item.rank|default:forloop.counter|stringformat:"02d" }}
       </span>
     </div>
   {% endif %}

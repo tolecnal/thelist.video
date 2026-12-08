@@ -41,7 +41,16 @@ def _permanent(exc: BaseException) -> bool:
     return False
 
 
+# Mail runs ahead of other background work (poster downloads, imports): sign-in and
+# re-authentication codes expire, and a person is waiting for them.
+MAIL_PRIORITY = 100
+
+
 # Waits 30, 90, 150, 210 and 270 s: 750 s in all.
-@app.task(name="mail.deliver", retry=MailRetry(max_attempts=5, wait=30, linear_wait=60))
+@app.task(
+    name="mail.deliver",
+    retry=MailRetry(max_attempts=5, wait=30, linear_wait=60),
+    priority=MAIL_PRIORITY,
+)
 def deliver_email(message: dict[str, Any]) -> None:
     deserialize(message).send(using=DELIVERY_MAILER)

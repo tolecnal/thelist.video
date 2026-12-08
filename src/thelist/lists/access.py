@@ -160,12 +160,17 @@ def clean_view(value: str | None) -> str:
     return value if value in VALID_VIEWS else "standard"
 
 
+# Large JSON only the movie page reads: the raw TMDB payload (tens of KB a movie) and
+# per-country streaming data. Loading them for every item made long lists slow to render.
+HEAVY_MOVIE_FIELDS = ("movie__raw", "movie__watch_providers")
+
+
 def visible_items(lst: MovieList, sort: str = "custom") -> QuerySet[ListItem]:
     """Items to show: adult titles are hidden everywhere (spec §10)."""
     qs = (
         lst.items.filter(movie__is_adult=False)
         .select_related("movie__default_poster", "movie__scores", "poster")
-        .defer("movie__watch_providers")  # per-country streaming data: movie pages only
+        .defer(*HEAVY_MOVIE_FIELDS)
     )
     sort = clean_sort(sort)
     if sort in SCORE_SORT_FIELDS:
@@ -190,6 +195,7 @@ def with_cards(lists: QuerySet[MovieList], posters: int = 4) -> QuerySet[MovieLi
     preview = (
         ListItem.objects.filter(movie__is_adult=False)
         .select_related("movie__default_poster", "poster")
+        .defer(*HEAVY_MOVIE_FIELDS)
         .order_by("position", "pk")
     )[:posters]
     return (

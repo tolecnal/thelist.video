@@ -29,6 +29,11 @@
 	}
 
 	handle {
+		# The largest legitimate body is a list import (a 512 KB CSV). Refuse bigger ones
+		# here, before the app reads them into its small /tmp.
+		request_body {
+			max_size 1MB
+		}
 		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.
 		reverse_proxy app:8000
 	}

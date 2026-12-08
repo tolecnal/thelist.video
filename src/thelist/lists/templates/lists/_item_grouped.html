@@ -1,0 +1,28 @@
+{% load i18n posters %}
+<li id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="group flex items-start gap-3.5 rounded-2xl border border-zinc-200/85 bg-white/90 p-3 shadow-xs transition hover:border-brand-500/35 sm:gap-4 sm:p-3.5 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:hover:border-brand-500/40">
+  <span class="hidden w-6 shrink-0 pt-2 text-right font-mono text-xs font-bold tabular-nums text-zinc-400 sm:inline-block dark:text-zinc-600" aria-hidden="true">
+    {{ item.rank|stringformat:"02d" }}
+  </span>
+  <a href="{{ item.movie.get_absolute_url }}" class="w-12 shrink-0 overflow-hidden rounded-lg shadow-xs ring-1 ring-black/10 transition group-hover:scale-[1.02] sm:w-14 dark:ring-white/10">
+    {% poster_picture item.display_poster width=92 alt=item.movie.title %}
+  </a>
+  <div class="min-w-0 flex-1 space-y-1.5 pt-0.5">
+    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <a href="{{ item.movie.get_absolute_url }}" class="text-sm font-bold tracking-tight text-zinc-900 transition hover:text-brand-600 sm:text-base dark:text-zinc-100 dark:hover:text-brand-400">
+        {{ item.movie.title }}
+      </a>
+      {% if item.movie.release_date %}
+        <span class="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-400">{{ item.movie.release_date.year }}</span>
+      {% endif %}
+      {% if item.runtime_label %}
+        <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ item.runtime_label }}</span>
+      {% endif %}
+    </div>
+    {% if item.note %}
+      <p class="border-l-2 border-brand-500/60 pl-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ item.note }}</p>
+    {% endif %}
+  </div>
+  {% if active_session %}
+    {% include "lists/_watch_control.html" with watch_layout="default" %}
+  {% endif %}
+</li>

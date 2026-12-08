@@ -7,6 +7,7 @@ import math
 import os
 import re
 import time
+from collections.abc import Iterable
 from datetime import timedelta
 
 from django.core.files.storage import default_storage
@@ -86,11 +87,12 @@ def queue_download(poster_id: int) -> None:
     transaction.on_commit(_defer)
 
 
-def ensure_posters(movie: Movie) -> None:
-    """Queue downloads for every poster of ``movie`` not yet downloaded (poster picker)."""
-    pending = movie.posters.filter(status=Poster.Status.PENDING, tmdb_removed=False)
-    for pk in pending.values_list("pk", flat=True):
-        queue_download(pk)
+def ensure_posters(posters: Iterable[Poster]) -> None:
+    """Queue downloads for the posters the picker shows that aren't downloaded yet. Only
+    those: a movie can have hundreds of posters, each about half a megabyte once resized."""
+    for poster in posters:
+        if poster.status == Poster.Status.PENDING and not poster.tmdb_removed:
+            queue_download(poster.pk)
 
 
 @app.task(name="catalog.refresh_movie", retry=RetryStrategy(max_attempts=5, exponential_wait=30))

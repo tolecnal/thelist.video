@@ -81,6 +81,8 @@ class AdminAllowlistEntry(models.Model):
 
 
 EXPORT_TTL = timedelta(days=7)
+# An export still being prepared after this long was lost by a dead or restarted worker.
+EXPORT_STALE_AFTER = timedelta(hours=1)
 
 
 class DataExport(models.Model):

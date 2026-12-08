@@ -25,6 +25,7 @@ from thelist.accounts.models import User
 from thelist.catalog import tmdb
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.lists import access, item_views, view_modes
 from thelist.lists.models import ListImport, MovieList
@@ -173,9 +174,9 @@ def _parse_csv_text(text: str) -> list[dict[str, Any]]:
             break
         entry: dict[str, Any] = {}
         if tmdb_col and row.get(tmdb_col):
-            raw_id = row[tmdb_col].strip()
-            if raw_id.isascii() and raw_id.isdigit() and int(raw_id) > 0:
-                entry["tmdb_id"] = int(raw_id)
+            tmdb_id = parse_id(row[tmdb_col].strip())
+            if tmdb_id:
+                entry["tmdb_id"] = tmdb_id
         if imdb_col and row.get(imdb_col):
             m = _IMDB_RE.search(row[imdb_col])
             if m:
@@ -259,11 +260,14 @@ def _resolve_entry_tmdb_id(entry: dict[str, Any], client: tmdb.TmdbClient) -> in
 
 def process_import_job(job_id: int, *, client: tmdb.TmdbClient | None = None) -> None:
     """Resolve and add each entry in a ListImport job to its MovieList."""
-    job = ListImport.objects.select_related("list").filter(pk=job_id).first()
+    # Only a waiting job starts. One already failed (by fail_stale_imports, which can't
+    # take the job off the queue) or finished stays as it is.
+    started = ListImport.objects.filter(pk=job_id, status=ListImport.Status.QUEUED).update(
+        status=ListImport.Status.RUNNING
+    )
+    job = ListImport.objects.select_related("list").filter(pk=job_id).first() if started else None
     if job is None:
         return
-    job.status = ListImport.Status.RUNNING
-    job.save(update_fields=["status"])
 
     api = client or tmdb.get_client(interactive=False)
     added = skipped = failed = 0
@@ -348,7 +352,7 @@ def _import_error(
 
 @login_required
 @require_POST
-@ratelimit("write", "ratelimit.write")
+@ratelimit("import", "ratelimit.import")
 def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     csv_text = ""
@@ -368,15 +372,16 @@ def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
             lst,
             _("No movies found to import. Upload a CSV or paste IMDb IDs / titles."),
         )
-    if active_imports(cast(User, request.user)) >= MAX_ACTIVE_IMPORTS:
-        return _import_error(
-            request,
-            lst,
-            _("You are already importing into your lists. Try again when that has finished."),
-            status=429,
-        )
-
     with transaction.atomic():
+        # Hold the user's row while counting, so two uploads at once can't both pass the cap.
+        User.objects.select_for_update().filter(pk=cast(User, request.user).pk).first()
+        if active_imports(cast(User, request.user)) >= MAX_ACTIVE_IMPORTS:
+            return _import_error(
+                request,
+                lst,
+                _("You are already importing into your lists. Try again when that has finished."),
+                status=429,
+            )
         job = ListImport.objects.create(
             list=lst,
             user=cast(User, request.user),

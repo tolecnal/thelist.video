@@ -20,6 +20,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from thelist.accounts.models import User
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.lists import access
 from thelist.lists.models import ListItem, MovieList, WatchedItem, WatchSession
@@ -103,8 +104,7 @@ def build_watch_context(
     active: WatchSession | None = None
     if selected_raw == "none":
         active = None
-    elif selected_raw.isascii() and selected_raw.isdigit():
-        wanted = int(selected_raw)
+    elif (wanted := parse_id(selected_raw)) is not None:
         active = next((s for s in sessions if s.pk == wanted), sessions[0] if sessions else None)
     elif sessions:
         active = sessions[0]
@@ -212,14 +212,11 @@ def toggle_track_dates(request: HttpRequest, session_id: int) -> HttpResponse:
 
 def _session_and_item(request: HttpRequest, session_id: int) -> tuple[WatchSession, ListItem]:
     session = _own_session(request, session_id)
-    raw_movie = request.POST.get("movie_id", "").strip()
-    if not raw_movie.isascii() or not raw_movie.isdigit():
+    movie_id = parse_id(request.POST.get("movie_id", "").strip())
+    if movie_id is None:
         raise Http404
     item = (
-        access.visible_items(session.list)
-        .filter(movie_id=int(raw_movie))
-        .select_related("movie")
-        .first()
+        access.visible_items(session.list).filter(movie_id=movie_id).select_related("movie").first()
     )
     if item is None:
         raise Http404

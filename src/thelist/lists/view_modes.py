@@ -208,3 +208,42 @@ def build_view_links(
             }
         )
     return links
+
+
+# Visitors get a list 100 movies at a time ("Show more" loads the next 100), so one
+# request never renders a whole 500-movie list. Owners always see all of theirs.
+LIST_PAGE_SIZE = 100
+
+
+def page_window(total: int, raw_page: str | None) -> tuple[int, int, int]:
+    """``(page, start, stop)`` for a 1-based page number from the query string. A missing,
+    malformed or out-of-range number gives the nearest real page."""
+    from thelist.core.params import parse_id
+
+    last = max(1, -(-total // LIST_PAGE_SIZE))
+    page = min(max(parse_id(raw_page) or 1, 1), last)
+    start = (page - 1) * LIST_PAGE_SIZE
+    return page, start, min(start + LIST_PAGE_SIZE, total)
+
+
+def page_groups(groups: list[dict[str, Any]], start: int, stop: int) -> list[dict[str, Any]]:
+    """The part of each group that falls in ``[start, stop)`` of the groups' running order.
+
+    A group keeps its full ``count``; ``continued`` marks one that began on an earlier
+    page, so "Show more" adds to its open section instead of starting a second one.
+    """
+    out: list[dict[str, Any]] = []
+    offset = 0
+    for group in groups:
+        size = len(group["items"])
+        lo, hi = max(start, offset), min(stop, offset + size)
+        if lo < hi:
+            out.append(
+                {
+                    **group,
+                    "items": group["items"][lo - offset : hi - offset],
+                    "continued": lo > offset,
+                }
+            )
+        offset += size
+    return out

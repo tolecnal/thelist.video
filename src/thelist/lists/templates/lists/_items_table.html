@@ -53,67 +53,7 @@
         </thead>
         <tbody{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="table"{% endif %} class="divide-y divide-zinc-200/70 dark:divide-white/[0.06]">
           {% for item in items %}
-            <tr id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="transition hover:bg-zinc-50/90 dark:hover:bg-white/[0.03]">
-              <td class="whitespace-nowrap py-2.5 pl-4 pr-2 font-mono text-xs font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
-                <span class="inline-flex items-center gap-1.5">
-                  {% if reorderable %}
-                    <span class="drag-handle cursor-grab select-none rounded px-1 py-0.5 text-zinc-400 transition hover:bg-zinc-200/70 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>
-                  {% endif %}
-                  <span>{{ item.rank|default:forloop.counter|stringformat:"02d" }}</span>
-                </span>
-              </td>
-              <td class="px-3 py-2.5">
-                <div class="flex items-center gap-2.5">
-                  <a href="{{ item.movie.get_absolute_url }}" class="w-8 shrink-0 overflow-hidden rounded shadow-xs ring-1 ring-black/10 dark:ring-white/10">
-                    {% poster_picture item.display_poster width=92 alt=item.movie.title %}
-                  </a>
-                  <a href="{{ item.movie.get_absolute_url }}" class="font-semibold text-zinc-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">
-                    {{ item.movie.title }}
-                  </a>
-                </div>
-              </td>
-              <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
-                {% if item.movie.release_date %}{{ item.movie.release_date.year }}{% else %}—{% endif %}
-              </td>
-              <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
-                {{ item.runtime_label|default:"—" }}
-              </td>
-              {% if show_scores %}
-                {% with s=item.movie|movie_scores %}
-                  <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
-                    {% if s.rt_critic is not None %}{{ s.rt_critic }}%{% else %}—{% endif %}
-                  </td>
-                  <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">
-                    {% if s.imdb_rating is not None %}{{ s.imdb_rating }}{% else %}—{% endif %}
-                  </td>
-                {% endwith %}
-              {% endif %}
-              <td class="px-3 py-2.5">
-                {% if item.movie.genres %}
-                  <div class="flex flex-wrap gap-1">
-                    {% for genre in item.movie.genres|slice:":3" %}
-                      <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">{{ genre }}</span>
-                    {% endfor %}
-                  </div>
-                {% else %}
-                  <span class="text-xs text-zinc-400 dark:text-zinc-600">—</span>
-                {% endif %}
-              </td>
-              <td class="max-w-xs px-3 py-2.5 text-xs text-zinc-600 dark:text-zinc-300">
-                {% if item.note %}
-                  <span class="line-clamp-2" title="{{ item.note }}">{{ item.note }}</span>
-                {% else %}
-                  <span class="text-zinc-400 dark:text-zinc-600">—</span>
-                {% endif %}
-              </td>
-              {% if active_session %}
-                <td class="whitespace-nowrap py-2.5 pl-3 pr-4">
-                  <div class="flex justify-end">
-                    {% include "lists/_watch_control.html" with watch_layout="inline" %}
-                  </div>
-                </td>
-              {% endif %}
-            </tr>
+            {% include "lists/_item_row.html" %}
           {% endfor %}
         </tbody>
       </table>

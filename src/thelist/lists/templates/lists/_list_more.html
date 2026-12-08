@@ -1,0 +1,17 @@
+{% load i18n %}
+{# "Show more": appends the next page of movies; without JavaScript it opens that page. #}
+<div id="list-more"{% if oob %} hx-swap-oob="true"{% endif %} class="flex justify-center empty:hidden">
+  {% if more_url %}
+    <a id="list-more-link"
+       href="{{ more_url }}"
+       hx-get="{{ more_url }}"
+       hx-target="{{ more_target }}"
+       hx-swap="beforeend"
+       class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-5 py-2 text-sm font-semibold text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
+      {% translate "Show more" %}
+      <span class="font-normal text-zinc-500 dark:text-zinc-400">
+        {% blocktranslate count counter=more_remaining %}({{ counter }} more){% plural %}({{ counter }} more){% endblocktranslate %}
+      </span>
+    </a>
+  {% endif %}
+</div>

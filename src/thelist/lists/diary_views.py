@@ -15,6 +15,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from thelist.accounts.models import User
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
 from thelist.lists import access, view_modes
@@ -48,9 +49,9 @@ def diary(request: HttpRequest) -> HttpResponse:
         for d in base.filter(watched_on__isnull=False).dates("watched_on", "year", order="DESC")
     ]
     raw_year = request.GET.get("year", "").strip()
-    selected_year: int | None = None
-    if raw_year.isascii() and raw_year.isdigit() and int(raw_year) in years:
-        selected_year = int(raw_year)
+    selected_year = parse_id(raw_year)
+    if selected_year not in years:
+        selected_year = None
     scoped = base.filter(watched_on__year=selected_year) if selected_year is not None else base
 
     # Stats cover the whole selection, not just the page shown.
@@ -62,8 +63,10 @@ def diary(request: HttpRequest) -> HttpResponse:
 
     # Dated entries newest first, then undated ones (the default for checklists that
     # don't track dates), all in one paginated sequence so every page is bounded.
-    entries = scoped.select_related("movie__default_poster", "session__list__owner").order_by(
-        F("watched_on").desc(nulls_last=True), "-created_at", "-pk"
+    entries = (
+        scoped.select_related("movie__default_poster", "session__list__owner")
+        .defer(*access.HEAVY_MOVIE_FIELDS)
+        .order_by(F("watched_on").desc(nulls_last=True), "-created_at", "-pk")
     )
     paginator = Paginator(entries, DIARY_PER_PAGE)
     page_obj = paginator.get_page(request.GET.get("page"))

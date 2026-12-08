@@ -17,6 +17,9 @@ DEFAULTS: dict[str, int | str] = {
     "ratelimit.card": "60/m",  # share cards: each custom card is drawn on request
     "ratelimit.list_export": "30/m",  # CSV / Markdown downloads of a list
     "ratelimit.browse": "60/m",  # public list search: anonymous and uncached
+    "ratelimit.list_view": "60/m",  # list pages: anonymous, each renders up to 100 movies
+    "ratelimit.import": "10/h",  # bulk imports: each can make hundreds of TMDB calls
+    "ratelimit.export_download": "10/h",  # account data downloads: decrypted on request
     "streaming.default_region": "NO",  # "where to watch" country for anonymous visitors
     "mdblist.refresh_interval_days": 7,
     "mdblist.parental_refresh_days": 90,

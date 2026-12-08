@@ -21,6 +21,7 @@ from django.core.files.storage import default_storage
 from django.utils.translation import gettext_lazy as _
 from PIL import Image, ImageDraw, ImageFont
 
+from thelist.core.params import parse_id
 from thelist.lists import access
 from thelist.lists.models import ListItem, MovieList
 
@@ -116,11 +117,8 @@ def parse_item_ids(raw: str | None) -> list[int]:
     seen: set[int] = set()
     out: list[int] = []
     for part in raw.split(","):
-        token = part.strip()
-        if not token or not token.isascii() or not token.isdigit():
-            continue
-        val = int(token)
-        if val <= 0 or val in seen:
+        val = parse_id(part.strip())
+        if val is None or val <= 0 or val in seen:
             continue
         seen.add(val)
         out.append(val)

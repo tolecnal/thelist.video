@@ -1,0 +1,33 @@
+{% load i18n posters movie_scores %}
+{% scores_enabled as show_scores %}
+{# The next page of a list, appended by "Show more" (_list_more.html) to what is shown. #}
+{% if view_mode == "grouped" %}
+  {% for group in item_groups %}
+    {% if group.continued %}
+      <ol hx-swap-oob="beforeend:#group-items-{{ group.key }}">
+        {% for item in group.items %}
+          {% include "lists/_item_grouped.html" %}
+        {% endfor %}
+      </ol>
+    {% else %}
+      {% include "lists/_item_group.html" %}
+    {% endif %}
+  {% endfor %}
+{% elif view_mode == "table" %}
+  {% for item in items %}
+    {% include "lists/_item_row.html" %}
+  {% endfor %}
+{% else %}
+  {% for item in items %}
+    {% if view_mode == "condensed" %}
+      {% include "lists/_item_condensed.html" %}
+    {% elif view_mode == "posters" %}
+      {% include "lists/_item_poster.html" %}
+    {% elif view_mode == "expanded" %}
+      {% include "lists/_item_expanded.html" %}
+    {% else %}
+      {% include "lists/_item.html" %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+{% include "lists/_list_more.html" with oob=True %}

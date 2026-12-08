@@ -20,11 +20,12 @@ from django.http import (
 from django.shortcuts import get_object_or_404, render
 from django.templatetags.static import static
 from django.urls import reverse
-from django.utils.cache import patch_cache_control
+from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
 from thelist.accounts.models import User
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
 from thelist.lists import access, og, view_modes, watch_views
@@ -137,6 +138,33 @@ def _cover_backdrop_url(lst: MovieList) -> str:
     return default_storage.url(name) if name else ""
 
 
+def _page_url(
+    path: str,
+    page: int,
+    *,
+    sort: str,
+    view_mode: str,
+    grid: str,
+    active_session: WatchSession | None,
+    filter_q: str,
+    filter_genre: str,
+    filter_unwatched: bool,
+) -> str:
+    """The list's URL for another page, keeping its sort, view and filters."""
+    base = _clear_filters_url(
+        path, sort=sort, view_mode=view_mode, grid=grid, active_session=active_session
+    )
+    params: dict[str, str] = {}
+    if filter_q:
+        params["q"] = filter_q
+    if filter_genre:
+        params["genre"] = filter_genre
+    if filter_unwatched:
+        params["unwatched"] = "1"
+    params["page"] = str(page)
+    return f"{base}{'&' if '?' in base else '?'}{urlencode(params)}"
+
+
 def _clear_filters_url(
     path: str, *, sort: str, view_mode: str, grid: str, active_session: WatchSession | None
 ) -> str:
@@ -193,6 +221,34 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         if view_mode == "grouped"
         else []
     )
+    filtered_count = len(items)
+    # Visitors page through the list; the owner sees it whole (reordering needs every item,
+    # and their edit page shows them all anyway).
+    page, start, stop = (
+        (1, 0, filtered_count)
+        if is_owner
+        else view_modes.page_window(filtered_count, request.GET.get("page"))
+    )
+    if view_mode == "grouped":
+        item_groups = view_modes.page_groups(item_groups, start, stop)
+        items = [item for group in item_groups for item in group["items"]]
+    else:
+        items = items[start:stop]
+    more_url = (
+        _page_url(
+            request.path,
+            page + 1,
+            sort=sort,
+            view_mode=view_mode,
+            grid=grid,
+            active_session=active_session,
+            filter_q=filter_q,
+            filter_genre=filter_genre,
+            filter_unwatched=filter_unwatched,
+        )
+        if stop < filtered_count
+        else ""
+    )
     view_links = view_modes.build_view_links(
         request.path,
         current_view=view_mode,
@@ -227,6 +283,10 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         "list": lst,
         "cover_backdrop_url": _cover_backdrop_url(lst),
         "items": items,
+        "filtered_count": filtered_count,
+        "more_url": more_url,
+        "more_remaining": filtered_count - stop,
+        "more_target": "#list-items tbody" if view_mode == "table" else "#list-items",
         "total_item_count": len(all_items),
         "list_genres": list_genres,
         "filter_q": filter_q,
@@ -273,11 +333,15 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         else "",
         **watch_ctx,
     }
-    is_sort_htmx = (
-        bool(request.headers.get("HX-Request")) and request.headers.get("HX-Target") == "list-view"
-    )
-    template = "lists/_view.html" if is_sort_htmx else "lists/detail.html"
+    is_htmx = bool(request.headers.get("HX-Request"))
+    if is_htmx and request.headers.get("HX-Trigger") == "list-more-link":
+        template = "lists/_items_more.html"  # "Show more": just the next page's movies
+    elif is_htmx and request.headers.get("HX-Target") == "list-view":
+        template = "lists/_view.html"
+    else:
+        template = "lists/detail.html"
     response = render(request, template, context)
+    patch_vary_headers(response, ["HX-Request"])  # one URL, a page or a fragment
     if view_from_query:
         response.set_cookie(
             access.LIST_VIEW_COOKIE,
@@ -324,6 +388,7 @@ def _card_response(request: HttpRequest, lst: MovieList) -> HttpResponse:
     return response
 
 
+@ratelimit("list_view", "ratelimit.list_view")
 def detail(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_list_by_short_id(request.user, short_id)
     if slug != lst.slug:
@@ -340,6 +405,7 @@ def card(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     return _card_response(request, lst)
 
 
+@ratelimit("list_view", "ratelimit.list_view")
 def shared(request: HttpRequest, token: str) -> HttpResponse:
     lst = access.get_list_by_token(request.user, token)
     if lst.visibility == V.PUBLIC:
@@ -413,10 +479,9 @@ def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
 
     form = ListForm(request.POST or None, instance=lst)
     if request.method == "POST" and form.is_valid():
-        raw_cover = request.POST.get("cover_poster", "").strip()
-        cover_id: int | None = None
-        if raw_cover.isascii() and raw_cover.isdigit() and int(raw_cover) in valid_posters:
-            cover_id = int(raw_cover)
+        cover_id = parse_id(request.POST.get("cover_poster", "").strip())
+        if cover_id not in valid_posters:
+            cover_id = None
         set_cover = "cover_poster" in request.POST
         lst = save_list(form, cover_poster_id=cover_id, set_cover=set_cover)
         return HttpResponseRedirect(_edit_url(lst))

@@ -24,7 +24,7 @@ from django.views.decorators.http import require_GET, require_POST
 from thelist.accounts.consent import record_acceptance
 from thelist.accounts.forms import ConsentForm
 from thelist.accounts.gdpr import delete_account
-from thelist.accounts.models import DataExport, User
+from thelist.accounts.models import EXPORT_STALE_AFTER, DataExport, User
 from thelist.catalog import regions
 from thelist.core.ratelimit import ratelimit
 
@@ -103,6 +103,7 @@ def _me(request: HttpRequest) -> User:
 def _latest_export(user: User) -> DataExport | None:
     return (
         DataExport.objects.filter(user=user, expires_at__gt=timezone.now())
+        .defer("payload")  # only the download needs it
         .order_by("-created_at")
         .first()
     )
@@ -138,8 +139,19 @@ def _recent_reauth_required(
 def export_start(request: HttpRequest) -> HttpResponse:
     from thelist.accounts.tasks import export_data
 
-    export = DataExport.objects.create(user=_me(request))
-    transaction.on_commit(partial(export_data.defer, export_id=export.pk))
+    user = _me(request)
+    with transaction.atomic():
+        User.objects.select_for_update().filter(pk=user.pk).first()
+        exports = DataExport.objects.filter(user=user).defer("payload")
+        pending = exports.filter(
+            status=DataExport.Status.PENDING,
+            created_at__gte=timezone.now() - EXPORT_STALE_AFTER,
+        ).first()
+        if pending is not None:  # already being prepared: one at a time
+            return render(request, "accounts/_export.html", {"export": pending})
+        exports.delete()  # one export per person: a new one replaces the last
+        export = DataExport.objects.create(user=user)
+        transaction.on_commit(partial(export_data.defer, export_id=export.pk))
     return render(request, "accounts/_export.html", {"export": export})
 
 
@@ -153,6 +165,7 @@ def export_status(request: HttpRequest) -> HttpResponse:
 @login_required
 @require_GET
 @_recent_reauth_required
+@ratelimit("export_download", "ratelimit.export_download")
 def export_download(request: HttpRequest, pk: int) -> HttpResponse:
     export = DataExport.objects.filter(
         pk=pk,

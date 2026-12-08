@@ -153,7 +153,7 @@
                hx-swap="outerHTML"
                hx-push-url="true"
                class="rounded-full px-2 py-1 font-semibold text-brand-600 transition hover:underline dark:text-brand-400">
-              {% blocktranslate with shown=items|length total=total_item_count %}Clear ({{ shown }}/{{ total }}){% endblocktranslate %}
+              {% blocktranslate with shown=filtered_count total=total_item_count %}Clear ({{ shown }}/{{ total }}){% endblocktranslate %}
             </a>
           {% endif %}
         </form>
@@ -181,4 +181,5 @@
 
   <p id="list-message" role="status" class="empty:hidden text-sm font-medium text-brand-600 dark:text-brand-400"></p>
   {% include "lists/_items.html" %}
+  {% include "lists/_list_more.html" %}
 </div>

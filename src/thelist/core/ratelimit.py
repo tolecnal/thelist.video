@@ -107,6 +107,20 @@ def _warn_private(addr: str) -> None:
         )
 
 
+def rate_key_ip(addr: str) -> str:
+    """The address a client is counted under. An IPv6 subscriber usually gets a whole /64
+    and can pick any address in it, so the /64 counts as one client."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return addr
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
+
+
 def _counts(keys: list[str], window: int) -> list[int]:
     client = _valkey()
     pipe = client.pipeline()
@@ -154,7 +168,7 @@ def ratelimit(
             limit, window = parse_rate(get_setting(rate_setting))
             now = int(time.time())
             slot = now // window
-            keys = [f"rl:{group}:ip:{client_ip(request)}:{slot}"]
+            keys = [f"rl:{group}:ip:{rate_key_ip(client_ip(request))}:{slot}"]
             user = getattr(request, "user", None)
             if user is not None and user.is_authenticated:
                 keys.append(f"rl:{group}:user:{user.pk}:{slot}")

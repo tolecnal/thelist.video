@@ -1,6 +1,5 @@
 """List editor actions on items. Every endpoint is owner-only (404 for anyone else)."""
 
-import re
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -29,6 +28,7 @@ from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import ensure_posters, queue_thumbs
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
 from thelist.core.site_settings import get_setting
@@ -111,7 +111,7 @@ def _items_response(
             if list_view != "standard":
                 params["view"] = list_view
             watch_id = request.POST.get("watch") or request.GET.get("watch") or ""
-            if watch_id.isascii() and watch_id.isdigit():
+            if parse_id(watch_id) is not None:
                 params["watch"] = watch_id
             if params:
                 target = f"{target}?{urlencode(params)}"
@@ -334,8 +334,8 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
 
 
 def _is_id(value: str) -> bool:
-    """ASCII digits only: str.isdigit() also accepts "²", which int() rejects."""
-    return re.fullmatch(r"[0-9]+", value) is not None
+    """ASCII digits only, and few enough to fit a database id (see core.params)."""
+    return parse_id(value) is not None
 
 
 def _ordered_ids(raw: list[str]) -> list[int] | None:
@@ -362,7 +362,7 @@ def order(request: HttpRequest, short_id: str) -> HttpResponse:
         return HttpResponseBadRequest()
     with transaction.atomic():
         MovieList.objects.select_for_update().get(pk=lst.pk)
-        items = lst.items.select_related("movie").in_bulk()
+        items = lst.items.select_related("movie").defer(*access.HEAVY_MOVIE_FIELDS).in_bulk()
         # The editor only shows visible items; hidden (adult-flagged) ones keep their
         # relative order at the end.
         hidden = [i for i in lst.items.filter(movie__is_adult=True)]
@@ -413,12 +413,18 @@ def _picker_item(request: HttpRequest, short_id: str, item_id: int) -> tuple[Mov
     return lst, item
 
 
-def _picker(request: HttpRequest, lst: MovieList, item: ListItem) -> HttpResponse:
-    options = (
+def _picker_options(item: ListItem) -> list[Poster]:
+    return list(
         item.movie.posters.exclude(status=Poster.Status.FAILED)
         .filter(Q(tmdb_removed=False) | Q(pk=item.poster_id))
         .order_by("-vote_average", "pk")[:PICKER_MAX]
     )
+
+
+def _picker(
+    request: HttpRequest, lst: MovieList, item: ListItem, options: list[Poster] | None = None
+) -> HttpResponse:
+    options = _picker_options(item) if options is None else options
     context = {
         "list": lst,
         "item": item,
@@ -431,8 +437,9 @@ def _picker(request: HttpRequest, lst: MovieList, item: ListItem) -> HttpRespons
 @ratelimit("search", "ratelimit.search")
 def _open_picker(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     lst, item = _picker_item(request, short_id, item_id)
-    ensure_posters(item.movie)
-    return _picker(request, lst, item)
+    options = _picker_options(item)
+    ensure_posters(options)
+    return _picker(request, lst, item, options)
 
 
 @ratelimit("write", "ratelimit.write")

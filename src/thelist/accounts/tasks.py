@@ -10,7 +10,7 @@ from procrastinate.contrib.django import app
 
 from thelist.accounts import admin_access
 from thelist.accounts.gdpr import build_export
-from thelist.accounts.models import DataExport, User, abandoned_users
+from thelist.accounts.models import EXPORT_STALE_AFTER, DataExport, User, abandoned_users
 
 ABANDONED_AFTER = timedelta(hours=24)
 
@@ -35,7 +35,12 @@ def export_data(export_id: int) -> None:
 @app.periodic(cron="0 * * * *")
 @app.task(name="accounts.prune_exports", queueing_lock="accounts.prune_exports")
 def prune_exports(timestamp: int) -> None:
-    DataExport.objects.filter(expires_at__lt=timezone.now()).delete()
+    now = timezone.now()
+    DataExport.objects.filter(expires_at__lt=now).delete()
+    # Lost by a dead worker: stop the page polling for it, and let the person start again.
+    DataExport.objects.filter(
+        status=DataExport.Status.PENDING, created_at__lt=now - EXPORT_STALE_AFTER
+    ).update(status=DataExport.Status.FAILED)
 
 
 @app.periodic(cron="23 * * * *")

@@ -155,7 +155,7 @@ def test_ensure_posters_enqueues_pending(
     Poster.objects.create(movie=poster.movie, file_path="/p3.jpg", status=Poster.Status.READY)
     Poster.objects.create(movie=poster.movie, file_path="/p4.jpg", tmdb_removed=True)
     with django_capture_on_commit_callbacks(execute=True):
-        ensure_posters(poster.movie)
+        ensure_posters(poster.movie.posters.all())
     jobs = [
         j
         for j in procrastinate_app.connector.jobs.values()
