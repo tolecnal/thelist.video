@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -30,6 +31,10 @@ class Movie(models.Model):
         default=False, help_text="TMDB returned 404 on the last refresh."
     )
     last_synced_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Where to watch, per country, from TMDB (JustWatch data): {"NO": {"link": url,
+    # "flatrate": [provider_id, ...], "free": [...], "ads": [...], "rent": [...],
+    # "buy": [...]}}. None until the first fetch that asked for it.
+    watch_providers = models.JSONField(null=True, blank=True)
     tmdb_changed_at = models.DateTimeField(null=True, blank=True)
     default_poster = models.ForeignKey(
         "Poster", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -156,3 +161,28 @@ class MovieScores(models.Model):
         path = self.links.get(source, "")
         site = SCORE_SITES.get(source)
         return f"{site}{path}" if site and path else ""
+
+
+class WatchProvider(models.Model):
+    """A streaming/rental service from TMDB's watch providers, with a self-hosted logo."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending"
+        READY = "ready"
+        FAILED = "failed"
+
+    provider_id = models.PositiveIntegerField(primary_key=True)
+    name = models.CharField(max_length=100)
+    logo_path = models.CharField(max_length=100, blank=True, help_text="TMDB image path.")
+    logo = models.CharField(max_length=200, blank=True, help_text="Media path once downloaded.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def logo_url(self) -> str:
+        if self.status != self.Status.READY or not self.logo:
+            return ""
+        return f"{settings.MEDIA_URL}{self.logo}"

@@ -129,6 +129,23 @@ def sync_mdblist(timestamp: int | None = None) -> None:
         mdblist_sync.run(mdblist.get_client())
 
 
+@app.task(name="catalog.download_provider_logo", retry=DOWNLOAD_RETRY, pass_context=True)
+def download_provider_logo(context: JobContext | None = None, *, provider_id: int) -> None:
+    """Download a provider's logo from TMDB and store it under media/providers/."""
+
+
+def queue_provider_logo(provider_id: int) -> None:
+    """Queue a logo download after commit, at most once per provider at a time."""
+
+    def _defer() -> None:
+        with contextlib.suppress(AlreadyEnqueued):
+            download_provider_logo.configure(queueing_lock=f"provider-logo-{provider_id}").defer(
+                provider_id=provider_id
+            )
+
+    transaction.on_commit(_defer)
+
+
 def queue_mdblist_sync() -> None:
     """After commit, queue a sync (once) so new movies get their scores within minutes."""
     from thelist.catalog import mdblist
@@ -171,7 +188,11 @@ def refresh_stale(timestamp: int) -> None:
     """
     days = int(get_setting("catalog.refresh_interval_days"))
     cutoff = timezone.now() - timedelta(days=days)
-    overdue = Movie.objects.filter(Q(last_synced_at__lt=cutoff) | Q(last_synced_at__isnull=True))
+    overdue = Movie.objects.filter(
+        Q(last_synced_at__lt=cutoff)
+        | Q(last_synced_at__isnull=True)
+        | Q(watch_providers__isnull=True)  # fetched before we asked for watch providers
+    )
     steady = math.ceil(Movie.objects.count() / (days * 24))
     batch = min(MAX_REFRESH_BATCH, max(1, steady, math.ceil(overdue.count() / 24)))
     stale = overdue.order_by(F("last_synced_at").asc(nulls_first=True)).values_list(

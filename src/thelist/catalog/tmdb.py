@@ -132,7 +132,7 @@ class TmdbClient:
 
     def movie(self, tmdb_id: int) -> dict[str, Any]:
         params = {
-            "append_to_response": "images,release_dates,external_ids,credits",
+            "append_to_response": "images,release_dates,external_ids,credits,watch/providers",
             "include_image_language": "en,null",
         }
         return self._json("/3/movie/{id}", f"/3/movie/{int(tmdb_id)}", params)

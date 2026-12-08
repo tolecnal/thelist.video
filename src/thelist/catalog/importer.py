@@ -1,5 +1,6 @@
 """Turn TMDB movie payloads into Movie and Poster rows (spec §10 "Adding a movie")."""
 
+import re
 from datetime import date
 from typing import Any
 
@@ -7,7 +8,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from thelist.catalog import tmdb
-from thelist.catalog.models import Movie, Poster
+from thelist.catalog.models import Movie, Poster, WatchProvider
 
 
 class AdultTitleRejected(Exception):
@@ -31,6 +32,81 @@ def _poster_fields(p: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+OFFER_TYPES = ("flatrate", "free", "ads", "rent", "buy")
+REGION_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def _watch_providers(
+    raw: Any,
+) -> tuple[dict[str, dict[str, Any]], dict[int, tuple[str, str]]]:
+    """TMDB's ``watch/providers`` trimmed to provider ids per country and offer type.
+
+    Also returns ``{provider_id: (name, logo_path)}``; an unusable logo path becomes "".
+    Malformed parts are skipped.
+    """
+    results = raw.get("results") if isinstance(raw, dict) else None
+    offers: dict[str, dict[str, Any]] = {}
+    providers: dict[int, tuple[str, str]] = {}
+    if not isinstance(results, dict):
+        return offers, providers
+    for region, entry in results.items():
+        if (
+            not isinstance(region, str)
+            or not REGION_RE.match(region)
+            or not isinstance(entry, dict)
+        ):
+            continue
+        link = entry.get("link")
+        trimmed: dict[str, Any] = {
+            "link": link if isinstance(link, str) and link.startswith("https://") else ""
+        }
+        for kind in OFFER_TYPES:
+            listed = entry.get(kind)
+            rows = [o for o in listed if isinstance(o, dict)] if isinstance(listed, list) else []
+            ids: list[int] = []
+            for offer in sorted(rows, key=_priority):
+                pid, name = offer.get("provider_id"), offer.get("provider_name")
+                if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0 or pid in ids:
+                    continue
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                logo = offer.get("logo_path")
+                valid = isinstance(logo, str) and tmdb.IMAGE_PATH_RE.fullmatch(logo)
+                providers[pid] = (name.strip()[:100], logo if valid else "")  # type: ignore[assignment]
+                ids.append(pid)
+            trimmed[kind] = ids
+        offers[region] = trimmed
+    return offers, providers
+
+
+def _priority(offer: dict[str, Any]) -> int:
+    value = offer.get("display_priority")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 10_000
+
+
+def _sync_providers(providers: dict[int, tuple[str, str]]) -> None:
+    """Upsert providers; queue a logo download for new or changed logos."""
+    from thelist.catalog.tasks import queue_provider_logo  # tasks imports us
+
+    existing = WatchProvider.objects.in_bulk(list(providers))
+    for pid, (name, logo_path) in providers.items():
+        current = existing.get(pid)
+        if current is None:
+            WatchProvider.objects.create(provider_id=pid, name=name, logo_path=logo_path)
+            if logo_path:
+                queue_provider_logo(pid)
+            continue
+        fields: dict[str, Any] = {}
+        if current.name != name:
+            fields["name"] = name
+        if logo_path and current.logo_path != logo_path:
+            fields.update(logo_path=logo_path, status=WatchProvider.Status.PENDING)
+        if fields:
+            WatchProvider.objects.filter(pk=pid).update(**fields)
+            if "logo_path" in fields:
+                queue_provider_logo(pid)
+
+
 def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     """Copy a TMDB movie payload onto ``movie`` (saving it) and sync its posters.
 
@@ -47,6 +123,8 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     movie.tagline = data.get("tagline") or ""
     movie.imdb_id = (data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id") or ""
     movie.is_adult = bool(data.get("adult"))
+    offers, providers = _watch_providers(data.pop("watch/providers", None))
+    movie.watch_providers = offers
     movie.raw = data
     movie.last_synced_at = timezone.now()
     movie.save()
@@ -70,6 +148,7 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
         )
         seen.add(default_path)
     movie.posters.exclude(file_path__in=seen).update(tmdb_removed=True)
+    _sync_providers(providers)
 
     default = movie.posters.get(file_path=default_path) if default_path else None
     if movie.default_poster_id != (default.pk if default else None):

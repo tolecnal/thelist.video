@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from thelist.catalog.models import Movie, MovieScores, Poster
+from thelist.catalog.models import Movie, MovieScores, Poster, WatchProvider
 
 
 class PosterInline(admin.TabularInline):  # type: ignore[type-arg]
@@ -27,3 +27,23 @@ class MovieAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     search_fields = ("title", "=tmdb_id")
     readonly_fields = ("raw", "last_synced_at", "tmdb_changed_at")
     inlines = (MovieScoresInline, PosterInline)
+
+
+@admin.register(WatchProvider)
+class WatchProviderAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("name", "provider_id", "status", "updated_at")
+    list_filter = ("status",)
+    search_fields = ("name", "=provider_id")
+    readonly_fields = ("provider_id", "name", "logo_path", "logo", "status", "updated_at")
+    actions = ("retry_logo",)
+
+    @admin.action(description="Retry logo download")
+    def retry_logo(self, request, queryset):  # type: ignore[no-untyped-def]
+        from thelist.catalog.tasks import queue_provider_logo
+
+        for provider in queryset.exclude(logo_path=""):
+            queue_provider_logo(provider.pk)
+        self.message_user(request, f"Queued {queryset.exclude(logo_path='').count()} logo(s).")
+
+    def has_add_permission(self, request) -> bool:  # type: ignore[no-untyped-def]
+        return False

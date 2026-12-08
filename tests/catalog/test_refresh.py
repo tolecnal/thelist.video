@@ -164,7 +164,13 @@ def test_refresh_stale_spreads_batch(procrastinate_app, django_capture_on_commit
     fresh = timezone.now()
     Movie.objects.bulk_create(
         [
-            Movie(tmdb_id=20_000 + i, title=f"F{i}", slug=f"f{i}", last_synced_at=fresh)
+            Movie(
+                tmdb_id=20_000 + i,
+                title=f"F{i}",
+                slug=f"f{i}",
+                last_synced_at=fresh,
+                watch_providers={},
+            )
             for i in range(239)
         ]
     )
@@ -205,7 +211,9 @@ def test_refresh_stale_follows_interval_setting(
 
 
 def test_refresh_stale_skips_fresh(procrastinate_app, django_capture_on_commit_callbacks) -> None:
-    Movie.objects.create(tmdb_id=1, title="Fresh", last_synced_at=timezone.now())
+    Movie.objects.create(
+        tmdb_id=1, title="Fresh", last_synced_at=timezone.now(), watch_providers={}
+    )
     with django_capture_on_commit_callbacks(execute=True):
         refresh_stale(timestamp=0)
     assert _jobs(procrastinate_app, "catalog.refresh_movie") == []

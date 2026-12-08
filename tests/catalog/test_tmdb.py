@@ -46,7 +46,9 @@ def test_movie_uses_single_request_with_append(tmdb_mock) -> None:
     assert data["id"] == 603
     assert len(tmdb_mock.requests) == 1
     params = tmdb_mock.requests[0].url.params
-    assert params["append_to_response"] == "images,release_dates,external_ids,credits"
+    assert params["append_to_response"] == (
+        "images,release_dates,external_ids,credits,watch/providers"
+    )
     assert params["include_image_language"] == "en,null"
 
 
