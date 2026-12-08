@@ -119,27 +119,34 @@ def mfa_login():  # type: ignore[no-untyped-def]
     return _login
 
 
-@pytest.fixture
-def fresh_login(client):  # type: ignore[no-untyped-def]
-    """Log in and record a just-now authentication, so allauth skips reauthentication."""
+def record_reauthentication(client: Any, user: Any) -> Any:
+    """Record a just-now re-authentication in ``client``'s session, so allauth (and the
+    export views) skip asking again."""
     import time
 
     from allauth.account import app_settings
     from allauth.account.internal.flows import login as login_flow
 
+    session = client.session
+    session[login_flow._AUTHENTICATION_METHODS_USER_SESSION_KEY] = str(user.pk)
+    session[login_flow.AUTHENTICATION_METHODS_SESSION_KEY] = [
+        {
+            "method": next(iter(app_settings.REAUTHENTICATION_METHODS)),
+            "at": time.time(),
+            "reauthenticated": True,
+        }
+    ]
+    session.save()
+    return client
+
+
+@pytest.fixture
+def fresh_login(client):  # type: ignore[no-untyped-def]
+    """Log in and record a just-now authentication, so allauth skips reauthentication."""
+
     def _login(user):  # type: ignore[no-untyped-def]
         client.force_login(user)
-        session = client.session
-        session[login_flow._AUTHENTICATION_METHODS_USER_SESSION_KEY] = str(user.pk)
-        session[login_flow.AUTHENTICATION_METHODS_SESSION_KEY] = [
-            {
-                "method": next(iter(app_settings.REAUTHENTICATION_METHODS)),
-                "at": time.time(),
-                "reauthenticated": True,
-            }
-        ]
-        session.save()
-        return client
+        return record_reauthentication(client, user)
 
     return _login
 

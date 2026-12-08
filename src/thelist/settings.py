@@ -118,6 +118,7 @@ MIDDLEWARE = [
     "thelist.accounts.middleware.SuspendedUserMiddleware",
     "thelist.accounts.middleware.SessionRenewalMiddleware",
     "thelist.accounts.middleware.LoginHintMiddleware",
+    "thelist.accounts.middleware.PersonalPagesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -277,6 +278,12 @@ ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
 ACCOUNT_LOGIN_BY_CODE_ENABLED = False
 ACCOUNT_LOGOUT_ON_GET = False
+# Changing how you sign in (email addresses, linked accounts, passkeys) needs a fresh
+# re-authentication, by a code to a verified address or MFA (there are no passwords), and
+# the account's address is told about every such change.
+ACCOUNT_REAUTHENTICATION_REQUIRED = True
+ACCOUNT_REAUTHENTICATION_METHODS = ("code", "mfa")
+ACCOUNT_EMAIL_NOTIFICATIONS = True
 
 SOCIALACCOUNT_ADAPTER = "thelist.accounts.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_STORE_TOKENS = False

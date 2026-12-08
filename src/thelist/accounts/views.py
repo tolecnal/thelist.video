@@ -1,8 +1,11 @@
 import json
-from functools import partial
+from collections.abc import Callable
+from functools import partial, wraps
 from typing import Any, cast
+from urllib.parse import urlencode
 
 from allauth.account.decorators import reauthentication_required
+from allauth.account.internal.flows.reauthentication import did_recently_reauthenticate
 from allauth.socialaccount.models import SocialAccount
 from django import forms
 from django.conf import settings
@@ -85,6 +88,7 @@ def delete_account_view(request: HttpRequest) -> HttpResponse:
         if request.POST.get("confirm") == "yes":
             delete_account(request.user)  # type: ignore[arg-type]
             logout(request)
+            request.google_hint_clear = True  # type: ignore[attr-defined]
             messages.success(request, _("Your account and all your lists have been deleted."))
             return HttpResponseRedirect("/")
         error = _("Tick the box to confirm.")
@@ -104,8 +108,32 @@ def _latest_export(user: User) -> DataExport | None:
     )
 
 
+def _recent_reauth_required(
+    view: Callable[..., HttpResponse],
+) -> Callable[..., HttpResponse]:
+    """Like allauth's reauthentication_required, but htmx-aware: the export button is an
+    htmx POST, which must navigate to the re-authentication page instead of swapping it in.
+    """
+
+    @wraps(view)
+    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if did_recently_reauthenticate(request):
+            return view(request, *args, **kwargs)
+        htmx = request.headers.get("HX-Request") == "true"
+        back = reverse("accounts:settings") if htmx else request.get_full_path()
+        url = f"{reverse('account_reauthenticate')}?{urlencode({'next': back})}"
+        if htmx:
+            response = HttpResponse()
+            response["HX-Redirect"] = url
+            return response
+        return HttpResponseRedirect(url)
+
+    return wrapped
+
+
 @login_required
 @require_POST
+@_recent_reauth_required
 @ratelimit("export", "ratelimit.export")
 def export_start(request: HttpRequest) -> HttpResponse:
     from thelist.accounts.tasks import export_data
@@ -124,6 +152,7 @@ def export_status(request: HttpRequest) -> HttpResponse:
 
 @login_required
 @require_GET
+@_recent_reauth_required
 def export_download(request: HttpRequest, pk: int) -> HttpResponse:
     export = DataExport.objects.filter(
         pk=pk,

@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 from thelist.accounts.consent import has_current_acceptance
 
@@ -153,6 +154,9 @@ class LoginHintMiddleware:
             urlencode({"login_hint": hint}, safe="@") if hint else ""
         )
         response = self.get_response(request)
+        if getattr(request, "google_hint_clear", False):  # the account was deleted
+            response.delete_cookie(GOOGLE_HINT_COOKIE, samesite="Lax")
+            return response
         new = _valid_email(getattr(request, "google_hint_to_set", ""))
         if new:
             response.set_cookie(
@@ -163,4 +167,19 @@ class LoginHintMiddleware:
                 httponly=True,
                 samesite="Lax",
             )
+        return response
+
+
+class PersonalPagesMiddleware:
+    """Account pages show the signed-in person's addresses, sign-in methods and data:
+    never let a browser or proxy keep them (shared computers, back button after sign-out).
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        if request.user.is_authenticated and request.path.startswith("/accounts/"):
+            add_never_cache_headers(response)
         return response

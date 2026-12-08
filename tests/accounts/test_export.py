@@ -8,6 +8,7 @@ from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
+from tests.conftest import record_reauthentication
 from thelist.accounts import gdpr, tasks
 from thelist.accounts.models import DataExport
 from thelist.core.models import SiteSetting
@@ -32,9 +33,10 @@ def owner(make_user, make_list, make_movie, passkey_for):  # type: ignore[no-unt
 
 
 def _client(user) -> Client:  # type: ignore[no-untyped-def]
+    """Signed in and recently re-authenticated: exports require it."""
     c = Client()
     c.force_login(user)
-    return c
+    return record_reauthentication(c, user)
 
 
 def test_export_contains_own_data(owner) -> None:

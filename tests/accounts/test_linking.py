@@ -35,9 +35,11 @@ def test_can_disconnect_when_another_provider_exists(user_with_github) -> None:
 
 
 @pytest.mark.django_db
-def test_disconnect_view_allows_removal_with_passkey(client, user_with_github, passkey_for) -> None:
+def test_disconnect_view_allows_removal_with_passkey(
+    client, user_with_github, passkey_for, fresh_login
+) -> None:  # type: ignore[no-untyped-def]
     passkey_for(user_with_github)
-    client.force_login(user_with_github)
+    fresh_login(user_with_github)  # unlinking needs a recent re-authentication
     acc = user_with_github.socialaccount_set.get()
     r = client.post("/accounts/3rdparty/", {"account": acc.pk})
     assert r.status_code == 302

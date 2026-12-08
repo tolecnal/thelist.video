@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 
 from thelist.accounts import auth_views, views
 
@@ -15,5 +15,6 @@ urlpatterns = [
     path("signup/", auth_views.signup),
     path("login/code/", auth_views.gone),
     path("login/code/confirm/", auth_views.gone),
+    re_path(r"^password/", auth_views.gone),  # accounts have no passwords
     path("2fa/webauthn/keys/<int:pk>/remove/", auth_views.remove_passkey),
 ]

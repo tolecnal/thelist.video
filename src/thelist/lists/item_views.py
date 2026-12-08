@@ -21,6 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
@@ -203,6 +204,7 @@ def import_and_add(lst: MovieList, tmdb_id: int) -> AddOutcome:
 
 @login_required
 @require_GET
+@never_cache  # the signed-in person's own list titles
 @ratelimit("poll", "ratelimit.poll")
 def my_lists(request: HttpRequest, tmdb_id: int) -> HttpResponse:
     """The signed-in user's lists, each marked with whether it has this movie."""

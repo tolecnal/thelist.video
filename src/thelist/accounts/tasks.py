@@ -1,13 +1,18 @@
 """Account background jobs: data exports (spec §12) and admin flag upkeep."""
 
+from datetime import timedelta
+
 from allauth.account.models import EmailAddress
+from django.contrib.sessions.models import Session
 from django.db.models import Q
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
 from thelist.accounts import admin_access
 from thelist.accounts.gdpr import build_export
-from thelist.accounts.models import DataExport, User
+from thelist.accounts.models import DataExport, User, abandoned_users
+
+ABANDONED_AFTER = timedelta(hours=24)
 
 
 @app.task(name="accounts.export_data")
@@ -48,3 +53,24 @@ def sync_staff_flags(timestamp: int) -> None:
     staff_or_allowlisted = Q(is_staff=True) | Q(is_superuser=True) | Q(pk__in=allowlisted)
     for user in User.objects.filter(staff_or_allowlisted):
         admin_access.sync_staff_flags(user)
+
+
+@app.periodic(cron="41 * * * *")
+@app.task(name="accounts.prune_unverified_users", queueing_lock="accounts.prune_unverified_users")
+def prune_unverified_users(timestamp: int) -> None:
+    """Remove sign-ups never completed within a day, so an address isn't held by an
+    account nobody can use (see SocialAccountAdapter.pre_social_login)."""
+    cutoff = timezone.now() - ABANDONED_AFTER
+    ids = list(
+        abandoned_users()
+        .filter(date_joined__lt=cutoff, is_staff=False, is_superuser=False)
+        .values_list("pk", flat=True)
+        .distinct()
+    )
+    User.objects.filter(pk__in=ids).delete()
+
+
+@app.periodic(cron="13 4 * * *")
+@app.task(name="accounts.clear_expired_sessions", queueing_lock="accounts.clear_expired_sessions")
+def clear_expired_sessions(timestamp: int) -> None:
+    Session.objects.filter(expire_date__lt=timezone.now()).delete()

@@ -124,3 +124,17 @@ class DataExport(models.Model):
             decrypted: dict[str, Any] = json.loads(crypto.decrypt(raw["enc"]))
             return decrypted
         return raw
+
+
+def abandoned_users() -> models.QuerySet[User]:
+    """Accounts nobody can sign in to: no verified address, no linked account, no passkey
+    or authenticator. Someone started a sign-up (perhaps with another person's address)
+    and never finished it.
+    """
+    from django.db.models import Q
+
+    return User.objects.exclude(
+        Q(emailaddress__verified=True)
+        | Q(socialaccount__isnull=False)
+        | Q(authenticator__isnull=False)
+    )

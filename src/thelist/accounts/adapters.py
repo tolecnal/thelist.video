@@ -9,11 +9,10 @@ from allauth.mfa.models import Authenticator
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialAccount, SocialLogin
 from django.core.exceptions import ValidationError
-from django.db.models import Q
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
-from thelist.accounts.models import User
+from thelist.accounts.models import abandoned_users
 from thelist.core import crypto
 from thelist.core.ratelimit import client_ip
 
@@ -69,12 +68,7 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
             return
         verified = {e.email.lower() for e in sociallogin.email_addresses if e.verified}
         for email in verified:
-            abandoned = User.objects.filter(email__iexact=email).exclude(
-                Q(emailaddress__verified=True)
-                | Q(socialaccount__isnull=False)
-                | Q(authenticator__isnull=False)
-            )
-            abandoned.delete()
+            abandoned_users().filter(email__iexact=email).delete()
 
     def can_authenticate_by_email(self, login: SocialLogin, email: str) -> bool:
         """Only link to an existing account whose own copy of the address is verified.
