@@ -49,7 +49,7 @@ def test_terms_mention_age_and_moderation() -> None:
 def test_pages_show_policy_version(settings) -> None:
     for url in ("/privacy/", "/terms/"):
         assert f"Version {settings.POLICY_VERSION}" in _text(url)
-    assert settings.POLICY_VERSION == "2026-12-07.2"
+    assert settings.POLICY_VERSION == "2026-12-08.1"
 
 
 def test_new_policy_version_prompts_reacceptance(make_user) -> None:
@@ -59,3 +59,7 @@ def test_new_policy_version_prompts_reacceptance(make_user) -> None:
     c.force_login(user)
     r = c.get("/")
     assert r.status_code == 302 and r["Location"].startswith("/accounts/consent/")
+
+
+def test_privacy_mentions_streaming_country() -> None:
+    assert "streaming country" in _text("/privacy/")

@@ -264,7 +264,7 @@ LOGIN_REDIRECT_URL = "/"  # or ?next=, the page the user came from
 ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
-POLICY_VERSION = "2026-12-07.2"
+POLICY_VERSION = "2026-12-08.1"
 SITE_URL = env.str("SITE_URL", default="https://thelist.video")
 LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.video")
 ACCOUNT_LOGIN_METHODS = {"email"}

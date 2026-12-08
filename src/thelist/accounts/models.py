@@ -17,6 +17,8 @@ class User(AbstractUser):
     last_name = None  # type: ignore[assignment]
     email = models.EmailField(_("email address"), unique=True)
     display_name = models.CharField(_("display name"), max_length=60, blank=True)
+    # ISO 3166-1 country for "where to watch"; blank means the site default.
+    watch_region = models.CharField(_("streaming country"), max_length=2, blank=True)
     suspended_at = models.DateTimeField(null=True, blank=True)
     suspension_reason = models.CharField(max_length=500, blank=True)
 

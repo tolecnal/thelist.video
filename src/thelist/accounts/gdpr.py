@@ -79,6 +79,7 @@ def build_export(user: User) -> dict[str, Any]:
         "profile": {
             "email": user.email,
             "display_name": user.display_name,
+            "watch_region": user.watch_region,
             "date_joined": _iso(user.date_joined),
             "last_login": _iso(user.last_login),
             "email_addresses": [

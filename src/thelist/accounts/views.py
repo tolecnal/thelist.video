@@ -1,6 +1,6 @@
 import json
 from functools import partial
-from typing import cast
+from typing import Any, cast
 
 from allauth.account.decorators import reauthentication_required
 from allauth.socialaccount.models import SocialAccount
@@ -22,24 +22,36 @@ from thelist.accounts.consent import record_acceptance
 from thelist.accounts.forms import ConsentForm
 from thelist.accounts.gdpr import delete_account
 from thelist.accounts.models import DataExport, User
+from thelist.catalog import regions
 from thelist.core.ratelimit import ratelimit
 
 PROVIDER_NAMES = {"google": "Google", "github": "GitHub"}
 
 
-class DisplayNameForm(forms.ModelForm):  # type: ignore[type-arg]
+class ProfileForm(forms.ModelForm):  # type: ignore[type-arg]
+    watch_region = forms.ChoiceField(required=False, label=_("Streaming country"))
+
     class Meta:
         model = User
-        fields = ("display_name",)
+        fields = ("display_name", "watch_region")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        default = regions.region_name(regions.default_region())
+        region_field = cast(forms.ChoiceField, self.fields["watch_region"])
+        region_field.choices = [
+            ("", _("Use site default (%(country)s)") % {"country": default}),
+            *sorted(regions.REGIONS.items(), key=lambda kv: kv[1]),
+        ]
 
 
 @login_required
 def account_settings(request: HttpRequest) -> HttpResponse:
     user = request.user
-    form = DisplayNameForm(request.POST or None, instance=user)
+    form = ProfileForm(request.POST or None, instance=user)
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, _("Display name saved."))
+        messages.success(request, _("Settings saved."))
         return HttpResponseRedirect(reverse("accounts:settings"))
     linked = set(SocialAccount.objects.filter(user=user).values_list("provider", flat=True))
     providers = [

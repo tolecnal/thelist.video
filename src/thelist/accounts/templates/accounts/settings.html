@@ -44,6 +44,19 @@
                  class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
           {% if form.display_name.errors %}<div class="text-sm text-red-600 dark:text-red-400">{{ form.display_name.errors }}</div>{% endif %}
         </div>
+        <div class="flex-1 space-y-1.5">
+          <label for="{{ form.watch_region.id_for_label }}" class="block text-sm font-semibold">{% translate "Streaming country" %}</label>
+          <select name="watch_region"
+                  id="{{ form.watch_region.id_for_label }}"
+                  aria-describedby="watch-region-help"
+                  class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
+            {% for value, label in form.watch_region.field.choices %}
+              <option value="{{ value }}" {% if form.watch_region.value|default:'' == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <p id="watch-region-help" class="text-xs text-zinc-500 dark:text-zinc-400">{% translate "Used for “where to watch” on movie pages." %}</p>
+          {% if form.watch_region.errors %}<div class="text-sm text-red-600 dark:text-red-400">{{ form.watch_region.errors }}</div>{% endif %}
+        </div>
         <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Save" %}</button>
       </form>
     </section>

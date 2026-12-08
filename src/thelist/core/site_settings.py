@@ -17,6 +17,7 @@ DEFAULTS: dict[str, int | str] = {
     "ratelimit.card": "60/m",  # share cards: each custom card is drawn on request
     "ratelimit.list_export": "30/m",  # CSV / Markdown downloads of a list
     "ratelimit.browse": "60/m",  # public list search: anonymous and uncached
+    "streaming.default_region": "NO",  # "where to watch" country for anonymous visitors
     "mdblist.refresh_interval_days": 7,
     "mdblist.parental_refresh_days": 90,
     "mdblist.daily_budget": 800,  # of MDBList's 1,000 a day (free tier), UTC days
@@ -76,4 +77,10 @@ def validate(key: str, value: Any) -> Any:
         raise ValueError("Enter text.")
     if key in RATE_KEYS:
         parse_rate(value)
+    if key == "streaming.default_region":
+        from thelist.catalog.regions import REGIONS
+
+        value = value.strip().upper()
+        if value not in REGIONS:
+            raise ValueError("Enter a two-letter country code TMDB has streaming data for.")
     return value
