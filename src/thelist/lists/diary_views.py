@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.cache import patch_cache_control
@@ -22,6 +22,7 @@ from thelist.lists.models import ListBookmark, ListItem, MovieList, WatchedItem,
 from thelist.lists.tasks import queue_og
 
 BROWSE_PER_PAGE = 24
+DIARY_PER_PAGE = 50
 BROWSE_SORTS: tuple[tuple[str, str], ...] = (
     ("updated", "Recently updated"),
     ("newest", "Newest lists"),
@@ -41,50 +42,55 @@ def _private_no_store(response: HttpResponse) -> HttpResponse:
 def diary(request: HttpRequest) -> HttpResponse:
     """Private chronological Watch Diary and yearly stats across all of a user's checklists."""
     user = cast(User, request.user)
-    all_entries = list(
-        WatchedItem.objects.filter(session__user=user, movie__is_adult=False)
-        .select_related("movie__default_poster", "session__list__owner")
-        .order_by("-watched_on", "-created_at", "-pk")
+    base = WatchedItem.objects.filter(session__user=user, movie__is_adult=False)
+    years = [
+        d.year
+        for d in base.filter(watched_on__isnull=False).dates("watched_on", "year", order="DESC")
+    ]
+    raw_year = request.GET.get("year", "").strip()
+    selected_year: int | None = None
+    if raw_year.isascii() and raw_year.isdigit() and int(raw_year) in years:
+        selected_year = int(raw_year)
+    scoped = base.filter(watched_on__year=selected_year) if selected_year is not None else base
+
+    # Stats cover the whole selection, not just the page shown.
+    stats = scoped.aggregate(
+        total=Count("pk"),
+        unique=Count("movie", distinct=True),
+        minutes=Sum("movie__runtime"),
     )
+
+    entries = scoped.select_related("movie__default_poster", "session__list__owner")
+    paginator = Paginator(
+        entries.filter(watched_on__isnull=False).order_by("-watched_on", "-created_at", "-pk"),
+        DIARY_PER_PAGE,
+    )
+    page_obj = paginator.get_page(request.GET.get("page"))
+    dated_entries = list(page_obj.object_list)
+    undated_entries: list[WatchedItem] = []
+    if page_obj.number == paginator.num_pages:  # undated entries close the last page
+        undated_entries = list(
+            entries.filter(watched_on__isnull=True).order_by("-created_at", "-pk")
+        )
     # Hide list titles/links the user may no longer see (made private or unlisted, link
     # regenerated, hidden by moderation).
-    for entry in all_entries:
+    for entry in [*dated_entries, *undated_entries]:
         session = entry.session
         entry.list_accessible = access.can_view(  # type: ignore[attr-defined]
             user, session.list, session.via_token
         )
-
-    years_set = {e.watched_on.year for e in all_entries if e.watched_on is not None}
-    years = sorted(years_set, reverse=True)
-    raw_year = request.GET.get("year", "").strip()
-    selected_year: int | None = None
-    if raw_year.isascii() and raw_year.isdigit() and int(raw_year) in years_set:
-        selected_year = int(raw_year)
-
-    if selected_year is not None:
-        filtered = [
-            e
-            for e in all_entries
-            if e.watched_on is not None and e.watched_on.year == selected_year
-        ]
-    else:
-        filtered = all_entries
-
-    dated_entries = [e for e in filtered if e.watched_on is not None]
-    undated_entries = [e for e in filtered if e.watched_on is None]
-    unique_movies = {e.movie_id for e in filtered}
-    total_minutes = sum(e.movie.runtime for e in filtered if e.movie.runtime)
-    checklist_count = WatchSession.objects.filter(user=user).count()
 
     context = {
         "years": years,
         "selected_year": selected_year,
         "dated_entries": dated_entries,
         "undated_entries": undated_entries,
-        "total_watches": len(filtered),
-        "unique_movie_count": len(unique_movies),
-        "total_runtime_label": view_modes.format_runtime(total_minutes) or "0m",
-        "checklist_count": checklist_count,
+        "page_obj": page_obj,
+        "page_qs": urlencode({"year": selected_year}) if selected_year is not None else "",
+        "total_watches": stats["total"],
+        "unique_movie_count": stats["unique"],
+        "total_runtime_label": view_modes.format_runtime(stats["minutes"] or 0) or "0m",
+        "checklist_count": WatchSession.objects.filter(user=user).count(),
     }
     return _private_no_store(render(request, "lists/diary.html", context))
 

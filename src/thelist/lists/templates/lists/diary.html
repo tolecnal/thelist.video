@@ -82,6 +82,25 @@
             </li>
           {% endfor %}
         </ol>
+        {% if page_obj.paginator.num_pages > 1 %}
+          <nav aria-label="{% translate 'Diary pages' %}" class="flex items-center justify-center gap-2 pt-2 text-xs font-semibold">
+            {% if page_obj.has_previous %}
+              <a href="?{% if page_qs %}{{ page_qs }}&{% endif %}page={{ page_obj.previous_page_number }}"
+                 rel="prev"
+                 class="rounded-full border border-zinc-300 bg-white px-4 py-2 text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200">
+                ← {% translate "Newer" %}
+              </a>
+            {% endif %}
+            <span class="px-3 py-2 font-mono text-zinc-500 dark:text-zinc-400">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+              <a href="?{% if page_qs %}{{ page_qs }}&{% endif %}page={{ page_obj.next_page_number }}"
+                 rel="next"
+                 class="rounded-full border border-zinc-300 bg-white px-4 py-2 text-zinc-800 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200">
+                {% translate "Older" %} →
+              </a>
+            {% endif %}
+          </nav>
+        {% endif %}
       </section>
     {% endif %}
 
