@@ -173,12 +173,14 @@ def test_budget_unavailable_raises_busy(tmdb_mock) -> None:
 
 
 def test_no_other_module_imports_httpx() -> None:
+    """Each outside API has one client module: TMDB in tmdb.py, MDBList in mdblist.py."""
     root = Path(__file__).resolve().parents[2] / "src" / "thelist"
+    allowed = {"catalog/tmdb.py", "catalog/mdblist.py"}
     offenders = [
         str(p.relative_to(root))
         for p in root.rglob("*.py")
         if ("import httpx" in p.read_text() or "from httpx" in p.read_text())
-        and p.relative_to(root).as_posix() != "catalog/tmdb.py"
+        and p.relative_to(root).as_posix() not in allowed
     ]
     assert offenders == []
 
