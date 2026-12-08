@@ -496,8 +496,13 @@ def home(request: HttpRequest) -> HttpResponse:
 
 
 def profile(request: HttpRequest, user_id: int) -> HttpResponse:
-    person = get_object_or_404(User, pk=user_id, is_active=True)
-    lists = access.with_cards(access.public_lists().filter(owner=person))
+    # Only people with something public (or yourself): the profile shows the display name,
+    # which is otherwise shown only on public lists.
+    person = get_object_or_404(User, pk=user_id, is_active=True, suspended_at__isnull=True)
+    public = access.public_lists().filter(owner=person)
+    if request.user.pk != person.pk and not public.exists():
+        raise Http404
+    lists = access.with_cards(public)
     return render(request, "lists/profile.html", {"person": person, "lists": lists})
 
 

@@ -4,6 +4,7 @@ Private lists are the owner's alone; everyone else gets the same 404 as for a li
 does not exist. Views, feeds, sitemaps and pages must go through these functions.
 """
 
+import re
 import secrets
 from typing import Any
 
@@ -31,6 +32,20 @@ def _moderated(lst: MovieList) -> bool:
     return lst.hidden_at is not None or lst.owner.suspended_at is not None
 
 
+def is_moderated(lst: MovieList) -> bool:
+    """Hidden by a moderator, or owned by a suspended user."""
+    return _moderated(lst)
+
+
+# secrets.token_urlsafe(16): 22 URL-safe characters. Anything else can't be a share token,
+# and is refused before it reaches compare_digest (ASCII only) or Postgres (no NUL).
+SHARE_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _valid_token(token: str | None) -> bool:
+    return bool(token) and SHARE_TOKEN_RE.fullmatch(token or "") is not None
+
+
 def public_lists() -> QuerySet[MovieList]:
     return MovieList.objects.filter(UNMODERATED, visibility=V.PUBLIC).order_by("-updated_at")
 
@@ -50,8 +65,8 @@ def can_view(user: Any, lst: MovieList, token: str = "") -> bool:
         return True
     return (
         lst.visibility == V.UNLISTED
-        and bool(token)
-        and secrets.compare_digest(token, lst.share_token)
+        and _valid_token(token)
+        and secrets.compare_digest(str(token), lst.share_token)
     )
 
 
@@ -74,6 +89,8 @@ def get_list_by_short_id(user: Any, short_id: str) -> MovieList:
 
 def get_list_by_token(user: Any, token: str) -> MovieList:
     """``/u/<token>/``: anyone with the link, unless the list is private."""
+    if not _valid_token(token):
+        raise Http404
     lst = (
         MovieList.objects.select_related("owner", "cover_poster").filter(share_token=token).first()
     )

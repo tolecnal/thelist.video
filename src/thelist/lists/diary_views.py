@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
@@ -131,6 +131,8 @@ def toggle_bookmark_shared(request: HttpRequest, token: str) -> HttpResponse:
 
 
 def _clone_for(request: HttpRequest, source: MovieList) -> HttpResponse:
+    if access.is_moderated(source):  # the owner may still see it; a copy would undo the hide
+        raise Http404
     user = cast(User, request.user)
     limit = int(get_setting("lists.max_per_user"))
     is_own = source.owner_id == user.pk

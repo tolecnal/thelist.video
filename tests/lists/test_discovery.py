@@ -70,7 +70,11 @@ def test_profile_public_lists_only(owner, make_list) -> None:
 
 def test_profile_empty_and_unknown(make_user) -> None:
     quiet = make_user("quiet@example.com")
-    assert Client().get(f"/p/{quiet.pk}/").status_code == 200
+    # No public lists: hidden from others (it would reveal the display name), shown to its owner.
+    assert Client().get(f"/p/{quiet.pk}/").status_code == 404
+    me = Client()
+    me.force_login(quiet)
+    assert me.get(f"/p/{quiet.pk}/").status_code == 200
     assert Client().get("/p/999999/").status_code == 404
     quiet.is_active = False
     quiet.save()

@@ -40,6 +40,7 @@ class MovieListAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     fields = ("owner", "visibility", "short_id", "hidden_reason", "created_at", "updated_at")
     readonly_fields = fields
     actions = ("hide_lists", "unhide_lists")
+    view_on_site = False  # the list URL holds a slug of its (possibly private) title
 
     @admin.display(description="title")
     def display_title(self, obj: MovieList) -> str:

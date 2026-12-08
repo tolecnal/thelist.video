@@ -14,6 +14,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
@@ -178,8 +179,12 @@ def delete_session(request: HttpRequest, session_id: int) -> HttpResponse:
     if session is None:
         raise Http404
     lst = session.list
+    # Back to the list only if this user may still see it: its canonical URL carries the
+    # current share token (unlisted) or the title's slug (private), which a revoked
+    # viewer must not get.
+    visible = access.can_view(request.user, lst, session.via_token)
     session.delete()
-    return HttpResponseRedirect(_back_url(request, lst))
+    return HttpResponseRedirect(_back_url(request, lst) if visible else reverse("lists:diary"))
 
 
 @login_required

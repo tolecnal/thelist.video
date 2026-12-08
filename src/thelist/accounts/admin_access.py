@@ -117,7 +117,27 @@ class ThelistAdminSite(admin.AdminSite):
         def view(fn: Callable[..., HttpResponse], **kw: Any) -> Callable[..., HttpResponse]:
             return self.admin_view(lambda request: fn(self, request, **kw))
 
+        def view_on_site(
+            request: HttpRequest, content_type_id: int, object_id: str
+        ) -> HttpResponse:
+            # Only models whose admin offers "View on site" may use the shortcut: a list's
+            # URL holds a slug of its title, which may be private.
+            from django.contrib.contenttypes.models import ContentType
+            from django.contrib.contenttypes.views import shortcut
+
+            ct = ContentType.objects.filter(pk=content_type_id).first()
+            model = ct.model_class() if ct else None
+            model_admin = self._registry.get(model) if model else None
+            if model_admin is None or model_admin.view_on_site is False:
+                raise Http404
+            return shortcut(request, content_type_id, object_id)
+
         return [
+            path(
+                "r/<int:content_type_id>/<path:object_id>/",
+                self.admin_view(view_on_site),
+                name="view_on_site",
+            ),
             path("dashboard/", view(dashboard.index_view), name="dashboard"),
             path(
                 "dashboard/requests/",
