@@ -14,6 +14,13 @@
       <img src="{% static 'img/tmdb-logo.svg' %}" alt="The Movie Database (TMDB)" class="h-7 w-auto shrink-0" width="273" height="36">
       <p class="text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{% translate "This product uses the TMDB API but is not endorsed or certified by TMDB." %}</p>
     </section>
+    {% if mdblist_enabled %}
+      <section class="rounded-2xl border border-zinc-200/85 bg-white/90 p-6 text-sm leading-relaxed text-zinc-600 shadow-sm dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-300">
+        {% blocktranslate trimmed with link='<a href="https://mdblist.com" class="font-semibold text-brand-600 hover:underline dark:text-brand-400" rel="noopener noreferrer">MDBList</a>' %}
+          Rotten Tomatoes, IMDb, Metacritic and Letterboxd scores and parental guides come from {{ link }}.
+        {% endblocktranslate %}
+      </section>
+    {% endif %}
     <section class="space-y-4">
       <h2 class="text-xl font-bold tracking-tight">{% translate "Built with" %}</h2>
       <div class="overflow-x-auto rounded-2xl border border-zinc-200/85 bg-white/90 shadow-sm dark:border-white/[0.08] dark:bg-zinc-900/70">

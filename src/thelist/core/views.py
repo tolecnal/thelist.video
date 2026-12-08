@@ -52,7 +52,11 @@ def readyz(request: HttpRequest) -> JsonResponse:
 
 
 def about(request: HttpRequest) -> HttpResponse:
-    return render(request, "core/about.html", {"third_party": third_party_entries()})
+    context = {
+        "third_party": third_party_entries(),
+        "mdblist_enabled": bool(settings.MDBLIST_API_KEY),
+    }
+    return render(request, "core/about.html", context)
 
 
 def _legal(request: HttpRequest, template: str, heading: str) -> HttpResponse:

@@ -49,6 +49,10 @@
           <p class="max-w-prose text-base leading-relaxed text-zinc-700 dark:text-zinc-300">{{ movie.overview }}</p>
         {% endif %}
 
+        {% if scores %}
+          {% include "catalog/_scores.html" %}
+        {% endif %}
+
         {% if directors or cast_members %}
           <dl class="space-y-2 border-t border-zinc-200/70 pt-4 text-sm dark:border-white/[0.08]">
             {% if directors %}

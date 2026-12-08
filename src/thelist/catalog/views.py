@@ -17,6 +17,7 @@ from django.views.decorators.http import require_POST
 
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
+from thelist.catalog.scores import scores_context
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import queue_thumbs
 from thelist.catalog.templatetags.posters import poster_context, thumb_context
@@ -130,7 +131,7 @@ def _personal_watch_history(request: HttpRequest, movie: Movie) -> list[Any]:
 
 def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
     movie = get_object_or_404(
-        Movie.objects.visible().select_related("default_poster"), tmdb_id=tmdb_id
+        Movie.objects.visible().select_related("default_poster", "scores"), tmdb_id=tmdb_id
     )
     if slug != movie.slug:
         return HttpResponsePermanentRedirect(movie.get_absolute_url())
@@ -145,6 +146,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "add_menu": _add_menu(request, movie),
         "watch_history": _personal_watch_history(request, movie),
         **_movie_credits_and_rating(movie),
+        **scores_context(movie),
     }
     response = render(request, "catalog/movie.html", context)
     if request.user.is_authenticated:
