@@ -2,6 +2,15 @@
 
 Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailwind CSS v4 standalone CLI + HTMX + Alpine.js CSP build + PostgreSQL 19 + Valkey + Caddy + Procrastinate).
 
+## Workflow Guardrails
+
+- **TDD, always**: every feature and fix starts with a failing test (RED), then the minimal code to pass (GREEN). A new test that passes before the change is a broken test; fix the test before the code.
+- **Done means verified**: before claiming work is finished, run the full gate below (`pre-commit run --all-files` plus the full pytest suite) and read the output. Report failures as they are; never describe unrun checks as passing.
+- **Git and GitLab**: GitLab is `xiro.io`, project `python/thelist` (`GITLAB_HOST=xiro.io glab ... -R python/thelist`). Never commit to `main` directly: branch, push, open a merge request. The project allows fast-forward merges only and requires a green pipeline, so rebase on `origin/main` before merging. Commit, push, open MRs and merge only when the user asks for that step.
+- **Latest dependencies**: use the newest stable release of every package, image and tool. Check PyPI or the registry live instead of trusting memory. Keep the Renovate checksum targets passing after a bump.
+- **Privacy of the operator**: never print `.env` values (check key presence with `grep -c '^KEY=' .env`). Never put the user's email, name or other personal details in external requests, commit messages, fixtures or test data.
+- **Environment**: the host is headless; the user opens `https://dev.thelist.video` from the LAN. The shell is zsh: quote URLs that contain `?` or `&`. Without `EMAIL_URL`, mail (sign-in and re-authentication codes) goes to the console backend: read it with `docker compose logs --since 10m worker`.
+
 ## Local Development & Verification Commands
 
 - **Tailwind CSS rebuild** (required whenever `assets/css/input.css` or template classes change):
@@ -45,6 +54,15 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
    - Keep `x-data="copyLink"` scoped to unlisted lists (`tests/lists/test_pages.py`).
    - Avoid HTML entities like `&#10;` in template attributes (`djlint` H023).
 
+## Testing Conventions
+
+- **Admin tests need a real admin**: `force_login` fires `user_logged_in`, which runs `sync_staff_flags` and resets a hand-set `is_staff`. Use `settings.ADMIN_EMAILS = [user.email]`, the `passkey_for(user)` fixture, and `mfa_login` / `record_mfa_session` for the fresh-MFA session the admin requires (`ADMIN_SESSION_MAX_AGE`).
+- **Old domain**: `tests/test_branding.py` fails on any occurrence of the old domain in the repo. Where a test needs that string, build it by concatenation (`"thelist." + "movie"`).
+- **Policy version**: bumping `POLICY_VERSION` makes every signed-in user accept again. `PolicyAcceptance.version` is `max_length=20`. Update `tests/test_legal.py` along with it.
+- **Query counts**: filter captured queries narrowly (by table and owner id), so unrelated queries such as sessions and site settings don't make the test flaky.
+- **pre-commit**: `ruff` may fix files while committing. Re-stage and commit again; never bypass hooks with `--no-verify`.
+- **Live checks**: after `docker compose up -d --build --wait`, smoke-test with `curl -sk --resolve dev.thelist.video:443:127.0.0.1 'https://dev.thelist.video/...'`.
+
 ## Accessibility Guardrails (WCAG 2.1 AA)
 
 - Preserve the `.skip-link` ("Skip to main content") and `<main id="main-content" tabindex="-1">` landmark in `src/thelist/templates/base.html`.
@@ -53,7 +71,8 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
 
 ## Security, Privacy & Data Guardrails
 
-1. **Centralized list authorization**: Every list visibility check must go through `thelist.lists.access` (returning 404 for private, moderated, or unauthorized lists).
+1. **Centralized list authorization**: Every list visibility check must go through `thelist.lists.access` (returning 404 for private, moderated, or unauthorized lists). Do not re-implement visibility rules in views (`watch_views`, `diary_views`, `catalog.views`); add a helper to `access` instead.
+   - **Share links are secrets**: an unlisted list's `share_token`, `share_url()` and `canonical_url()` may be rendered only to the list's owner, or in a response to a request that itself presented that token (`get_list_by_token`). A bookmark, watch checklist, diary entry, movie page, export, card or feed must never hand a non-owner the *current* token: the owner may have regenerated it to revoke access, or the list may have been public when it was saved. For non-owners, link only to `PUBLIC` lists.
 2. **GDPR data export (`src/thelist/accounts/gdpr.py`)**:
    - Mask other users' non-public/moderated list titles as `"(no longer public)"`.
    - Never include the substring `"session"` anywhere in serialized export keys or values (`tests/accounts/test_export.py::test_export_has_no_secrets` asserts `"session" not in blob.lower()`); use `"watch_checklists"` instead of `"watch_sessions"`.
@@ -64,10 +83,24 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
    - Valkey cache uses `JsonRedisSerializer` (never pickle).
    - All TMDB HTTP/image calls go exclusively through `thelist.catalog.tmdb.TmdbClient` with `IMAGE_PATH_RE` validation and streamed byte caps (`MAX_IMAGE_BYTES`).
    - CSV exports neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
-5. **Secrets**: Never commit or print `.env` values. `backup` must never receive app secrets (`SECRET_KEY`, `FIELD_ENCRYPTION_KEYS`, OAuth/TMDB tokens), and `app`/`worker` must explicitly blank out backup credentials.
+5. **Rate limits and resource bounds**:
+   - Requests the page makes by itself (polls) use `@ratelimit(..., quiet=True)`, which answers 204 when over the limit.
+   - Expensive endpoints (image rendering, imports, exports) get their own rate group and `ratelimit.*` site setting (`ratelimit.card`, `ratelimit.list_export`). The `poll` budget (300/m) is for cheap requests only. A new `ratelimit.*` key in `DEFAULTS` needs a `core` migration (the `SiteSetting.key` choices).
+   - Anything an anonymous request can cause to be written to `MEDIA_ROOT` (`og/`, `thumbs/`) must be bounded per object and pruned when stale. Share-card variants are drawn in memory and never stored; only the list's own preview lives in `og/`, and `render_og` prunes the list's other files. Backups include `og/`.
+   - Per-user background work (bulk imports) needs a cap on queued or running jobs per user (`transfer.MAX_ACTIVE_IMPORTS`). Stuck jobs are failed by `lists.fail_stale_imports`. TMDB calls share one budget with interactive search.
+   - htmx swaps only 2xx and 429 responses (`responseHandling` in `base.html`). An error meant for the user must use one of those, or it is silently dropped.
+6. **Background tasks (procrastinate)**: tasks that need retry state use `pass_context=True` with an optional `JobContext`. `job.attempts` counts *previous* attempts, so the final run has `attempts == max_attempts`. Mark a job's row FAILED on its last attempt, and never leave a row in RUNNING when the task raises.
+7. **Cache values** must be JSON-serializable (`JsonRedisSerializer`): no `datetime`, `set`, `bytes` or model instances. Store ISO strings and plain dicts.
+8. **Secrets**: Never commit or print `.env` values. `backup` must never receive app secrets (`SECRET_KEY`, `FIELD_ENCRYPTION_KEYS`, OAuth/TMDB tokens), and `app`/`worker` must explicitly blank out backup credentials.
 
 ## Docker, Compose & CI Guardrails
 
 - Keep `build:` on `app` only in `compose.yaml` (`worker` reuses `${THELIST_IMAGE:-thelist:dev}` and waits for `app` to be healthy).
 - Maintain runtime hardening on all Compose services: `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `pids_limit`, `read_only: true` + `tmpfs` on stateless runtimes (`app`, `worker`, `valkey`, `caddy`), `init: true` on `app`/`worker`/`backup`, and `internal: true` on `db` and `cache` networks.
+- Valkey is a disposable cache. With `read_only` + a small `/data` tmpfs it must not snapshot: run it with `--save "" --appendonly no`, plus `--maxmemory` and an eviction policy (`allkeys-lru`). Otherwise a full tmpfs fails BGSAVE, and `stop-writes-on-bgsave-error` then rejects every write.
+- The worker healthcheck reads procrastinate's heartbeat (`procrastinate_workers.last_heartbeat`), not just database reachability.
+- Backup scripts take database passwords out of URLs with `docker/backup/dburl.sh` (`db_conn VAR URL`, which percent-decodes into `PGPASSWORD`); don't inline that parsing again.
+- HSTS `preload` is opt-in (`HSTS_PRELOAD=1`); don't hard-code it in settings or the Caddyfile.
+- Every variable a backup script reads must reach the `backup` service. Its `environment:` is an explicit allowlist, and `entrypoint.sh` filters again in `write_env`, so keep the two lists in step (non-S3 restic backends included).
+- CI: `lint` and `test` run on merge requests only; `main` reuses the MR's image (`build-image` retags it). A failing MR pipeline blocks the merge, so never push to `main` to get around it.
 - Keep `docker/backup/Dockerfile` major Postgres version aligned with the `postgres` service (`postgres:19-alpine` for `pg_dump` 19 compatibility) and keep Renovate checksum targets (`bin/update_checksums.py`, `tests/test_ci_config.py`, `tests/test_compose.py`) passing.
