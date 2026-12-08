@@ -22,12 +22,28 @@ def _date(value: Any) -> date | None:
         return None
 
 
+def _pos_int(value: Any) -> int | None:
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 < value <= MAX_DB_INT
+    return value if ok else None
+
+
+def _float(value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return 0.0
+    n = float(value)
+    return n if 0 <= n <= 100 else 0.0
+
+
+def _text(value: Any, max_length: int) -> str:
+    return value[:max_length] if isinstance(value, str) else ""
+
+
 def _poster_fields(p: dict[str, Any]) -> dict[str, Any]:
     return {
-        "language": p.get("iso_639_1") or "",
-        "width": p.get("width"),
-        "height": p.get("height"),
-        "vote_average": p.get("vote_average") or 0,
+        "language": _text(p.get("iso_639_1"), 10),
+        "width": _pos_int(p.get("width")),
+        "height": _pos_int(p.get("height")),
+        "vote_average": _float(p.get("vote_average")),
         "tmdb_removed": False,
     }
 
@@ -36,6 +52,7 @@ OFFER_TYPES = ("flatrate", "free", "ads", "rent", "buy")
 REGION_RE = re.compile(r"[A-Z]{2}")
 MAX_DB_INT = 2**31 - 1
 MAX_LOGO_PATH = 100  # WatchProvider.logo_path max_length
+MAX_POSTER_PATH = 200  # Poster.file_path max_length
 
 
 def _watch_providers(
@@ -77,7 +94,8 @@ def _watch_providers(
                     and len(logo) <= MAX_LOGO_PATH
                     and tmdb.IMAGE_PATH_RE.fullmatch(logo)
                 )
-                providers[pid] = (name.strip()[:100], logo if valid else "")  # type: ignore[assignment]
+                prev_logo = providers[pid][1] if pid in providers else ""
+                providers[pid] = (name.strip()[:100], logo if valid else prev_logo)  # type: ignore[assignment]
                 ids.append(pid)
             trimmed[kind] = ids
         offers[region] = trimmed
@@ -94,16 +112,15 @@ def _sync_providers(providers: dict[int, tuple[str, str]]) -> None:
     from thelist.catalog.tasks import queue_provider_logo  # tasks imports us
 
     existing = WatchProvider.objects.in_bulk(list(providers))
+    to_create: list[WatchProvider] = []
+    to_queue: list[int] = []
+    now = timezone.now()
     for pid, (name, logo_path) in providers.items():
         current = existing.get(pid)
         if current is None:
-            # Another import may create it at the same moment: never fail on that.
-            WatchProvider.objects.bulk_create(
-                [WatchProvider(provider_id=pid, name=name, logo_path=logo_path)],
-                ignore_conflicts=True,
-            )
+            to_create.append(WatchProvider(provider_id=pid, name=name, logo_path=logo_path))
             if logo_path:
-                queue_provider_logo(pid)
+                to_queue.append(pid)
             continue
         fields: dict[str, Any] = {}
         if current.name != name:
@@ -111,9 +128,15 @@ def _sync_providers(providers: dict[int, tuple[str, str]]) -> None:
         if logo_path and current.logo_path != logo_path:
             fields.update(logo_path=logo_path, status=WatchProvider.Status.PENDING)
         if fields:
+            fields["updated_at"] = now
             WatchProvider.objects.filter(pk=pid).update(**fields)
             if "logo_path" in fields:
-                queue_provider_logo(pid)
+                to_queue.append(pid)
+    if to_create:
+        # Another import may create a row at the same moment: never fail on that.
+        WatchProvider.objects.bulk_create(to_create, ignore_conflicts=True)
+    for pid in to_queue:
+        queue_provider_logo(pid)
 
 
 # IMDb ids are "tt" and 7 to 10 digits. Anything else from TMDB would end up in CSV
@@ -149,14 +172,21 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     may use them). Returns the posters that still need downloading: the default one,
     if it isn't ready.
     """
-    movie.title = data.get("title") or data.get("original_title") or f"TMDB {movie.tmdb_id}"
-    movie.original_title = data.get("original_title") or ""
+    movie.title = (
+        _text(data.get("title"), 500)
+        or _text(data.get("original_title"), 500)
+        or f"TMDB {movie.tmdb_id}"
+    )
+    movie.original_title = _text(data.get("original_title"), 500)
     movie.release_date = _date(data.get("release_date"))
-    movie.overview = data.get("overview") or ""
+    overview = data.get("overview")
+    movie.overview = overview if isinstance(overview, str) else ""
     movie.runtime = _runtime(data.get("runtime"))
     movie.genres = _genres(data.get("genres"))
-    movie.tagline = data.get("tagline") or ""
-    movie.imdb_id = _imdb_id((data.get("external_ids") or {}).get("imdb_id") or data.get("imdb_id"))
+    movie.tagline = _text(data.get("tagline"), 1000)
+    ext = data.get("external_ids")
+    ext_imdb = ext.get("imdb_id") if isinstance(ext, dict) else None
+    movie.imdb_id = _imdb_id(ext_imdb or data.get("imdb_id"))
     movie.is_adult = bool(data.get("adult"))
     offers, providers = _watch_providers(data.pop("watch/providers", None))
     movie.watch_providers = offers
@@ -164,17 +194,22 @@ def apply_details(movie: Movie, data: dict[str, Any]) -> list[Poster]:
     movie.last_synced_at = timezone.now()
     movie.save()
 
-    listed = (data.get("images") or {}).get("posters") or []
+    raw_images = data.get("images")
+    listed = raw_images.get("posters") if isinstance(raw_images, dict) else None
     seen: set[str] = set()
-    for p in listed:
+    for p in listed if isinstance(listed, list) else []:
+        if not isinstance(p, dict):
+            continue
         fp = p.get("file_path")
-        if isinstance(fp, str) and tmdb.IMAGE_PATH_RE.fullmatch(fp):
+        if isinstance(fp, str) and len(fp) <= MAX_POSTER_PATH and tmdb.IMAGE_PATH_RE.fullmatch(fp):
             Poster.objects.update_or_create(movie=movie, file_path=fp, defaults=_poster_fields(p))
             seen.add(fp)
     raw_default = data.get("poster_path")
     default_path = (
         raw_default
-        if isinstance(raw_default, str) and tmdb.IMAGE_PATH_RE.fullmatch(raw_default)
+        if isinstance(raw_default, str)
+        and len(raw_default) <= MAX_POSTER_PATH
+        and tmdb.IMAGE_PATH_RE.fullmatch(raw_default)
         else None
     )
     if default_path and default_path not in seen:
@@ -206,6 +241,8 @@ def import_movie(tmdb_id: int, *, client: tmdb.TmdbClient | None = None) -> Movi
 
     Raises AdultTitleRejected or tmdb.TmdbError. A failed fetch writes nothing.
     """
+    if not 0 < tmdb_id <= MAX_DB_INT:
+        raise tmdb.TmdbNotFound("Invalid TMDB id")
     existing = Movie.objects.filter(tmdb_id=tmdb_id).first()
     if existing is None:
         data = (client or tmdb.get_client(interactive=True)).movie(tmdb_id)

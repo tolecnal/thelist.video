@@ -66,7 +66,7 @@
               {% endif %}
               <a href="{{ export_url }}?format=csv" class="block rounded-xl px-3 py-2 text-zinc-700 transition hover:bg-zinc-100 hover:text-brand-600 dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:text-brand-300">{% translate "Download CSV" %}</a>
               <a href="{{ export_url }}?format=md" class="block rounded-xl px-3 py-2 text-zinc-700 transition hover:bg-zinc-100 hover:text-brand-600 dark:text-zinc-200 dark:hover:bg-white/[0.06] dark:hover:text-brand-300">{% translate "Download Markdown" %}</a>
-              {% if user.is_authenticated %}
+              {% if user.is_authenticated and not list.hidden_at %}
                 <div class="my-1 border-t border-zinc-200/80 dark:border-white/10"></div>
                 {% if share_token %}
                   {% url 'lists:clone_shared' token=share_token as clone_url %}

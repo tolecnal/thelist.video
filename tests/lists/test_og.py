@@ -67,6 +67,19 @@ def test_render_empty_list(owner, make_list) -> None:
     _check_jpeg(og.render_og(make_list(owner, "Nothing yet")))
 
 
+def test_unlisted_og_hash_rotates_with_share_token_and_grid_count(
+    owner, make_list, make_movie
+) -> None:
+    movies = [make_movie(i, poster_ready=True) for i in range(1, 6)]
+    lst = make_list(owner, "Secret", visibility=V.UNLISTED, movies=movies)
+    before_token = og.og_hash(lst)
+    lst.regenerate_token()
+    assert og.og_hash(lst) != before_token
+    before_count = og.og_hash(lst, grid="2x2")
+    ListItem.objects.create(list=lst, movie=make_movie(99, poster_ready=True), position=10)
+    assert og.og_hash(lst, grid="2x2") != before_count
+
+
 def test_render_with_pending_posters(owner, make_list, make_movie) -> None:
     # Posters not downloaded yet, and a ready poster whose file is missing on disk.
     lst = make_list(owner, movies=[make_movie(1), make_movie(2, poster_ready=True)])

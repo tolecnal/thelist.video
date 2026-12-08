@@ -6,14 +6,25 @@ set -euo pipefail
 : "${DATABASE_URL:?}"
 SCRATCH_DB=thelist_selftest
 ADMIN_URL="$DATABASE_URL"
-SCRATCH_URL="${DATABASE_URL%/*}/${SCRATCH_DB}"
+base_url="${DATABASE_URL%%\?*}"
+query_url="${DATABASE_URL#"$base_url"}"
+SCRATCH_URL="${base_url%/*}/${SCRATCH_DB}${query_url}"
 WORK="$(mktemp -d)"
 export DATABASE_URL="$SCRATCH_URL"
 export RESTIC_REPOSITORY="$WORK/repo" RESTIC_PASSWORD=selftest
 export MEDIA_DIR="$WORK/media"
 
+# shellcheck source=dburl.sh
+source "$(dirname "$0")/dburl.sh"
+
 fail() { echo "SELFTEST FAILED: $*" >&2; exit 1; }
-q() { psql "$1" -qtAX -v ON_ERROR_STOP=1 -c "$2"; }
+q() {
+  local conn
+  (
+    db_conn conn "$1"
+    psql "$conn" -qtAX -v ON_ERROR_STOP=1 -c "$2"
+  )
+}
 cleanup() {
   q "$ADMIN_URL" "DROP DATABASE IF EXISTS $SCRATCH_DB WITH (FORCE)" > /dev/null || true
   rm -rf "$WORK"
@@ -29,6 +40,10 @@ q "$SCRATCH_URL" "CREATE TABLE core_backuprun (id bigserial PRIMARY KEY,
 q "$SCRATCH_URL" "CREATE TABLE selftest (v text); INSERT INTO selftest VALUES ('hello')"
 mkdir -p "$MEDIA_DIR/og"
 echo poster > "$MEDIA_DIR/og/sample.jpg"
+# Exercise non-root media ownership restoration (app/worker run as 10001:10001).
+if [ "$(id -u)" -eq 0 ]; then
+  chown -R 10001:10001 "$MEDIA_DIR/og"
+fi
 
 echo "--- the cron job's shell can load the saved environment"
 BACKUP_ENV_FILE="$WORK/cron.env" entrypoint.sh write-env

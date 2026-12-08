@@ -118,7 +118,26 @@ def test_unsafe_link_paths_dropped(make_movie) -> None:  # type: ignore[no-untyp
     ratings = [
         {"source": "tomatoes", "score": 80, "url": "//evil.example/x"},
         {"source": "letterboxd", "value": 4, "url": "javascript:alert(1)"},
+        {"source": "imdb", "value": 8.0, "url": "/title/tt0133093\n"},
+        {"source": "metacritic", "score": 73, "url": "/"},
     ]
     s = mdblist_sync.apply(make_movie(603), {"ratings": ratings}, with_parental=False)
     assert s.source_url("tomatoes") == ""
     assert s.source_url("letterboxd") == ""
+    assert s.source_url("imdb") == ""
+    assert s.source_url("metacritic") == ""
+
+
+@pytest.mark.django_db
+def test_parse_parental_deduplicates_categories(make_movie) -> None:  # type: ignore[no-untyped-def]
+    data = {
+        "parental": {
+            "categories": [
+                {"key": "violence", "level": "Mild"},
+                {"key": "violence", "level": "Severe"},
+                {"key": "nudity", "level": "None"},
+            ]
+        }
+    }
+    s = mdblist_sync.apply(make_movie(604), data, with_parental=True)
+    assert [c["key"] for c in s.parental] == ["violence", "nudity"]

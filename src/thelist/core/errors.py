@@ -21,16 +21,20 @@ SECRET_HEADERS = {
     # The page the visitor came from: often an unlisted list's /u/<token>/ link.
     "referer",
 }
-# /u/<token>/ links grant access to unlisted lists: never send the token.
-SHARE_TOKEN = re.compile(r"/u/[^/?#\s]+")
+# /u/<token>/ links grant access to unlisted lists: never send the token (raw or %2F-encoded).
+SHARE_TOKEN = re.compile(r"(?:/|%2f)u(?:/|%2f)(?:(?!%2f|[/?#&\s\"'=]).)+", re.IGNORECASE)
 # API keys passed as query parameters (MDBList's ``apikey``).
 API_KEY_PARAM = re.compile(r"(apikey=)[^&\s\"'#]+", re.IGNORECASE)
+# Rate-limit cache keys can carry a client IP after ``:ip:``.
+RATE_LIMIT_IP = re.compile(r"(:ip:)[^\s'\"}\]]+")
 
 
 def _redact(value: Any) -> Any:
     if not isinstance(value, str):
         return value
-    return API_KEY_PARAM.sub(r"\1[Filtered]", SHARE_TOKEN.sub("/u/[Filtered]", value))
+    cleaned = SHARE_TOKEN.sub("/u/[Filtered]", value)
+    cleaned = API_KEY_PARAM.sub(r"\1[Filtered]", cleaned)
+    return RATE_LIMIT_IP.sub(r"\1[Filtered]", cleaned)
 
 
 def _redact_keys(value: Any) -> Any:
@@ -61,6 +65,9 @@ def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
     for crumb in values:
         if isinstance(crumb, dict) and "message" in crumb:
             crumb["message"] = _redact(crumb["message"])
+    extra = event.get("extra")
+    if isinstance(extra, dict):
+        extra.pop("job", None)
     user = event.get("user")
     if isinstance(user, dict):
         event["user"] = {"id": user["id"]} if "id" in user else {}
@@ -69,7 +76,12 @@ def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def scrub_span(span: dict[str, Any], hint: Any = None) -> dict[str, Any]:
-    """Redact API keys in a span (spans can't be dropped, only edited in place)."""
+    """Strip request headers and redact tokens/API keys in a span."""
+    attrs = span.get("attributes")
+    if isinstance(attrs, dict):
+        span["attributes"] = {
+            k: v for k, v in attrs.items() if not k.lower().startswith("http.request.header.")
+        }
     span.update(_redact_keys(span))
     return span
 
@@ -79,6 +91,7 @@ def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
         return
     import sentry_sdk
     from sentry_sdk.integrations.django import DjangoIntegration
+    from sentry_sdk.integrations.redis import RedisIntegration
 
     sentry_sdk.init(
         dsn=dsn,
@@ -88,6 +101,7 @@ def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
         data_collection={
             "user_info": False,
             "cookies": {"mode": "off"},
+            "http_headers": {"request": {"mode": "off"}},
             "http_bodies": [],
             "stack_frame_variables": False,  # locals hold emails and export payloads
             "database_query_data": False,  # query parameters hold emails
@@ -97,6 +111,8 @@ def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
         # Never add sentry-trace / baggage headers to our calls to TMDB or MDBList.
         trace_propagation_targets=[],
         integrations=[DjangoIntegration()],
+        # Redis keys include allauth rate-limit IPs; keep cache commands out of Sentry.
+        disabled_integrations=[RedisIntegration()],
     )
 
 

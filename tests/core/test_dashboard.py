@@ -112,6 +112,23 @@ def test_backup_card_ok_when_recent(admin_client) -> None:
     assert "status-ok" in _card(html, "backup")
 
 
+def test_dashboard_and_site_setting_survive_valkey_outage(admin_client, monkeypatch) -> None:
+    from django.core.cache import cache
+
+    from thelist.core.models import SiteSetting
+
+    def _boom(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise ConnectionError("valkey down")
+
+    monkeypatch.setattr(cache, "get", _boom)
+    monkeypatch.setattr(cache, "delete", _boom)
+    r = admin_client.get("/admin/dashboard/")
+    assert r.status_code == 200
+    assert "unknown" in _card(r.content.decode(), "heartbeat")
+    setting = SiteSetting.objects.create(key="ratelimit.browse", value="99/m")
+    setting.delete()
+
+
 def test_requests_dashboard_ranges(admin_client) -> None:
     now = timezone.now()
     _rollup(_floor(now - timedelta(hours=1)), count=2)
@@ -144,10 +161,19 @@ def test_chart_svg_no_inline_style_and_empty_state() -> None:
     svg = line_chart_svg(
         {"req/min": [(t0, 1.0), (t0 + timedelta(minutes=15), 4.0)], "<b>": [(t0, 2.0)]},
         unit="ms",
+        title="Latency",
     )
     assert svg.startswith("<svg") and "<polyline" in svg and "<title>req/min</title>" in svg
+    assert 'aria-label="Latency"' in svg
     assert "style=" not in svg and "<b>" not in svg and "&lt;b&gt;" in svg
     assert "4 ms" in svg and "0 ms" in svg
+    empty = line_chart_svg({}, title="Empty chart")
+    assert 'aria-label="Empty chart"' in empty
+
+
+def test_requests_dashboard_empty_row_colspan_matches_columns(admin_client) -> None:
+    html = admin_client.get("/admin/dashboard/requests/").content.decode()
+    assert 'colspan="4"' in html and 'colspan="6"' not in html
     empty = line_chart_svg({})
     assert "No data" in empty and "style=" not in empty
     assert "No data" in line_chart_svg({"x": []})

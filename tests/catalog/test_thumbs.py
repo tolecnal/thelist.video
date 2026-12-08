@@ -119,6 +119,35 @@ def test_fetch_thumb_refuses_odd_paths(tmdb_mock) -> None:  # type: ignore[no-un
     assert not default_storage.exists(thumb_name(603))
 
 
+def test_render_thumb_survives_very_wide_image() -> None:
+    from thelist.catalog.images import render_thumb
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1000, 2), (255, 0, 0)).save(buf, "PNG")
+    out = render_thumb(buf.getvalue())
+    with Image.open(io.BytesIO(out)) as img:
+        assert img.width == 154 and img.height == 1
+
+
+def test_thumbs_survives_valkey_outage(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from thelist.catalog import thumbs
+
+    def _boom(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise ConnectionError("valkey down")
+
+    monkeypatch.setattr(thumbs.cache, "get", _boom)
+    monkeypatch.setattr(thumbs.cache, "set", _boom)
+    thumbs.mark_thumb_failed(603)
+    assert thumbs.thumb_failed(603) is False
+
+
+def test_import_view_rejects_invalid_tmdb_ids(client, user, tmdb_mock) -> None:  # type: ignore[no-untyped-def]
+    client.force_login(user)
+    for bad in ("0", "-1", str(2**31), str(10**25)):
+        assert client.post("/movies/import/", {"tmdb_id": bad}).status_code == 400
+    assert tmdb_mock.requests == []
+
+
 def test_prune_thumbs_removes_old_files() -> None:
     _write_thumb(1)
     _write_thumb(2)

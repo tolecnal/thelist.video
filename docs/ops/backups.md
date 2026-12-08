@@ -26,11 +26,12 @@ restic encrypts everything client-side with `RESTIC_PASSWORD` before it leaves t
    Backblaze B2 (`B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`) and Azure (`AZURE_ACCOUNT_NAME` with
    `AZURE_ACCOUNT_KEY` or `AZURE_ACCOUNT_SAS`) work the same way. The backup container gets
    only the variables listed in `compose.yaml`, never the whole `.env`: add any other
-   backend's variables there, to both the `backup` service and the blanked list of the
-   `app` and `worker` services.
-3. **Store `RESTIC_PASSWORD` offline too** (a password manager and a paper copy).
-   If the server is lost and the password with it, the backups cannot be decrypted:
-   losing the password means losing the backups.
+   backend's variables there — to the `backup` service, to `write_env` in
+   `docker/backup/entrypoint.sh`, and to the blanked list of the `app` and `worker` services.
+3. **Store `RESTIC_PASSWORD` and `FIELD_ENCRYPTION_KEYS` offline too** (a password manager
+   and a paper copy). Without `RESTIC_PASSWORD` the backups cannot be decrypted; without
+   `FIELD_ENCRYPTION_KEYS` encrypted MFA secrets (TOTP/recovery codes), queued mail and
+   GDPR exports in a restored database cannot be read.
 4. `docker compose up -d backup`
 
 ## Run a backup by hand
@@ -65,16 +66,18 @@ docker compose run --rm backup selftest.sh
 ## Full restore onto a fresh host
 
 1. Install Docker, clone the repository, and copy the old `.env` (or write a new one
-   with the same `RESTIC_*` and `AWS_*` values and the same `SECRET_KEY`).
+   with the same `RESTIC_*`, `AWS_*`, `SECRET_KEY`, and `FIELD_ENCRYPTION_KEYS` values).
 2. Start only the database: `docker compose up -d postgres`.
 3. Restore the database and the media volume from the latest snapshots. To go back
    further, pass two ids from `restic snapshots`: a `db` snapshot and a `media`
    snapshot (`restore.sh <db-id> <media-id>`); both are checked before anything changes:
 
    ```sh
+   set -a; . ./.env; set +a
+   export RESTORE_DATABASE_URL="$DATABASE_URL"
    docker compose run --rm \
      -e RESTORE_CONFIRM=yes \
-     -e RESTORE_DATABASE_URL="$(grep ^DATABASE_URL= .env | cut -d= -f2-)" \
+     -e RESTORE_DATABASE_URL \
      -e RESTORE_TARGET=/restore \
      -v thelist_media:/restore/data/media \
      backup restore.sh

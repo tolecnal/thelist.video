@@ -27,12 +27,19 @@ def _valkey() -> Any:
     return cache._cache.get_client(write=True)  # type: ignore[attr-defined]
 
 
-def _trusted(addr: str) -> bool:
+def _parse_ip(addr: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
     try:
         ip = ipaddress.ip_address(addr)
     except ValueError:
-        return False
-    return any(ip in net for net in settings.TRUSTED_PROXIES)
+        return None
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
+def _trusted(addr: str) -> bool:
+    ip = _parse_ip(addr)
+    return ip is not None and any(ip in net for net in settings.TRUSTED_PROXIES)
 
 
 # Private addresses that sent X-Forwarded-For without being trusted (logged once each).
@@ -75,9 +82,8 @@ def client_ip(request: HttpRequest) -> str:
         return remote
     client = ""
     for hop in reversed(hops):
-        try:
-            ip = ipaddress.ip_address(hop)
-        except ValueError:
+        ip = _parse_ip(hop)
+        if ip is None:
             return remote
         client = str(ip)
         if not any(ip in net for net in settings.FRONT_PROXIES):

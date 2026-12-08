@@ -8,6 +8,7 @@ else, and the admin gate re-checks access on every request.
 from typing import Any
 
 from allauth.account.models import EmailAddress
+from allauth.account.signals import user_logged_in as allauth_user_logged_in
 from allauth.mfa import signals as mfa_signals
 from allauth.mfa.models import Authenticator
 from allauth.socialaccount.models import SocialAccount
@@ -22,6 +23,10 @@ from thelist.accounts.models import AdminAllowlistEntry, User, minimise_extra_da
 @receiver(user_logged_in)
 def _on_login(sender: Any, user: Any, request: Any = None, **kwargs: Any) -> None:
     sync_staff_flags(user)
+
+
+@receiver(allauth_user_logged_in)
+def _on_allauth_login(sender: Any, user: Any, request: Any = None, **kwargs: Any) -> None:
     sociallogin = kwargs.get("sociallogin")
     if request is not None and sociallogin is not None and sociallogin.account.provider == "google":
         email = sociallogin.account.extra_data.get("email") or user.email

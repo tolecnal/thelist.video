@@ -108,3 +108,51 @@ def test_missing_release_date_and_runtime_ok(tmdb_mock) -> None:
     assert movie.release_date is None
     assert movie.runtime is None
     assert movie.default_poster is None
+
+
+def test_apply_details_guards_oversized_and_malformed_fields() -> None:
+    movie = Movie(tmdb_id=777)
+    data = movie_payload(
+        title="T" * 600,
+        original_title="O" * 600,
+        tagline="G" * 1200,
+        images={
+            "posters": [
+                "not-a-dict",
+                {
+                    "file_path": "/ok.jpg",
+                    "iso_639_1": "en-US-too-long",
+                    "width": -50,
+                    "height": 2**32,
+                    "vote_average": "bad",
+                },
+                {"file_path": "/" + "x" * 250 + ".jpg"},
+            ]
+        },
+        **{
+            "watch/providers": {
+                "results": {
+                    "NO": {
+                        "flatrate": [
+                            {"provider_id": 8, "provider_name": "Netflix", "logo_path": "/n.png"}
+                        ]
+                    },
+                    "US": {
+                        "flatrate": [
+                            {"provider_id": 8, "provider_name": "Netflix", "logo_path": ""}
+                        ]
+                    },
+                }
+            }
+        },
+    )
+    apply_details(movie, data)
+    movie.refresh_from_db()
+    assert len(movie.title) == 500
+    assert len(movie.original_title) == 500
+    assert len(movie.tagline) == 1000
+    poster = movie.posters.get(file_path="/ok.jpg")
+    assert len(poster.language) <= 10 and poster.width is None and poster.height is None
+    from thelist.catalog.models import WatchProvider
+
+    assert WatchProvider.objects.get(pk=8).logo_path == "/n.png"

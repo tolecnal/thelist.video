@@ -124,14 +124,20 @@ def test_skips_adult_and_missing() -> None:
 
 @pytest.mark.django_db
 def test_stops_on_429() -> None:
+    now = timezone.now()
     a, b, c = _movies(3)
     client = FakeClient()
     client.fail_on[2] = mdblist.MdblistRateLimited(60)
-    assert mdblist_sync.run(client)["new"] == 1
+    assert mdblist_sync.run(client, now=now)["new"] == 1
     assert len(client.calls) == 2
     assert list(MovieScores.objects.values_list("movie", flat=True)) == [c.pk]
+    # Immediate re-run inside Retry-After cooldown makes zero API calls.
+    blocked = FakeClient()
+    assert mdblist_sync.run(blocked, now=now) == {"new": 0, "refreshed": 0, "parental": 0}
+    assert blocked.calls == []
+    # Once cooldown passes, sync resumes right where it left off.
     again = FakeClient()
-    mdblist_sync.run(again)
+    mdblist_sync.run(again, now=now + timedelta(seconds=61))
     assert again.calls[0] == ("movie", b.tmdb_id)
     assert a.pk  # oldest comes last
 
@@ -157,6 +163,7 @@ def test_respects_daily_budget() -> None:
 
 @pytest.mark.django_db
 def test_stops_when_shared_key_nearly_used_up() -> None:
+    now = timezone.now()
     _movies(5)
     client = FakeClient()
     original = client.movie
@@ -166,8 +173,17 @@ def test_stops_when_shared_key_nearly_used_up() -> None:
         return original(tmdb_id)
 
     client.movie = movie  # type: ignore[method-assign]
-    mdblist_sync.run(client)
+    mdblist_sync.run(client, now=now)
     assert len(client.calls) == 1
+    # A subsequent sync run the same day must not drain past KEY_RESERVE.
+    second = FakeClient()
+    mdblist_sync.run(second, now=now + timedelta(minutes=5))
+    assert second.calls == []
+    # After UTC midnight, the next day's sync resumes.
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=1, second=0, microsecond=0)
+    third = FakeClient()
+    mdblist_sync.run(third, now=tomorrow)
+    assert len(third.calls) == 4
 
 
 @pytest.mark.django_db
@@ -238,14 +254,15 @@ def test_sync_is_periodic(procrastinate_app) -> None:  # type: ignore[no-untyped
 @pytest.mark.django_db
 def test_resumes_with_the_same_client_after_rate_limit() -> None:
     """get_client() lives for the worker's lifetime: a stale count must not block later runs."""
+    now = timezone.now()
     _movies(2)
     client = FakeClient()
     client.fail_on[1] = mdblist.MdblistRateLimited(60)
     client.remaining = 0  # the 429 said so
-    mdblist_sync.run(client)
+    mdblist_sync.run(client, now=now)
     client.calls.clear()
     client.fail_on.clear()
-    mdblist_sync.run(client)
+    mdblist_sync.run(client, now=now + timedelta(seconds=61))
     assert len(client.calls) == 2
 
 

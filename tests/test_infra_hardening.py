@@ -71,6 +71,15 @@ def test_caddy_hides_server_and_via() -> None:
     caddy = _caddy()
     assert re.search(r"^\s*-Server\s*$", caddy, re.M)
     assert re.search(r"^\s*-Via\s*$", caddy, re.M)
+    assert "handle_errors" in caddy
+
+
+def test_caddy_media_immutable_cache_requires_existing_file() -> None:
+    caddy = _caddy()
+    media_block = caddy[caddy.index("handle_path /media/*") : caddy.index("\thandle {")]
+    assert "@exists file" in media_block
+    assert re.search(r"header\s+@exists\s+Cache-Control\s+\"[^\"]*immutable", media_block)
+    assert "protocols h1 h2" in caddy
 
 
 def test_caddy_refuses_trace() -> None:

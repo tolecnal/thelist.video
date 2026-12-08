@@ -109,3 +109,23 @@ def test_every_restic_backend_variable_reaches_backup_only() -> None:
     # app's OAuth client settings, and restic's GCS backend needs a mounted key file).
     entrypoint = (ROOT / "docker" / "backup" / "entrypoint.sh").read_text()
     assert "GOOGLE_" not in entrypoint
+
+
+def test_backup_can_restore_non_root_media_and_restore_is_transactional() -> None:
+    services = _services()
+    assert "FOWNER" in services["backup"]["cap_add"]
+    restore = (ROOT / "docker" / "backup" / "restore.sh").read_text()
+    assert "--single-transaction" in restore
+    assert "--no-privileges" in restore
+
+
+def test_valkey_healthcheck_verifies_pong() -> None:
+    test = " ".join(_services()["valkey"]["healthcheck"]["test"])
+    assert "PONG" in test
+
+
+def test_caddy_has_healthcheck_and_worker_supports_database_url_file() -> None:
+    services = _services()
+    assert "healthcheck" in services["caddy"]
+    worker_hc = " ".join(services["worker"]["healthcheck"]["test"])
+    assert "DATABASE_URL_FILE" in worker_hc

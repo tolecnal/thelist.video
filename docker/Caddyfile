@@ -8,6 +8,7 @@
 	{$CADDY_GLOBAL_OPTIONS}
 	default_sni {$CADDY_DEFAULT_SNI:localhost}
 	servers {
+		protocols h1 h2
 		trusted_proxies static {$FRONT_PROXY_CIDRS:127.0.0.1/32}
 	}
 }
@@ -32,8 +33,9 @@
 
 	handle_path /media/* {
 		root * /data/media
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
 		file_server
-		header Cache-Control "public, max-age=31536000, immutable"
 		# Uploaded and generated files are only ever images: never sniff or run them.
 		header X-Content-Type-Options nosniff
 		header Referrer-Policy "strict-origin-when-cross-origin"
@@ -56,5 +58,13 @@
 		}
 		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.
 		reverse_proxy app:8000
+	}
+
+	handle_errors {
+		header {
+			-Server
+			-Via
+		}
+		respond "{err.status_code} {err.status_text}"
 	}
 }

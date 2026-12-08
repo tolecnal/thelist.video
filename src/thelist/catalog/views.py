@@ -11,7 +11,7 @@ from django.http import (
     HttpResponseRedirect,
 )
 from django.shortcuts import get_object_or_404, render
-from django.utils.cache import patch_cache_control
+from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -25,6 +25,7 @@ from thelist.catalog.tasks import queue_thumbs
 from thelist.catalog.templatetags.posters import poster_context, thumb_context
 from thelist.catalog.thumbs import thumb_failed
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
+from thelist.core.params import parse_tmdb_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
 from thelist.lists import access
@@ -54,6 +55,8 @@ def search(request: HttpRequest) -> HttpResponse:
     context = {"q": q, "results": results, "error": error, "has_lists": has_lists}
     template = "catalog/_results.html" if _is_htmx(request) else "catalog/search.html"
     response = render(request, template, context, status=status)
+    patch_vary_headers(response, ["HX-Request", "HX-History-Restore-Request"])
+    patch_cache_control(response, private=True, no_store=True)
     return unavailable(response, reason) if status == 503 else response
 
 
@@ -61,9 +64,8 @@ def search(request: HttpRequest) -> HttpResponse:
 @require_POST
 @ratelimit("search", "ratelimit.search")
 def import_view(request: HttpRequest) -> HttpResponse:
-    try:
-        tmdb_id = int(request.POST.get("tmdb_id", ""))
-    except ValueError:
+    tmdb_id = parse_tmdb_id(request.POST.get("tmdb_id", "").strip())
+    if tmdb_id is None:
         return HttpResponseBadRequest()
     try:
         movie = import_movie(tmdb_id)
@@ -78,8 +80,15 @@ def import_view(request: HttpRequest) -> HttpResponse:
 def _movie_credits_and_rating(movie: Movie) -> dict[str, Any]:
     raw: dict[str, Any] = movie.raw if isinstance(movie.raw, dict) else {}
     vote_avg = raw.get("vote_average")
-    vote_count = raw.get("vote_count") or 0
-    rating = f"{float(vote_avg):.1f}" if vote_avg and vote_count else ""
+    raw_votes = raw.get("vote_count") or 0
+    try:
+        vote_count = int(raw_votes)
+    except ValueError, TypeError:
+        vote_count = 0
+    try:
+        rating = f"{float(vote_avg):.1f}" if vote_avg and vote_count else ""
+    except ValueError, TypeError:
+        rating = ""
     raw_credits = raw.get("credits")
     credits: dict[str, Any] = raw_credits if isinstance(raw_credits, dict) else {}
     raw_crew = credits.get("crew")
@@ -107,7 +116,7 @@ def _movie_credits_and_rating(movie: Movie) -> dict[str, Any]:
                 break
     return {
         "tmdb_rating": rating,
-        "tmdb_votes": int(vote_count) if vote_count else 0,
+        "tmdb_votes": vote_count,
         "directors": directors,
         "cast_members": cast_members,
     }
@@ -153,7 +162,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
     }
     response = render(request, "catalog/movie.html", context)
     if request.user.is_authenticated:
-        patch_cache_control(response, private=True)
+        patch_cache_control(response, private=True, no_store=True)
     return response
 
 
@@ -161,14 +170,15 @@ def _og_image(request: HttpRequest, movie: Movie) -> str:
     poster = movie.default_poster
     if poster is None or poster.status != Poster.Status.READY:
         return ""
-    name = (poster.files.get("jpg") or {}).get("500")
+    jpg = poster.files.get("jpg") or {}
+    name = jpg.get("500") or jpg.get("342") or jpg.get("185") or next(iter(jpg.values()), "")
     return request.build_absolute_uri(settings.MEDIA_URL + name) if name else ""
 
 
 @ratelimit("poll", "ratelimit.poll", quiet=True)
 def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
     """One poster's markup, for a placeholder that asks whether its poster is ready yet."""
-    poster = get_object_or_404(Poster, pk=poster_id)
+    poster = get_object_or_404(Poster, pk=poster_id, movie__is_adult=False)
     try:
         width = min(780, max(16, int(request.GET.get("w", "92"))))
         polls = max(0, int(request.GET.get("n", "1")))
@@ -176,7 +186,10 @@ def poster_fragment(request: HttpRequest, poster_id: int) -> HttpResponse:
         return HttpResponseBadRequest()
     alt = request.GET.get("alt", "")[:200]
     context = poster_context(poster, width, alt, polls)
-    return render(request, "catalog/_poster.html", context)
+    response = render(request, "catalog/_poster.html", context)
+    if context.get("poll_url"):
+        patch_cache_control(response, no_store=True)
+    return response
 
 
 @ratelimit("poll", "ratelimit.poll", quiet=True)
@@ -189,7 +202,10 @@ def thumb_fragment(request: HttpRequest, tmdb_id: int) -> HttpResponse:
     except ValueError:
         return HttpResponseBadRequest()
     context = thumb_context(tmdb_id, width, polls, pending=not thumb_failed(tmdb_id))
-    return render(request, "catalog/_poster.html", context)
+    response = render(request, "catalog/_poster.html", context)
+    if context.get("poll_url"):
+        patch_cache_control(response, no_store=True)
+    return response
 
 
 def _add_menu(request: HttpRequest, movie: Movie) -> dict[str, Any] | None:

@@ -28,7 +28,7 @@ from thelist.catalog.models import Movie, Poster
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import ensure_posters, queue_thumbs
 from thelist.catalog.tmdb import TmdbError, TmdbNotFound
-from thelist.core.params import parse_id
+from thelist.core.params import parse_id, parse_tmdb_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
 from thelist.core.site_settings import get_setting
@@ -140,6 +140,7 @@ def _items_response(
 
 @login_required
 @require_GET
+@never_cache
 @ratelimit("search", "ratelimit.search")
 def search(request: HttpRequest, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
@@ -162,9 +163,8 @@ def search(request: HttpRequest, short_id: str) -> HttpResponse:
 @ratelimit("write", "ratelimit.write")
 def add(request: HttpRequest, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
-    try:
-        tmdb_id = int(request.POST.get("tmdb_id", ""))
-    except ValueError:
+    tmdb_id = parse_tmdb_id(request.POST.get("tmdb_id", "").strip())
+    if tmdb_id is None:
         return HttpResponseBadRequest()
     outcome = import_and_add(lst, tmdb_id)
     response = _items_response(request, lst, outcome.message, status=outcome.status)
@@ -227,9 +227,8 @@ def add_menu_context(user: Any, tmdb_id: int) -> dict[str, Any]:
 def quick_add(request: HttpRequest, short_id: str) -> HttpResponse:
     """Add one movie to one list from the add-to-lists menu; answers with that menu row."""
     lst = access.get_owned_list(request.user, short_id)
-    try:
-        tmdb_id = int(request.POST.get("tmdb_id", ""))
-    except ValueError:
+    tmdb_id = parse_tmdb_id(request.POST.get("tmdb_id", "").strip())
+    if tmdb_id is None:
         return HttpResponseBadRequest()
     outcome = import_and_add(lst, tmdb_id)
     if not _is_htmx(request):
@@ -387,14 +386,15 @@ def move(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
         return HttpResponseBadRequest()
     with transaction.atomic():
         MovieList.objects.select_for_update().get(pk=lst.pk)
-        items = list(lst.items.all())
-        index = next((i for i, it in enumerate(items) if it.pk == item_id), None)
+        visible = list(lst.items.filter(movie__is_adult=False))
+        hidden = list(lst.items.filter(movie__is_adult=True))
+        index = next((i for i, it in enumerate(visible) if it.pk == item_id), None)
         if index is None:
             raise Http404
         target = index + step
-        if 0 <= target < len(items):
-            items[index], items[target] = items[target], items[index]
-        _save_order(items)
+        if 0 <= target < len(visible):
+            visible[index], visible[target] = visible[target], visible[index]
+        _save_order(visible + hidden)
     _touch(lst)
     queue_og(lst)
     view_mode = request.POST.get("mode") == "view"
@@ -434,6 +434,7 @@ def _picker(
     return render(request, "lists/_poster_picker.html", context)
 
 
+@never_cache
 @ratelimit("search", "ratelimit.search")
 def _open_picker(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     lst, item = _picker_item(request, short_id, item_id)
@@ -468,6 +469,12 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
     return render(request, "lists/_item.html", context)
 
 
+@never_cache
+@ratelimit("poll", "ratelimit.poll", quiet=True)
+def _poll_picker(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
+    return _picker(request, *_picker_item(request, short_id, item_id))
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def posters(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
@@ -476,5 +483,5 @@ def posters(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     if request.method == "POST":
         return _choose_poster(request, short_id, item_id)
     if "poll" in request.GET:
-        return _picker(request, *_picker_item(request, short_id, item_id))
+        return _poll_picker(request, short_id, item_id)
     return _open_picker(request, short_id, item_id)

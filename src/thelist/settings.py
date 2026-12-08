@@ -19,7 +19,7 @@ import environ
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
-from thelist.core.errors import RedactFilter
+from thelist.core.errors import RedactFilter, _redact
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -76,7 +76,7 @@ TRUSTED_PROXIES = [
     if c.strip()
 ]
 # A proxy in front of Caddy (such as Nginx Proxy Manager). Its address is the only one skipped
-# inside X-Forwarded-For. Space- or comma-separated; Caddy reads the same variable.
+# inside X-Forwarded-For. Space-separated (Caddy reads the same variable and only accepts spaces).
 FRONT_PROXIES = [
     ipaddress.ip_network(c)
     for c in re.split(r"[\s,]+", env.str("FRONT_PROXY_CIDRS", default=""))
@@ -115,12 +115,12 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "thelist.accounts.middleware.PersonalPagesMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "thelist.accounts.middleware.SessionRenewalMiddleware",
     "thelist.accounts.middleware.PolicyGateMiddleware",
     "thelist.accounts.middleware.SuspendedUserMiddleware",
-    "thelist.accounts.middleware.SessionRenewalMiddleware",
     "thelist.accounts.middleware.LoginHintMiddleware",
-    "thelist.accounts.middleware.PersonalPagesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
@@ -312,9 +312,7 @@ def _provider(prefix: str, extra: dict[str, Any]) -> dict[str, Any] | None:
 SOCIALACCOUNT_PROVIDERS: dict[str, dict[str, Any]] = {
     name: cfg
     for name, cfg in {
-        "google": _provider(
-            "GOOGLE", {"SCOPE": ["openid", "email", "profile"], "EMAIL_AUTHENTICATION": True}
-        ),
+        "google": _provider("GOOGLE", {"SCOPE": ["openid", "email"], "EMAIL_AUTHENTICATION": True}),
         "github": _provider("GITHUB", {"SCOPE": ["read:user", "user:email"]}),
     }.items()
     if cfg is not None
@@ -370,10 +368,10 @@ class JsonFormatter(logging.Formatter):
             "time": self.formatTime(record),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": _redact(record.getMessage()),
         }
         if record.exc_info:
-            payload["exc"] = self.formatException(record.exc_info)
+            payload["exc"] = _redact(self.formatException(record.exc_info))
         return json.dumps(payload)
 
 

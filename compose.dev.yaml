@@ -1,7 +1,7 @@
 # Development overrides: live code, Django runserver, DEBUG on, DB/cache reachable from the host.
 services:
   app:
-    command: ["sh", "-c", "python manage.py migrate_locked && python manage.py runserver 0.0.0.0:8000"]
+    command: ["sh", "-c", "python manage.py migrate_locked && exec python manage.py runserver 0.0.0.0:8000"]
     environment:
       DJANGO_DEBUG: "1"
     volumes:

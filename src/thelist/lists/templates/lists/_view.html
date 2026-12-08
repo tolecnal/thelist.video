@@ -169,7 +169,7 @@
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
               {% if active_session %}{% translate "Pick unwatched" %}{% else %}{% translate "Pick for me" %}{% endif %}
             </button>
-            <div x-ref="result" class="hidden items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+            <div x-ref="result" role="status" aria-live="polite" class="hidden items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
               <span>{% translate "Tonight's pick:" %}</span>
               <a x-ref="link" href="#" class="underline decoration-emerald-500/60 underline-offset-2 hover:text-emerald-600 dark:hover:text-emerald-100"></a>
             </div>

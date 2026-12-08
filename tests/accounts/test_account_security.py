@@ -81,15 +81,19 @@ def test_removing_an_email_notifies_the_primary_address(user, fresh_login) -> No
 
 
 def test_export_requires_reauthentication(user) -> None:  # type: ignore[no-untyped-def]
-    r = _signed_in(user).post("/accounts/export/")
+    client = _signed_in(user)
+    r = client.post("/accounts/export/")
     assert r.status_code == 302 and "/accounts/reauthenticate/" in r["Location"]
+    assert client.get(r["Location"]).status_code == 200
     assert not DataExport.objects.filter(user=user).exists()
 
 
 def test_export_download_requires_reauthentication(user) -> None:  # type: ignore[no-untyped-def]
     export = DataExport.objects.create(user=user, status=DataExport.Status.READY)
-    r = _signed_in(user).get(f"/accounts/export/{export.pk}/download/")
+    client = _signed_in(user)
+    r = client.get(f"/accounts/export/{export.pk}/download/")
     assert r.status_code == 302 and "/accounts/reauthenticate/" in r["Location"]
+    assert client.get(r["Location"]).status_code == 200
 
 
 # ---- The site has no passwords: the password pages don't exist
@@ -200,9 +204,11 @@ def test_clear_expired_sessions() -> None:
 
 def test_export_button_navigates_to_reauthentication(user) -> None:  # type: ignore[no-untyped-def]
     """The button is an htmx POST: it must leave the page, not swap the form into #export."""
-    r = _signed_in(user).post("/accounts/export/", headers={"HX-Request": "true"})
+    client = _signed_in(user)
+    r = client.post("/accounts/export/", headers={"HX-Request": "true"})
     assert r.status_code == 200 and r.content == b""
-    assert r["HX-Redirect"] == "/accounts/reauthenticate/?next=%2Faccounts%2F"
+    assert r["HX-Redirect"].startswith("/accounts/reauthenticate/code/?next=")
+    assert client.get(r["HX-Redirect"]).status_code == 200
     assert not DataExport.objects.filter(user=user).exists()
 
 
@@ -210,3 +216,73 @@ def test_export_after_reauthentication_starts(user, fresh_login) -> None:  # typ
     r = fresh_login(user).post("/accounts/export/", headers={"HX-Request": "true"})
     assert r.status_code == 200 and "HX-Redirect" not in r
     assert DataExport.objects.filter(user=user).count() == 1
+
+
+def test_account_already_exists_email_has_no_password_reset_link() -> None:
+    from django.template.loader import render_to_string
+
+    body = render_to_string(
+        "account/email/account_already_exists_message.txt",
+        {
+            "password_reset_url": "https://thelist.video/accounts/password/reset/",
+            "site_domain": "thelist.video",
+        },
+    )
+    assert "password/reset" not in body
+    assert "/accounts/login/" in body
+
+
+def test_admin_view_on_site_blocks_plus_and_space_ct_id(
+    settings, make_user, make_list, passkey_for, mfa_login
+) -> None:  # type: ignore[no-untyped-def]
+    from django.contrib.contenttypes.models import ContentType
+
+    from thelist.lists.models import MovieList
+
+    admin = make_user("admin@example.com")
+    settings.ADMIN_EMAILS = [admin.email]
+    passkey_for(admin)
+    lst = make_list(admin, title="Private Secret", visibility=MovieList.Visibility.PRIVATE)
+    ct = ContentType.objects.get_for_model(MovieList)
+    c = mfa_login(Client(), admin)
+    assert c.get(f"/admin/r/{ct.pk}/{lst.pk}/").status_code == 404
+    assert c.get(f"/admin/r/+{ct.pk}/{lst.pk}/").status_code == 404
+    assert c.get(f"/admin/r/%20{ct.pk}/{lst.pk}/").status_code == 404
+
+
+def test_suspension_email_sets_reply_to_legal_contact(
+    user, settings, django_capture_on_commit_callbacks
+) -> None:  # type: ignore[no-untyped-def]
+    from thelist.lists.moderation import suspend_user
+
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        suspend_user(user, "spam")
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].reply_to == [settings.LEGAL_CONTACT_EMAIL]
+
+
+def test_accounts_pages_set_no_store_and_noindex_even_anonymous() -> None:
+    r = Client().get("/accounts/login/")
+    assert "no-store" in r.get("Cache-Control", "")
+    assert r.get("X-Robots-Tag") == "noindex, nofollow"
+
+
+def test_google_oauth_scope_omits_unused_profile() -> None:
+    from tests.conftest import PROD_DB, load_settings
+
+    r = load_settings(
+        {
+            "SECRET_KEY": "k" * 50,
+            "DATABASE_URL": PROD_DB,
+            "ALLOWED_HOSTS": "x",
+            "GOOGLE_CLIENT_ID": "id",
+            "GOOGLE_CLIENT_SECRET": "sec",
+        },
+        code=(
+            "import django; django.setup(); from django.conf import settings as s; "
+            "print(','.join(s.SOCIALACCOUNT_PROVIDERS['google']['SCOPE']))"
+        ),
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "openid,email"

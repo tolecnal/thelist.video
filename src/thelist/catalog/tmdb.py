@@ -309,6 +309,9 @@ class TmdbClient:
                 sent = True
                 try:
                     response = _get_capped(http, url, params)
+                except TmdbError as e:
+                    status = e.status or 0
+                    raise
                 except httpx.RequestError as e:  # timeouts, connection and decoding errors
                     status = 0
                     self._failure(breaker)

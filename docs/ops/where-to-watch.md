@@ -48,4 +48,4 @@ A page view never downloads anything.
   redirected straight into it would leave it empty.
 
 - **Privacy:** the streaming country is personal data. It is named in the privacy policy
-  (version `2026-12-08.1`) and included in the GDPR export.
+  (introduced in `2026-12-08.1`; current version `2026-12-08.2`) and included in the GDPR export.

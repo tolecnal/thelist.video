@@ -58,8 +58,12 @@ FAILED_JOB_RETENTION_HOURS = 14 * 24
 @app.periodic(cron="7 * * * *")
 @app.task(name="core.remove_old_jobs", queueing_lock="core.remove_old_jobs")
 def remove_old_jobs(timestamp: int) -> None:
+    from thelist.mail.models import QueuedEmail
     from thelist.mail.tasks import MAIL_QUEUE
 
+    QueuedEmail.objects.filter(
+        created_at__lt=timezone.now() - timedelta(hours=MAIL_JOB_RETENTION_HOURS)
+    ).delete()
     delete = async_to_sync(app.job_manager.delete_old_jobs)
     delete(
         nb_hours=MAIL_JOB_RETENTION_HOURS,

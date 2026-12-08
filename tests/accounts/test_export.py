@@ -56,6 +56,7 @@ def test_export_contains_own_data(owner) -> None:
     assert data["policy_acceptances"][0]["version"]
     [lst] = data["lists"]
     assert lst["title"] == "Mine" and lst["description"] == "desc"
+    assert lst["hidden_at"] is None and lst["hidden_reason"] == ""
     assert lst["url"].endswith(owner.lists.get().get_absolute_url())
     assert lst["items"][0]["title"] == "Alien" and lst["items"][0]["note"] == "scary"
     assert lst["items"][0]["tmdb_id"] == 1

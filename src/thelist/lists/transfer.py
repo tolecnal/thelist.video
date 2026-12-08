@@ -19,13 +19,14 @@ from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext as _
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from thelist.accounts.models import User
 from thelist.catalog import tmdb
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie
-from thelist.core.params import parse_id
+from thelist.core.params import parse_tmdb_id
 from thelist.core.ratelimit import ratelimit
 from thelist.lists import access, item_views, view_modes
 from thelist.lists.models import ListImport, MovieList
@@ -150,10 +151,10 @@ def _parse_year(raw: str | None) -> int | None:
     return None
 
 
-def _parse_csv_text(text: str) -> list[dict[str, Any]]:
+def _parse_csv_text(text: str) -> list[dict[str, Any]] | None:
     reader = csv.DictReader(io.StringIO(text))
     if not reader.fieldnames:
-        return []
+        return None
     lower_map = {name.strip().lower(): name for name in reader.fieldnames if name}
     title_col = lower_map.get("name") or lower_map.get("title")
     year_col = lower_map.get("year") or lower_map.get("release year")
@@ -166,7 +167,7 @@ def _parse_csv_text(text: str) -> list[dict[str, Any]]:
     tmdb_col = lower_map.get("tmdb id") or lower_map.get("tmdb_id")
     note_col = lower_map.get("note") or lower_map.get("description") or lower_map.get("review")
     if not (title_col or imdb_col or tmdb_col):
-        return []
+        return None
 
     entries: list[dict[str, Any]] = []
     for row in reader:
@@ -174,7 +175,7 @@ def _parse_csv_text(text: str) -> list[dict[str, Any]]:
             break
         entry: dict[str, Any] = {}
         if tmdb_col and row.get(tmdb_col):
-            tmdb_id = parse_id(row[tmdb_col].strip())
+            tmdb_id = parse_tmdb_id(row[tmdb_col].strip())
             if tmdb_id:
                 entry["tmdb_id"] = tmdb_id
         if imdb_col and row.get(imdb_col):
@@ -198,7 +199,7 @@ def _parse_csv_text(text: str) -> list[dict[str, Any]]:
 
 def _parse_lines_text(text: str) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    for raw_line in text.splitlines():
+    for raw_line in text.replace("\x00", "").splitlines():
         if len(entries) >= MAX_IMPORT_ROWS:
             break
         line = raw_line.strip()
@@ -233,7 +234,7 @@ def parse_import_payload(csv_text: str = "", lines_text: str = "") -> list[dict[
             parsed_csv = _parse_csv_text(csv_text)
         except csv.Error as e:
             raise CsvUnreadable(str(e)) from e
-        entries.extend(parsed_csv if parsed_csv else _parse_lines_text(csv_text))
+        entries.extend(parsed_csv if parsed_csv is not None else _parse_lines_text(csv_text))
     if lines_text.strip() and len(entries) < MAX_IMPORT_ROWS:
         entries.extend(_parse_lines_text(lines_text)[: MAX_IMPORT_ROWS - len(entries)])
     return entries[:MAX_IMPORT_ROWS]
@@ -366,12 +367,15 @@ def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
     uploaded = request.FILES.get("csv_file")
     if uploaded is not None:
         if uploaded.size is not None and uploaded.size > MAX_IMPORT_BYTES:
-            return HttpResponseBadRequest(_("CSV file must be 512 KB or smaller."))
+            return _import_error(request, lst, _("CSV file must be 512 KB or smaller."))
+        raw = uploaded.read(MAX_IMPORT_BYTES + 1)
+        if len(raw) > MAX_IMPORT_BYTES:
+            return _import_error(request, lst, _("CSV file must be 512 KB or smaller."))
         try:
-            csv_text = uploaded.read().decode("utf-8-sig")
+            csv_text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
-            return HttpResponseBadRequest(_("Upload a UTF-8 CSV file."))
-    lines_text = request.POST.get("raw_lines", "")[:64_000]
+            return _import_error(request, lst, _("Upload a UTF-8 CSV file."))
+    lines_text = request.POST.get("raw_lines", "").replace("\x00", "")[:64_000]
     try:
         entries = parse_import_payload(csv_text, lines_text)
     except CsvUnreadable:
@@ -417,6 +421,7 @@ def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
 
 @login_required
 @require_GET
+@never_cache
 @ratelimit("poll", "ratelimit.poll", quiet=True)
 def import_status(request: HttpRequest, short_id: str, job_id: int) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)

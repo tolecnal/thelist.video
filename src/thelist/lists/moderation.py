@@ -5,7 +5,7 @@ remove link-preview images and tell suspended users by email.
 """
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
 from django.db import transaction
 from django.db.models import QuerySet
 from django.template.loader import render_to_string
@@ -49,7 +49,8 @@ def _notify(user: User, subject: str, template: str, reason: str = "") -> None:
         "settings_url": settings.SITE_URL.rstrip("/") + reverse("accounts:settings"),
     }
     body = render_to_string(template, context)
-    transaction.on_commit(lambda: send_mail(subject, body, None, [user.email]))
+    msg = EmailMessage(subject, body, None, [user.email], reply_to=[settings.LEGAL_CONTACT_EMAIL])
+    transaction.on_commit(msg.send)
 
 
 def _site_language() -> translation.override:
@@ -71,7 +72,11 @@ def unsuspend_user(user: User) -> None:
     user.suspended_at, user.suspension_reason = None, ""
     user.save(update_fields=["suspended_at", "suspension_reason"])
     sync_staff_flags(user)
-    for lst in MovieList.objects.select_related("owner").filter(owner=user):
+    for lst in (
+        MovieList.objects.select_related("owner")
+        .filter(owner=user, hidden_at__isnull=True)
+        .exclude(visibility=MovieList.Visibility.PRIVATE)
+    ):
         queue_og(lst)
     with _site_language():
         subject = _("Your thelist.video account has been restored")

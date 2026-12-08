@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from thelist.accounts.models import User
-from thelist.lists.access import can_have_preview
+from thelist.lists.access import HEAVY_MOVIE_FIELDS, can_have_preview
 from thelist.lists.models import ListBookmark, ListImport, MovieList, Report, WatchSession
 from thelist.lists.tasks import delete_og_many
 from thelist.mail.tasks import purge_mail_to
@@ -58,13 +58,15 @@ def build_export(user: User) -> dict[str, Any]:
                 "poster": item.poster.file_path if item.poster else None,
                 "added_at": _iso(item.added_at),
             }
-            for item in lst.items.select_related("movie", "poster")
+            for item in lst.items.select_related("movie", "poster").defer(*HEAVY_MOVIE_FIELDS)
         ]
         lists.append(
             {
                 "title": lst.title,
                 "description": lst.description,
                 "visibility": lst.visibility,
+                "hidden_at": _iso(lst.hidden_at),
+                "hidden_reason": lst.hidden_reason,
                 "created_at": _iso(lst.created_at),
                 "updated_at": _iso(lst.updated_at),
                 "url": base + lst.canonical_url(),
@@ -161,7 +163,9 @@ def build_export(user: User) -> dict[str, Any]:
                         "watched_on": e.watched_on.isoformat() if e.watched_on else None,
                         "created_at": _iso(e.created_at),
                     }
-                    for e in s.entries.select_related("movie").order_by("created_at")
+                    for e in s.entries.select_related("movie")
+                    .defer(*HEAVY_MOVIE_FIELDS)
+                    .order_by("created_at")
                 ],
             }
             for s in WatchSession.objects.filter(user=user).select_related("list__owner")

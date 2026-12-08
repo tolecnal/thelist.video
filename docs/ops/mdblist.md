@@ -37,11 +37,12 @@ in Valkey. The sync also stops while the key has 25 or fewer requests left in MD
 window, so a key shared with other tools is not drained. A large catalogue is backfilled
 over several days; each run continues where the last one stopped.
 
-Valkey is a disposable cache (`allkeys-lru`, no persistence), so a restart or eviction
-can reset the day's counter and let the sync spend more than `mdblist.daily_budget`.
-MDBList's own limit still holds: the sync stops at the first `429`, or when the key has
-25 or fewer requests left, and resumes on the next hourly run. Keep the budget well below
-the plan's daily limit if the key is shared with other tools.
+Valkey is a disposable cache (`volatile-lru`, no persistence): cache evictions only drop
+keys with a TTL and never evict `mdblist.daily_budget`'s counter, though a Valkey restart
+can still reset the day's count. MDBList's own limit still holds: the sync pauses in Valkey
+for `Retry-After` on the first `429`, or until the next UTC midnight when the key has 25 or
+fewer requests left, and resumes automatically afterward. Keep the budget well below the
+plan's daily limit if the key is shared with other tools.
 
 A run that stops because MDBList failed (an outage, or a revoked key answering `401`) logs
 `mdblist sync stopped early` at WARNING; rate and budget limits log at INFO. All three settings

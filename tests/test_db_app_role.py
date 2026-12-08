@@ -157,3 +157,11 @@ def test_role_can_migrate_but_not_escape(migrated) -> None:  # type: ignore[no-u
             conn.execute("SELECT pg_read_file('/etc/passwd')")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("CREATE ROLE roletest_intruder")
+
+
+def test_app_role_script_does_not_put_password_in_psql_argv() -> None:
+    script = (ROOT / "docker/postgres/app-role.sh").read_text()
+    assert "-v app_password=" not in script
+    assert r"\getenv app_password APP_DB_PASSWORD" in script
+    initdb = (ROOT / "docker/postgres/initdb/10-app-role.sh").read_text()
+    assert "exec " not in initdb

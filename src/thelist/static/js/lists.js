@@ -8,10 +8,15 @@ document.addEventListener("alpine:init", () => {
     copy() {
       const input = this.$refs.url;
       input.select();
-      navigator.clipboard.writeText(input.value).then(() => {
-        this.copied = true;
-        setTimeout(() => (this.copied = false), 2000);
-      });
+      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(input.value)
+          .then(() => {
+            this.copied = true;
+            setTimeout(() => (this.copied = false), 2000);
+          })
+          .catch(() => {});
+      }
     },
     label() {
       return this.copied ? this.labels.copied : this.labels.copy;
@@ -58,6 +63,7 @@ document.addEventListener("alpine:init", () => {
       this.syncTrayHighlights();
       if (this.$refs.nativeShare && typeof navigator !== "undefined" && navigator.share) {
         this.$refs.nativeShare.classList.remove("hidden");
+        this.$refs.nativeShare.classList.add("inline-flex");
       }
       // If the owner drag-reorders the main list on the page, sync default order & bust cache.
       document.addEventListener("htmx:afterSwap", (event) => {
@@ -206,6 +212,11 @@ document.addEventListener("alpine:init", () => {
       this.copied = false;
       this.syncTrayHighlights();
       this.syncPreview();
+      if (btn) btn.focus();
+      const pos = Array.from(this.$refs.tray.children).indexOf(li) + 1;
+      if (typeof this.announce === "function" && pos > 0) {
+        this.announce(`Moved to slot ${pos}`);
+      }
     },
     nudgeItem(event) {
       const ev = event || this.$event;
@@ -223,6 +234,11 @@ document.addEventListener("alpine:init", () => {
       this.copied = false;
       this.syncTrayHighlights();
       this.syncPreview();
+      if (btn) btn.focus();
+      const pos = Array.from(this.$refs.tray.children).indexOf(li) + 1;
+      if (typeof this.announce === "function" && pos > 0) {
+        this.announce(`Moved to slot ${pos}`);
+      }
     },
     onDragStart(event) {
       const ev = event || this.$event;
@@ -269,6 +285,11 @@ document.addEventListener("alpine:init", () => {
       this.copied = false;
       this.syncTrayHighlights();
       this.syncPreview();
+      if (btn) btn.focus();
+      const pos = Array.from(this.$refs.tray.children).indexOf(li) + 1;
+      if (typeof this.announce === "function" && pos > 0) {
+        this.announce(`Moved to slot ${pos}`);
+      }
     },
     onDragEnd() {
       this.draggedId = null;
@@ -344,10 +365,15 @@ document.addEventListener("alpine:init", () => {
     copy() {
       const url = this.shareUrl();
       if (this.$refs.url) this.$refs.url.select();
-      navigator.clipboard.writeText(url).then(() => {
-        this.copied = true;
-        setTimeout(() => (this.copied = false), 2000);
-      });
+      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(url)
+          .then(() => {
+            this.copied = true;
+            setTimeout(() => (this.copied = false), 2000);
+          })
+          .catch(() => {});
+      }
     },
     copyLabel() {
       return this.copied ? this.labels.copied : this.labels.copy;
@@ -429,7 +455,8 @@ document.addEventListener("alpine:init", () => {
         el.classList.remove("ring-2", "ring-emerald-500", "ring-offset-2");
       }
       chosen.classList.add("ring-2", "ring-emerald-500", "ring-offset-2");
-      chosen.scrollIntoView({ behavior: "smooth", block: "center" });
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      chosen.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
       if (this.$refs.result && this.$refs.link) {
         this.$refs.result.classList.remove("hidden");
         this.$refs.result.classList.add("inline-flex");

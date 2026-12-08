@@ -51,7 +51,13 @@ class PolicyGateMiddleware:
             target = (
                 reverse("accounts:consent") + "?" + urlencode({"next": request.get_full_path()})
             )
-            return HttpResponseRedirect(target)
+            if request.headers.get("HX-Request"):
+                response = HttpResponse()
+                response["HX-Redirect"] = target
+            else:
+                response = HttpResponseRedirect(target)
+            add_never_cache_headers(response)
+            return response
         return self.get_response(request)
 
 
@@ -91,8 +97,10 @@ class SuspendedUserMiddleware:
             if request.headers.get("HX-Request"):
                 response = HttpResponse(status=403)
                 response["HX-Redirect"] = target
-                return response
-            return HttpResponseRedirect(target)
+            else:
+                response = HttpResponseRedirect(target)
+            add_never_cache_headers(response)
+            return response
         return self.get_response(request)
 
 
@@ -171,8 +179,8 @@ class LoginHintMiddleware:
 
 
 class PersonalPagesMiddleware:
-    """Account pages show the signed-in person's addresses, sign-in methods and data:
-    never let a browser or proxy keep them (shared computers, back button after sign-out).
+    """Account pages show addresses, sign-in methods, auth challenges and personal data:
+    never let a browser, proxy or search engine keep or index them.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
@@ -180,6 +188,7 @@ class PersonalPagesMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         response = self.get_response(request)
-        if request.user.is_authenticated and request.path.startswith("/accounts/"):
+        if request.path.startswith("/accounts/"):
             add_never_cache_headers(response)
+            response.setdefault("X-Robots-Tag", "noindex, nofollow")
         return response

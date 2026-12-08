@@ -53,11 +53,69 @@ def test_sentry_redacts_share_tokens_everywhere() -> None:
 
 def test_sentry_does_not_propagate_traces(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import sentry_sdk
+    from sentry_sdk.integrations.redis import RedisIntegration
 
     seen: dict = {}  # type: ignore[type-arg]
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: seen.update(kw))
     errors.init_sentry("https://key@example.invalid/1", "test", 0.0)
     assert seen["trace_propagation_targets"] == []
+    assert seen["data_collection"]["http_headers"] == {"request": {"mode": "off"}}
+    assert any(isinstance(i, RedisIntegration) for i in seen["disabled_integrations"])
+
+
+def test_sentry_span_drops_request_headers_and_redacts_encoded_tokens() -> None:
+    span = {
+        "description": "GET /accounts/login/?next=%2Fu%2Fs3cret-token%2F&a=1",
+        "attributes": {
+            "http.request.header.x-forwarded-for": ["198.51.100.7"],
+            "http.request.header.referer": ["https://thelist.video/u/s3cret-token/"],
+            "db.redis.key": ":1:allauth:rl:login:ip:198.51.100.7",
+            "http.response.status_code": 200,
+        },
+    }
+    cleaned = errors.scrub_span(span)
+    assert "198.51.100.7" not in str(cleaned)
+    assert "s3cret-token" not in str(cleaned)
+    assert "&a=1" in cleaned["description"]
+    assert "http.request.header.x-forwarded-for" not in cleaned["attributes"]
+    assert "http.request.header.referer" not in cleaned["attributes"]
+    assert cleaned["attributes"]["http.response.status_code"] == 200
+
+
+def test_log_formatter_redacts_encoded_tokens_and_exception_tracebacks() -> None:
+    import json
+
+    from thelist.settings import JsonFormatter
+
+    try:
+        raise RuntimeError("boom at ?next=%2Fu%2Fs3cret-token%2F&apikey=secretkey")
+    except RuntimeError:
+        import sys
+
+        exc_info = sys.exc_info()
+    record = logging.LogRecord(
+        "thelist",
+        logging.ERROR,
+        __file__,
+        1,
+        "redirect ?next=%2Fu%2Fs3cret-token%2F&other=1",
+        (),
+        exc_info,
+    )
+    errors.RedactFilter().filter(record)
+    out = json.loads(JsonFormatter().format(record))
+    assert "s3cret-token" not in out["message"]
+    assert "&other=1" in out["message"]
+    assert "s3cret-token" not in out["exc"]
+    assert "secretkey" not in out["exc"]
+
+
+def test_sentry_scrub_drops_extra_job() -> None:
+    event = {**_event(), "extra": {"job": {"args": {"message": "secret"}}, "other": "ok"}}
+    cleaned = errors.scrub(event, {})
+    assert cleaned is not None
+    assert "job" not in cleaned["extra"]
+    assert cleaned["extra"]["other"] == "ok"
 
 
 # ---- Logs never hold share tokens
@@ -96,9 +154,11 @@ def _finish(job_id: int, status: str, hours_ago: float) -> None:
 
 
 def _mail(to: str) -> None:
-    from thelist.mail.tasks import deliver_email
+    from django.core.mail import EmailMessage
 
-    deliver_email.defer(message={"subject": "Your code", "body": "123456", "to": [to]})
+    from thelist.mail.backends import QueuedEmailBackend
+
+    QueuedEmailBackend().send_messages([EmailMessage("Your code", "123456", None, [to])])
 
 
 def test_mail_has_its_own_queue() -> None:
@@ -131,16 +191,20 @@ def test_remove_old_jobs(django_capture_on_commit_callbacks) -> None:  # type: i
 
 def test_failed_mail_is_removed_too() -> None:
     from thelist.core.tasks import remove_old_jobs
+    from thelist.mail.models import QueuedEmail
 
     _mail("a@example.com")
     [failed] = _job_ids("mail.deliver")
     _finish(failed, "failed", 2)
+    QueuedEmail.objects.update(created_at=timezone.now() - timedelta(hours=2))
     remove_old_jobs(timestamp=0)
     assert _job_ids("mail.deliver") == []
+    assert not QueuedEmail.objects.exists()
 
 
 def test_deleting_an_account_purges_its_mail(make_user) -> None:  # type: ignore[no-untyped-def]
     from thelist.accounts.gdpr import delete_account
+    from thelist.mail.models import QueuedEmail, recipient_hash
 
     user = make_user("leaving@example.com")
     _mail("Leaving@Example.com")
@@ -148,10 +212,11 @@ def test_deleting_an_account_purges_its_mail(make_user) -> None:  # type: ignore
     for job_id in _job_ids("mail.deliver"):
         _finish(job_id, "succeeded", 0.1)
     delete_account(user)
-    with connection.cursor() as cur:
-        cur.execute("SELECT args::text FROM procrastinate_jobs WHERE task_name = 'mail.deliver'")
-        left = [row[0] for row in cur.fetchall()]
-    assert len(left) == 1 and "staying@example.com" in left[0]
+    left_rows = list(QueuedEmail.objects.all())
+    assert len(left_rows) == 1
+    assert recipient_hash("staying@example.com") in left_rows[0].recipient_hashes
+    assert recipient_hash("leaving@example.com") not in left_rows[0].recipient_hashes
+    assert len(_job_ids("mail.deliver")) == 1
 
 
 # ---- Only the sign-in identifiers of a linked account are kept

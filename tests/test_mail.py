@@ -36,13 +36,21 @@ def _mail_jobs(app) -> list[dict]:
     return [j for j in app.connector.jobs.values() if j["task_name"] == "mail.deliver"]
 
 
+@pytest.mark.django_db
 def test_send_mail_only_queues(procrastinate_app, settings) -> None:
+    from thelist.mail.models import QueuedEmail
+
     assert send_mail("Your code", "123456", None, ["a@example.com"]) == 1
     assert len(mail.outbox) == 0
     assert len(_mail_jobs(procrastinate_app)) == 1
+    queued = QueuedEmail.objects.get()
+    assert "123456" not in queued.payload and "a@example.com" not in queued.payload
 
 
+@pytest.mark.django_db(transaction=True)
 def test_worker_delivers_with_html_alternative(procrastinate_app, settings) -> None:
+    from thelist.mail.models import QueuedEmail
+
     msg = EmailMultiAlternatives("Hi", "plain", None, ["a@example.com"], reply_to=["r@example.com"])
     msg.attach_alternative("<p>html</p>", "text/html")
     msg.send()
@@ -55,8 +63,10 @@ def test_worker_delivers_with_html_alternative(procrastinate_app, settings) -> N
     assert sent.to == ["a@example.com"]
     assert sent.reply_to == ["r@example.com"]
     assert sent.alternatives[0].content == "<p>html</p>"
+    assert not QueuedEmail.objects.exists()  # deleted immediately on delivery
 
 
+@pytest.mark.django_db(transaction=True)
 def test_delivery_failure_does_not_break_the_request(procrastinate_app, settings) -> None:
     _delivery(settings, "tests.test_mail.ExplodingBackend")
     assert send_mail("s", "b", None, ["a@example.com"]) == 1
@@ -66,6 +76,7 @@ def test_delivery_failure_does_not_break_the_request(procrastinate_app, settings
     assert job["attempts"] == 1
 
 
+@pytest.mark.django_db
 def test_attachments_are_rejected(procrastinate_app) -> None:
     msg = EmailMultiAlternatives("s", "b", None, ["a@example.com"])
     msg.attach("x.txt", "data", "text/plain")
@@ -148,6 +159,7 @@ def test_transient_failure_retries_within_code_lifetime() -> None:
     assert sum(waits) <= 900  # sign-in codes expire after 15 minutes
 
 
+@pytest.mark.django_db(transaction=True)
 def test_permanent_failure_is_not_retried(procrastinate_app, settings) -> None:
     _delivery(settings, "tests.test_mail.RefusingBackend")
     send_mail("s", "b", None, ["a@example.com"])
@@ -157,7 +169,7 @@ def test_permanent_failure_is_not_retried(procrastinate_app, settings) -> None:
     assert job["attempts"] == 1
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_signup_survives_mail_provider_down(procrastinate_app, settings, client) -> None:
     from tests.accounts.test_consent import CONSENT
     from thelist.accounts.models import User
@@ -200,3 +212,48 @@ def test_permanent_smtp_sender_refusal_not_retried() -> None:
     exc = SMTPSenderRefused(553, b"sender rejected", "from@example.com")
     job = SimpleNamespace(attempts=0)
     assert deliver_email.retry_strategy.get_retry_decision(exception=exc, job=job) is None
+
+
+def test_permanent_anymail_4xx_and_config_errors_not_retried() -> None:
+    from types import SimpleNamespace
+
+    from anymail.exceptions import AnymailAPIError, AnymailConfigurationError
+
+    from thelist.mail.tasks import deliver_email
+
+    job = SimpleNamespace(attempts=0)
+    for exc in (
+        AnymailConfigurationError("bad key"),
+        AnymailAPIError("bad request", status_code=400),
+        AnymailAPIError("unauthorized", status_code=401),
+        AnymailAPIError("forbidden", status_code=403),
+        AnymailAPIError("unprocessable", status_code=422),
+    ):
+        assert deliver_email.retry_strategy.get_retry_decision(exception=exc, job=job) is None
+    # 429 and 500 from Resend ARE still retried.
+    for transient in (
+        AnymailAPIError("rate limited", status_code=429),
+        AnymailAPIError("server error", status_code=500),
+    ):
+        assert (
+            deliver_email.retry_strategy.get_retry_decision(exception=transient, job=job)
+            is not None
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_queued_mail_keeps_secrets_out_of_procrastinate_args_and_logs(
+    procrastinate_app, caplog
+) -> None:  # type: ignore[no-untyped-def]
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="procrastinate"):
+        send_mail("Your code", "SECRET-CODE-999", None, ["secret@example.com"])
+        [job] = _mail_jobs(procrastinate_app)
+        assert "secret@example.com" not in str(job["args"])
+        assert "SECRET-CODE-999" not in str(job["args"])
+        assert "mail_id" in job["args"]
+        _run(procrastinate_app)
+    assert "secret@example.com" not in caplog.text
+    assert "SECRET-CODE-999" not in caplog.text
+    assert [m.to for m in mail.outbox] == [["secret@example.com"]]

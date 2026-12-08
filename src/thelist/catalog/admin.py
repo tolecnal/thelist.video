@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils import timezone
 
 from thelist.catalog.models import Movie, MovieScores, Poster, WatchProvider
 
@@ -41,9 +42,14 @@ class WatchProviderAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     def retry_logo(self, request, queryset):  # type: ignore[no-untyped-def]
         from thelist.catalog.tasks import queue_provider_logo
 
-        for provider in queryset.exclude(logo_path=""):
-            queue_provider_logo(provider.pk)
-        self.message_user(request, f"Queued {queryset.exclude(logo_path='').count()} logo(s).")
+        ids = list(queryset.exclude(logo_path="").values_list("pk", flat=True))
+        if ids:
+            WatchProvider.objects.filter(pk__in=ids).update(
+                status=WatchProvider.Status.PENDING, updated_at=timezone.now()
+            )
+            for pk in ids:
+                queue_provider_logo(pk)
+        self.message_user(request, f"Queued {len(ids)} logo(s).")
 
     def has_add_permission(self, request) -> bool:  # type: ignore[no-untyped-def]
         return False

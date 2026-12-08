@@ -28,6 +28,7 @@ class MovieSitemap(Sitemap):  # type: ignore[type-arg]
                 list_items__list__hidden_at__isnull=True,
                 list_items__list__owner__suspended_at__isnull=True,
             )
+            .only("pk", "tmdb_id", "slug")
             .distinct()
             .order_by("pk")
         )

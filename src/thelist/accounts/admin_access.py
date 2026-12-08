@@ -118,23 +118,27 @@ class ThelistAdminSite(admin.AdminSite):
             return self.admin_view(lambda request: fn(self, request, **kw))
 
         def view_on_site(
-            request: HttpRequest, content_type_id: int, object_id: str
+            request: HttpRequest, content_type_id: str, object_id: str
         ) -> HttpResponse:
             # Only models whose admin offers "View on site" may use the shortcut: a list's
             # URL holds a slug of its title, which may be private.
             from django.contrib.contenttypes.models import ContentType
             from django.contrib.contenttypes.views import shortcut
 
-            ct = ContentType.objects.filter(pk=content_type_id).first()
+            if not content_type_id.isdigit():
+                raise Http404
+            ct_id = int(content_type_id)
+            ct = ContentType.objects.filter(pk=ct_id).first()
             model = ct.model_class() if ct else None
             model_admin = self._registry.get(model) if model else None
             if model_admin is None or model_admin.view_on_site is False:
                 raise Http404
-            return shortcut(request, content_type_id, object_id)
+            return shortcut(request, ct_id, object_id)
 
+        parent_urls = [u for u in super().get_urls() if getattr(u, "name", None) != "view_on_site"]
         return [
             path(
-                "r/<int:content_type_id>/<path:object_id>/",
+                "r/<path:content_type_id>/<path:object_id>/",
                 self.admin_view(view_on_site),
                 name="view_on_site",
             ),
@@ -147,7 +151,7 @@ class ThelistAdminSite(admin.AdminSite):
             path(
                 "dashboard/tmdb/", view(dashboard.metrics_view, kind="tmdb"), name="dashboard_tmdb"
             ),
-            *super().get_urls(),
+            *parent_urls,
         ]
 
     def login(self, request: HttpRequest, extra_context: Any = None) -> HttpResponse:

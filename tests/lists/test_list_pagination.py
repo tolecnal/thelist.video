@@ -136,3 +136,20 @@ def test_watch_progress_counts_every_movie(big, make_user) -> None:  # type: ign
     html = c.get(big.get_absolute_url()).content.decode()
     assert len(_item_ids(html)) == 100
     assert 'max="130"' in html and "0 / 130 watched" in html
+
+
+def test_list_page_and_more_query_items_only_once(big) -> None:  # type: ignore[no-untyped-def]
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    c = Client()
+    c.get(big.get_absolute_url())  # warm site_settings cache
+    with CaptureQueriesContext(connection) as full_ctx:
+        c.get(big.get_absolute_url())
+    full_item_queries = [q for q in full_ctx.captured_queries if '"lists_listitem"' in q["sql"]]
+    assert len(full_item_queries) == 1
+
+    with CaptureQueriesContext(connection) as more_ctx:
+        c.get(big.get_absolute_url(), {"page": "2"}, headers=MORE)
+    more_item_queries = [q for q in more_ctx.captured_queries if '"lists_listitem"' in q["sql"]]
+    assert len(more_item_queries) == 1

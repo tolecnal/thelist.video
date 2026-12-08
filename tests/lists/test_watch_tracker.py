@@ -214,3 +214,23 @@ def test_watch_sessions_included_in_gdpr_export_and_deleted_with_account(
     gdpr.delete_account(viewer)
     assert not WatchSession.objects.filter(pk=s.pk).exists()
     assert not WatchedItem.objects.filter(session_id=s.pk).exists()
+
+
+def test_watch_toggle_ignores_bogus_or_oversized_share_token(
+    owner, viewer, make_list, make_movie
+) -> None:
+    m = make_movie(603, "The Matrix")
+    pub = make_list(owner, "Sci-Fi", movies=[m])
+    s = WatchSession.objects.create(user=viewer, list=pub, name="Watch")
+    vc = Client()
+    vc.force_login(viewer)
+    oversized = "x" * 100
+    r = vc.post(
+        f"/lists/watch/{s.pk}/toggle/",
+        {"movie_id": m.pk, "share_token": oversized},
+        headers={"HX-Request": "true"},
+    )
+    assert r.status_code == 200
+    assert oversized not in r.content.decode()
+    s.refresh_from_db()
+    assert s.via_token == ""

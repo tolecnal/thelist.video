@@ -29,8 +29,8 @@ Postgres advisory lock so parallel replicas don't race.
 ## Running the stack
 
 ```bash
-cp .env.example .env            # then set SECRET_KEY and POSTGRES_PASSWORD
-docker compose up -d --wait     # app, worker, postgres 19, valkey, caddy
+cp .env.example .env            # set SECRET_KEY, FIELD_ENCRYPTION_KEYS, TMDB_READ_TOKEN, and DB passwords
+docker compose up -d --wait     # app, worker, postgres 19, valkey, backup, caddy
 curl -k https://localhost/readyz
 ```
 
@@ -44,7 +44,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build
 The image runs as `app` (default), `worker`, or `manage <command>`:
 
 ```bash
-docker compose run --rm app manage createsuperuser
+docker compose run --rm app manage check --deploy
 ```
 
 ## Sign-in setup
@@ -59,7 +59,7 @@ server only needs outbound HTTPS to the provider. It does need a real host name 
 1. Branding / consent screen: app name, support email, and your domain under authorised domains.
 2. Audience: "External". While the app is in "Testing", only the test users you list can sign
    in (up to 100). Publish the app to open sign-in to everyone. The scopes used (`openid`,
-   `email`, `profile`) need no Google verification.
+   `email`) need no Google verification.
 3. Clients: create an OAuth client of type "Web application" with the authorised redirect URI
    `https://<host>/accounts/google/login/callback/`. Google only accepts HTTPS, a host with a
    public top-level domain (for example `dev.thelist.video`), and no raw IP address; only

@@ -4,11 +4,14 @@ Requests that trigger mail (sign-up codes, notices) never wait on or fail becaus
 mail server; the ``mail.deliver`` task sends through ``settings.MAIL_DELIVERY_BACKEND``.
 """
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
 from django.core.mail import EmailMessage, EmailMultiAlternatives
 from django.core.mail.backends.base import BaseEmailBackend
+
+from thelist.core.crypto import encrypt
 
 
 def serialize(message: EmailMessage) -> dict[str, Any]:
@@ -46,9 +49,14 @@ def deserialize(data: dict[str, Any]) -> EmailMultiAlternatives:
 
 class QueuedEmailBackend(BaseEmailBackend):
     def send_messages(self, email_messages: Sequence[EmailMessage]) -> int:
+        from thelist.mail.models import QueuedEmail, recipient_hashes_for
         from thelist.mail.tasks import deliver_email
 
         payloads = [serialize(m) for m in email_messages]  # validate all before queueing any
         for payload in payloads:
-            deliver_email.defer(message=payload)
+            queued = QueuedEmail.objects.create(
+                payload=encrypt(json.dumps(payload)),
+                recipient_hashes=recipient_hashes_for(payload),
+            )
+            deliver_email.defer(mail_id=queued.pk)
         return len(payloads)

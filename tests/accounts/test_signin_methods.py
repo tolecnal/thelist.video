@@ -65,3 +65,28 @@ def test_remove_passkey_view_allowed_with_provider(fresh_login, user, passkey_fo
     client = fresh_login(user)
     client.post(f"/accounts/2fa/webauthn/keys/{key.pk}/remove/")
     assert not Authenticator.objects.filter(pk=key.pk).exists()
+
+
+@pytest.mark.django_db
+def test_non_passwordless_security_key_does_not_allow_removing_last_signin_method(
+    user, passkey_for
+) -> None:
+    from django.core.exceptions import ValidationError
+
+    from thelist.accounts.adapters import MFAAdapter, SocialAccountAdapter
+
+    non_rk = Authenticator.objects.create(
+        user=user,
+        type=Authenticator.Type.WEBAUTHN,
+        data={
+            "name": "2FA key",
+            "credential": {"clientExtensionResults": {"credProps": {"rk": False}}},
+        },
+    )
+    provider = SocialAccount.objects.create(user=user, provider="github", uid="gh-10")
+    with pytest.raises(ValidationError):
+        SocialAccountAdapter().validate_disconnect(provider, [provider])
+    provider.delete()
+    passkey = passkey_for(user)
+    assert MFAAdapter().can_delete_authenticator(passkey) is False
+    assert MFAAdapter().can_delete_authenticator(non_rk) is True

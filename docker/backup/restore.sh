@@ -35,7 +35,8 @@ done
 
 echo "restore: database from snapshot $DB_SNAPSHOT"
 restic dump --tag db "$DB_SNAPSHOT" /db.dump \
-  | pg_restore --clean --if-exists --no-owner --exit-on-error -d "$RESTORE_CONN"
+  | pg_restore --clean --if-exists --single-transaction --no-owner --no-privileges --exit-on-error \
+    -d "$RESTORE_CONN"
 
 echo "restore: media from snapshot $MEDIA_SNAPSHOT into $TARGET"
 restic restore "$MEDIA_SNAPSHOT" --tag media --target "$TARGET"

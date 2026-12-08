@@ -113,3 +113,38 @@ def test_stale_job_does_not_overwrite_newer_logo(netflix, tmdb_mock) -> None:  #
     assert (netflix.logo_path, netflix.status, netflix.logo) == ("/n2.png", "pending", "")
     written = hashlib.sha256(images.render_provider_logo(_png())).hexdigest()[:8]
     assert not default_storage.exists(f"providers/8-{written}.png")
+
+
+def test_stale_job_failure_does_not_clobber_newer_ready_logo(netflix, tmdb_mock) -> None:  # type: ignore[no-untyped-def]
+    import httpx
+
+    def replaced_while_failing(request: httpx.Request) -> httpx.Response:
+        WatchProvider.objects.filter(pk=8).update(
+            logo_path="/n2.png", logo="providers/8-new.png", status=WatchProvider.Status.READY
+        )
+        return httpx.Response(404)
+
+    tmdb_mock.add("GET", "/t/p/w92/n.png", callback=replaced_while_failing)
+    download_provider_logo(provider_id=8)
+    netflix.refresh_from_db()
+    assert (netflix.logo_path, netflix.status, netflix.logo) == (
+        "/n2.png",
+        WatchProvider.Status.READY,
+        "providers/8-new.png",
+    )
+
+
+def test_queue_provider_logo_sets_execution_lock(
+    procrastinate_app, django_capture_on_commit_callbacks
+) -> None:  # type: ignore[no-untyped-def]
+    from thelist.catalog.tasks import queue_provider_logo
+
+    with django_capture_on_commit_callbacks(execute=True):
+        queue_provider_logo(8)
+    [job] = [
+        j
+        for j in procrastinate_app.connector.jobs.values()
+        if j["task_name"] == "catalog.download_provider_logo"
+    ]
+    assert job["lock"] == "provider-logo-8"
+    assert job["queueing_lock"] == "provider-logo-8"

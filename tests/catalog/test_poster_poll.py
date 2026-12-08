@@ -47,6 +47,14 @@ def test_poster_fragment_unknown_404(client) -> None:  # type: ignore[no-untyped
     assert client.get("/movies/posters/999999/").status_code == 404
 
 
+def test_poster_fragment_hides_adult_movie(client, make_movie) -> None:  # type: ignore[no-untyped-def]
+    movie = make_movie(7, poster_ready=True)
+    poster = movie.default_poster
+    movie.is_adult = True
+    movie.save(update_fields=["is_adult"])
+    assert client.get(f"/movies/posters/{poster.pk}/?w=64&n=1").status_code == 404
+
+
 def test_list_item_pending_poster_polls(client, make_user, make_movie, make_list) -> None:  # type: ignore[no-untyped-def]
     owner = make_user("owner@example.com")
     lst = make_list(owner, movies=[make_movie(5)])

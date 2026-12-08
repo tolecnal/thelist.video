@@ -66,9 +66,11 @@ services:
         - python
         - -c
         - |
-          import os, sys, psycopg
+          import os, sys, pathlib, psycopg
           # Healthy while a worker has sent procrastinate a heartbeat recently (every 10s).
-          with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as conn:
+          f = os.environ.get("DATABASE_URL_FILE")
+          dsn = pathlib.Path(f).read_text().strip() if f else os.environ["DATABASE_URL"]
+          with psycopg.connect(dsn, connect_timeout=3) as conn:
               row = conn.execute(
                   "SELECT EXISTS (SELECT 1 FROM procrastinate_workers"
                   " WHERE last_heartbeat > now() - interval '60 seconds')"
@@ -154,7 +156,7 @@ services:
         - CMD-SHELL
         - |
           # Password from the environment, not -a: arguments are visible in ps.
-          VALKEYCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping
+          [ "$(VALKEYCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping)" = "PONG" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -169,6 +171,7 @@ services:
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
+      - FOWNER
       - SETGID
       - SETUID
     security_opt:
@@ -236,6 +239,11 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
 
 volumes:
   pgdata:

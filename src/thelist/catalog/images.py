@@ -61,7 +61,12 @@ def _load(original: bytes) -> Image.Image:
 
 
 def _open(original: bytes) -> Image.Image:
-    return ImageOps.exif_transpose(_load(original)).convert("RGB")
+    try:
+        return ImageOps.exif_transpose(_load(original)).convert("RGB")
+    except InvalidImage:
+        raise
+    except (OSError, ValueError, KeyError) as e:
+        raise InvalidImage(str(e) or type(e).__name__) from e
 
 
 def render_provider_logo(original: bytes) -> bytes:
@@ -74,7 +79,12 @@ def render_provider_logo(original: bytes) -> bytes:
 
 
 def _open_rgba(original: bytes) -> Image.Image:
-    return _load(original).convert("RGBA")
+    try:
+        return _load(original).convert("RGBA")
+    except InvalidImage:
+        raise
+    except (OSError, ValueError, KeyError) as e:
+        raise InvalidImage(str(e) or type(e).__name__) from e
 
 
 def render_poster(poster: Poster, original: bytes) -> dict[str, dict[str, str]]:
@@ -162,7 +172,8 @@ def render_thumb(original: bytes) -> bytes:
     """A search thumbnail: WebP, THUMB_WIDTH wide at most, metadata stripped."""
     img = _open(original)
     if img.width > THUMB_WIDTH:
-        img = img.resize((THUMB_WIDTH, round(img.height * THUMB_WIDTH / img.width)))
+        height = max(1, round(img.height * THUMB_WIDTH / img.width))
+        img = img.resize((THUMB_WIDTH, height), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "WEBP", quality=80, method=6)
     return buf.getvalue()

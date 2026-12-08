@@ -1,3 +1,4 @@
+import contextlib
 from typing import Any, ClassVar
 
 from django.core.cache import cache
@@ -18,12 +19,14 @@ class SiteSetting(models.Model):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         super().save(*args, **kwargs)
-        cache.delete(cache_key(self.key))
+        with contextlib.suppress(Exception):
+            cache.delete(cache_key(self.key))
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         key = self.key  # Model.delete() clears the primary key
         result = super().delete(*args, **kwargs)
-        cache.delete(cache_key(key))
+        with contextlib.suppress(Exception):
+            cache.delete(cache_key(key))
         return result
 
 

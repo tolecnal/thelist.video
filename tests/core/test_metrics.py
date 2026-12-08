@@ -137,6 +137,17 @@ def test_metrics_have_no_user_or_ip() -> None:
     assert all(b"203.0.113" not in e for e in _pending_entries())
 
 
+def test_metrics_normalizes_unknown_http_methods() -> None:
+    minute = _minute_ago()
+    metrics.record("core:about", "A|B", 200, 10, at=minute)
+    metrics.record("core:about", "WEIRD123", 200, 15, at=minute)
+    tasks.rollup_metrics(timestamp=int(time.time()))
+    [row] = MetricRollup.objects.filter(kind="request", minute=minute)
+    assert row.key == "core:about"
+    assert row.method == "OTHER"
+    assert row.count == 2
+
+
 def test_prune_metrics_90_days() -> None:
     old = timezone.now() - timedelta(days=91)
     new = timezone.now() - timedelta(days=89)

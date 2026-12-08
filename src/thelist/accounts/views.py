@@ -4,6 +4,7 @@ from functools import partial, wraps
 from typing import Any, cast
 from urllib.parse import urlencode
 
+from allauth.account.adapter import get_adapter
 from allauth.account.decorators import reauthentication_required
 from allauth.account.internal.flows.reauthentication import did_recently_reauthenticate
 from allauth.socialaccount.models import SocialAccount
@@ -12,6 +13,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
@@ -21,7 +23,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
-from thelist.accounts.consent import record_acceptance
+from thelist.accounts.consent import has_current_acceptance, record_acceptance
 from thelist.accounts.forms import ConsentForm
 from thelist.accounts.gdpr import delete_account
 from thelist.accounts.models import EXPORT_STALE_AFTER, DataExport, User
@@ -76,7 +78,8 @@ def consent(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         record_acceptance(request.user)  # type: ignore[arg-type]
         return HttpResponseRedirect(next_url)
-    return render(request, "accounts/consent.html", {"form": form, "next": next_url})
+    context = {"form": form, "next": next_url, "export": _latest_export(_me(request))}
+    return render(request, "accounts/consent.html", context)
 
 
 @login_required
@@ -120,9 +123,19 @@ def _recent_reauth_required(
     def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if did_recently_reauthenticate(request):
             return view(request, *args, **kwargs)
+        methods = get_adapter(request).get_reauthentication_methods(request.user)
+        if not methods:
+            raise PermissionDenied
         htmx = request.headers.get("HX-Request") == "true"
-        back = reverse("accounts:settings") if htmx else request.get_full_path()
-        url = f"{reverse('account_reauthenticate')}?{urlencode({'next': back})}"
+        if htmx:
+            back = (
+                reverse("accounts:settings")
+                if has_current_acceptance(_me(request))
+                else reverse("accounts:consent")
+            )
+        else:
+            back = request.get_full_path()
+        url = f"{methods[0]['url']}?{urlencode({'next': back})}"
         if htmx:
             response = HttpResponse()
             response["HX-Redirect"] = url

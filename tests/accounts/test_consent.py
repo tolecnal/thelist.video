@@ -112,6 +112,9 @@ def test_consent_form_requires_both_boxes(client, user, settings) -> None:
     r = client.post("/accounts/consent/", {"accept_policy": "on"})
     assert r.status_code == 200
     assert not PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()
+    html = r.content.decode()
+    assert 'id="id_age_confirmed-error"' in html
+    assert 'aria-describedby="id_age_confirmed-error"' in html
 
 
 @pytest.mark.django_db
@@ -121,3 +124,34 @@ def test_reaccept_does_not_duplicate(client, make_user) -> None:
     client.post("/accounts/consent/", {**CONSENT, "next": "/"})
     client.post("/accounts/consent/", {**CONSENT, "next": "/"})
     assert PolicyAcceptance.objects.filter(user=u, version=settings.POLICY_VERSION).count() == 1
+
+
+@pytest.mark.django_db
+def test_consent_page_offers_export_and_delete(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    html = client.get("/accounts/consent/").content.decode()
+    assert "/accounts/export/" in html
+    assert "/accounts/delete/" in html
+
+
+@pytest.mark.django_db
+def test_policy_gate_htmx_uses_hx_redirect_and_no_store(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.get("/accounts/", headers={"HX-Request": "true"})
+    assert r.status_code == 200
+    assert r["HX-Redirect"].startswith("/accounts/consent/")
+    assert "no-store" in r.get("Cache-Control", "")
+    r2 = client.get("/accounts/")
+    assert r2.status_code == 302
+    assert "no-store" in r2.get("Cache-Control", "")
+
+
+@pytest.mark.django_db
+def test_declining_user_export_reauth_returns_to_consent(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    r = client.post("/accounts/export/", headers={"HX-Request": "true"})
+    assert r.status_code == 200
+    assert "next=%2Faccounts%2Fconsent%2F" in r["HX-Redirect"]

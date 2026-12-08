@@ -270,4 +270,7 @@ def browse(request: HttpRequest) -> HttpResponse:
         "genres": common_genres,
         "base_qs": base_qs,
     }
-    return render(request, "lists/browse.html", context)
+    response = render(request, "lists/browse.html", context)
+    if request.user.is_authenticated:
+        patch_cache_control(response, private=True)
+    return response

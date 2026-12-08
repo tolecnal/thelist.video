@@ -5,14 +5,21 @@ from email.utils import parseaddr
 from typing import Any
 
 import attr
-from anymail.exceptions import AnymailInvalidAddress, AnymailRecipientsRefused
+from anymail.exceptions import (
+    AnymailAPIError,
+    AnymailConfigurationError,
+    AnymailInvalidAddress,
+    AnymailRecipientsRefused,
+)
 from django.db import connection
 from procrastinate import RetryStrategy
 from procrastinate.contrib.django import app
 from procrastinate.jobs import Job
 from procrastinate.retry import RetryDecision
 
+from thelist.core.crypto import decrypt
 from thelist.mail.backends import deserialize
+from thelist.mail.models import QueuedEmail, recipient_hash
 
 DELIVERY_MAILER = "delivery"
 
@@ -24,7 +31,8 @@ class MailRetry(RetryStrategy):
     is not retried at all.
     """
 
-    PERMANENT = (AnymailRecipientsRefused, AnymailInvalidAddress)
+    PERMANENT = (AnymailRecipientsRefused, AnymailInvalidAddress, AnymailConfigurationError)
+    PERMANENT_API_STATUSES = frozenset({400, 401, 403, 422})
 
     def get_retry_decision(self, *, exception: BaseException, job: Job) -> RetryDecision | None:
         if _permanent(exception):
@@ -36,6 +44,8 @@ def _permanent(exc: BaseException) -> bool:
     """Refusals that a retry can't fix. SMTP 4xx replies (throttling, greylisting,
     "try later") are temporary: only 5xx counts as permanent there."""
     if isinstance(exc, MailRetry.PERMANENT):
+        return True
+    if isinstance(exc, AnymailAPIError) and exc.status_code in MailRetry.PERMANENT_API_STATUSES:
         return True
     if isinstance(exc, smtplib.SMTPSenderRefused):
         return exc.smtp_code >= 500
@@ -56,29 +66,67 @@ MAIL_QUEUE = "mail"
     name="mail.deliver",
     retry=MailRetry(max_attempts=5, wait=30, linear_wait=60),
     priority=MAIL_PRIORITY,
-    # Its own queue, so core.remove_old_jobs can drop sent mail (addresses and sign-in
-    # codes are in the job's arguments) within the hour.
+    # Its own queue, so core.remove_old_jobs can drop finished jobs within the hour.
     queue=MAIL_QUEUE,
 )
-def deliver_email(message: dict[str, Any]) -> None:
-    deserialize(message).send(using=DELIVERY_MAILER)
+def deliver_email(mail_id: int | None = None, message: dict[str, Any] | None = None) -> None:
+    if mail_id is not None:
+        queued = QueuedEmail.objects.filter(pk=mail_id).first()
+        if queued is None:
+            return  # already sent or purged when the account was deleted
+        payload = json.loads(decrypt(queued.payload))
+        deserialize(payload).send(using=DELIVERY_MAILER)
+        QueuedEmail.objects.filter(pk=mail_id).delete()
+        return
+    if message is not None:  # legacy jobs queued before encrypted outbox rollout
+        deserialize(message).send(using=DELIVERY_MAILER)
 
 
 def purge_mail_to(addresses: Iterable[str]) -> int:
-    """Delete queued and finished mail jobs addressed to any of ``addresses`` (an account
-    being deleted). A job a worker is sending right now is left to finish."""
+    """Delete queued mail addressed to any of ``addresses`` (an account being deleted).
+    A job a worker is sending right now is left to finish."""
     wanted = {a.strip().lower() for a in addresses if a}
     if not wanted:
         return 0
+    wanted_hashes = {recipient_hash(a) for a in wanted}
+    doomed_mail_ids = [
+        pk
+        for pk, hashes in QueuedEmail.objects.values_list("pk", "recipient_hashes")
+        if wanted_hashes.intersection(hashes or ())
+    ]
+    deleted = 0
+    if doomed_mail_ids:
+        QueuedEmail.objects.filter(pk__in=doomed_mail_ids).delete()
+        deleted += len(doomed_mail_ids)
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT id, args FROM procrastinate_jobs WHERE task_name = %s AND status <> 'doing'",
-            [deliver_email.name],
+            "SELECT id, args FROM procrastinate_jobs "
+            "WHERE task_name = %s AND queue_name = %s AND status <> 'doing'",
+            [deliver_email.name, MAIL_QUEUE],
         )
-        doomed = [job_id for job_id, args in cur.fetchall() if _recipients(args) & wanted]
-        if doomed:
-            cur.execute("DELETE FROM procrastinate_jobs WHERE id = ANY(%s)", [doomed])
-    return len(doomed)
+        doomed_mail_set = set(doomed_mail_ids)
+        doomed_jobs = [
+            job_id
+            for job_id, args in cur.fetchall()
+            if _matches_doomed(args, doomed_mail_set, wanted)
+        ]
+        if doomed_jobs:
+            cur.execute(
+                "DELETE FROM procrastinate_jobs WHERE id = ANY(%s) AND status <> 'doing'",
+                [doomed_jobs],
+            )
+            deleted = max(deleted, cur.rowcount)
+    return deleted
+
+
+def _matches_doomed(args: Any, mail_ids: set[int], addresses: set[str]) -> bool:
+    if isinstance(args, str):
+        args = json.loads(args)
+    if not isinstance(args, dict):
+        return False
+    if args.get("mail_id") in mail_ids:
+        return True
+    return bool(_recipients(args) & addresses)
 
 
 def _recipients(args: Any) -> set[str]:

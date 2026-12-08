@@ -32,6 +32,18 @@ class ConsentFieldsMixin(forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["accept_policy"].label = _policy_label()
 
+    def full_clean(self) -> None:
+        super().full_clean()
+        for name in self.errors:
+            if name in self.fields:
+                auto_id = (
+                    self.auto_id % name
+                    if isinstance(self.auto_id, str) and "%s" in self.auto_id
+                    else name
+                )
+                self.fields[name].widget.attrs["aria-invalid"] = "true"
+                self.fields[name].widget.attrs["aria-describedby"] = f"{auto_id}-error"
+
 
 class ConsentSignupForm(ConsentFieldsMixin):
     """Extra fields for every allauth sign-up form (ACCOUNT_SIGNUP_FORM_CLASS)."""

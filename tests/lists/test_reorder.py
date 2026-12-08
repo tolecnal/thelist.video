@@ -176,3 +176,18 @@ def test_rate_limited_htmx_write_goes_to_flash_not_items(oc, lst) -> None:
 def test_order_rejects_superscript_digits(oc, lst) -> None:
     url = f"/lists/{lst.short_id}/items/order/"
     assert oc.post(url, {"item": ["²", *map(str, _ids(lst)[1:])]}, headers=HX).status_code == 400
+
+
+def test_move_skips_hidden_adult_item(oc, lst) -> None:
+    items = list(lst.items.select_related("movie"))
+    # Hide item at index 1; moving item 0 down must swap with visible item 2, not hidden item 1.
+    items[1].movie.is_adult = True
+    items[1].movie.save(update_fields=["is_adult"])
+    r = oc.post(
+        f"/lists/{lst.short_id}/items/{items[0].pk}/move/", {"direction": "down"}, headers=HX
+    )
+    assert r.status_code == 200
+    visible_tmdbs = list(
+        lst.items.filter(movie__is_adult=False).values_list("movie__tmdb_id", flat=True)
+    )
+    assert visible_tmdbs[:2] == [3, 1]

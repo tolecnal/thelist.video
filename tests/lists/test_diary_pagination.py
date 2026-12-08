@@ -129,7 +129,15 @@ def test_diary_bounds_undated_entries(client_for, me, make_list) -> None:  # typ
 
 def test_diary_dated_before_undated_across_pages(client_for, me, make_list) -> None:  # type: ignore[no-untyped-def]
     _entries(me, make_list, 30, 40)
-    first = client_for.get(URL).context
-    assert (len(first["dated_entries"]), len(first["undated_entries"])) == (30, 20)
-    second = client_for.get(URL + "?page=2").context
-    assert (len(second["dated_entries"]), len(second["undated_entries"])) == (0, 20)
+    first = client_for.get(URL)
+    assert (len(first.context["dated_entries"]), len(first.context["undated_entries"])) == (30, 20)
+    second = client_for.get(URL + "?page=2")
+    assert (len(second.context["dated_entries"]), len(second.context["undated_entries"])) == (0, 20)
+    assert "?page=1" in second.content.decode()
+
+
+def test_diary_undated_only_renders_pagination_controls(client_for, me, make_list) -> None:  # type: ignore[no-untyped-def]
+    _entries(me, make_list, 0, 60)
+    page1 = client_for.get(URL).content.decode()
+    assert 'aria-label="Diary pages"' in page1
+    assert "?page=2" in page1

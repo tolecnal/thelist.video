@@ -1,0 +1,6 @@
+{% load i18n %}{% blocktranslate with site=site_domain %}Someone tried to sign up for {{ site }} with this email address, but an account already exists.
+
+If this was you, sign in with Google, GitHub, or your passkey at:
+https://{{ site }}/accounts/login/
+
+If you did not try to sign up, you can safely ignore this email.{% endblocktranslate %}

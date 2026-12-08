@@ -167,3 +167,18 @@ def test_allauth_uses_same_client_ip(behind_npm) -> None:  # type: ignore[no-unt
 
     r = _req("172.18.0.5", **{"X-Forwarded-For": f"203.0.113.9, {NPM}"})
     assert get_adapter(r).get_client_ip(r) == "203.0.113.9"
+
+
+def test_client_ip_unwraps_ipv4_mapped_ipv6_proxies(rf, settings) -> None:
+    import ipaddress
+
+    from thelist.core.ratelimit import client_ip
+
+    settings.TRUSTED_PROXIES = [ipaddress.ip_network("172.31.250.0/24")]
+    settings.FRONT_PROXIES = [ipaddress.ip_network("192.168.1.47/32")]
+    r = rf.get(
+        "/",
+        REMOTE_ADDR="::ffff:172.31.250.2",
+        HTTP_X_FORWARDED_FOR="203.0.113.9, ::ffff:192.168.1.47",
+    )
+    assert client_ip(r) == "203.0.113.9"

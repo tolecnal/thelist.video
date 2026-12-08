@@ -12,6 +12,7 @@ from django.db import transaction
 
 from thelist.accounts.models import DataExport
 from thelist.core.crypto import rotate
+from thelist.mail.models import QueuedEmail
 
 # allauth encrypts one value per authenticator type through MFAAdapter.encrypt.
 ENCRYPTED_FIELDS = {
@@ -36,4 +37,8 @@ class Command(BaseCommand):
                     export.payload = {**export.payload, "enc": rotate(export.payload["enc"])}
                     export.save(update_fields=["payload"])
                     count += 1
+            for queued in QueuedEmail.objects.select_for_update():
+                queued.payload = rotate(queued.payload)
+                queued.save(update_fields=["payload"])
+                count += 1
         self.stdout.write(f"Re-encrypted {count} secret(s).")

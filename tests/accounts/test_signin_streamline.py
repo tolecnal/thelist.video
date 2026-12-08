@@ -5,7 +5,7 @@ from datetime import timedelta
 from urllib.parse import quote
 
 import pytest
-from django.contrib.auth.signals import user_logged_in
+from allauth.account.signals import user_logged_in as allauth_user_logged_in
 from django.http import HttpResponse
 from django.test import RequestFactory
 
@@ -70,7 +70,9 @@ def _google_login(user) -> HttpResponse:  # type: ignore[no-untyped-def]
     sociallogin = SimpleNamespace(
         account=SimpleNamespace(provider="google", extra_data={"email": "Me@Example.com"})
     )
-    user_logged_in.send(sender=type(user), request=request, user=user, sociallogin=sociallogin)
+    allauth_user_logged_in.send(
+        sender=type(user), request=request, user=user, sociallogin=sociallogin
+    )
     return LoginHintMiddleware(lambda r: HttpResponse())(request)
 
 

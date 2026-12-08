@@ -3,7 +3,7 @@
 import logging
 import re
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 MAX_SUMMARY = 1000
 MAX_VOTES = 2**31 - 1
-# A site path: starts with one slash, no scheme or host, no odd characters.
-SAFE_PATH = re.compile(r"^/(?!/)[A-Za-z0-9._~%/\-]{0,300}$")
+# A site path: starts with one slash, non-empty, no scheme or host, no odd characters.
+SAFE_PATH = re.compile(r"/(?!/)[A-Za-z0-9._~%/\-]{1,300}")
 PARENTAL_KEYS = ("violence", "nudity", "language", "drinking")
 EMPTY_SCORES: dict[str, Any] = {
     "rt_critic": None,
@@ -90,7 +90,7 @@ def parse_scores(data: dict[str, Any]) -> dict[str, Any]:
     fields["letterboxd_votes"] = _int(letterboxd.get("votes"), MAX_VOTES)
     for source in SCORE_SITES:
         path = rating(source).get("url")
-        if isinstance(path, str) and SAFE_PATH.match(path):
+        if isinstance(path, str) and SAFE_PATH.fullmatch(path):
             fields["links"][source] = path
     return fields
 
@@ -100,10 +100,12 @@ def parse_parental(data: dict[str, Any]) -> dict[str, Any]:
     raw = data.get("parental")
     parental: dict[str, Any] = raw if isinstance(raw, dict) else {}
     categories = []
+    seen_keys: set[str] = set()
     raw_categories = parental.get("categories")
     for c in raw_categories if isinstance(raw_categories, list) else []:
-        if not isinstance(c, dict) or c.get("key") not in PARENTAL_KEYS:
+        if not isinstance(c, dict) or c.get("key") not in PARENTAL_KEYS or c["key"] in seen_keys:
             continue
+        seen_keys.add(c["key"])
         categories.append(
             {
                 "key": c["key"],
@@ -158,15 +160,29 @@ class _Stop(Exception):
         self.failed = failed
 
 
-def _ask(client: Client, call: Any, *args: Any) -> Any:
+def _next_utc_midnight(now: datetime) -> datetime:
+    utc = now.astimezone(UTC)
+    return (utc + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _ask(client: Client, now: datetime, call: Any, *args: Any) -> Any:
     """One MDBList request within our daily budget and the key's own remaining quota."""
     if client.remaining is not None and client.remaining <= KEY_RESERVE:
+        mdblist.set_cooldown(_next_utc_midnight(now), now=now)
         raise _Stop(f"key has {client.remaining} requests left")
     try:
         mdblist.take_budget()
-        return call(*args)
+        result = call(*args)
+    except mdblist.MdblistRateLimited as e:
+        midnight = _next_utc_midnight(now)
+        wait = min(max(e.retry_after, 60), max(60, int((midnight - now).total_seconds())))
+        mdblist.set_cooldown(now + timedelta(seconds=wait), now=now)
+        raise _Stop(str(e), failed=False) from None
     except mdblist.MdblistError as e:
         raise _Stop(str(e), failed=isinstance(e, mdblist.MdblistUnavailable)) from None
+    if client.remaining is not None and client.remaining <= KEY_RESERVE:
+        mdblist.set_cooldown(_next_utc_midnight(now), now=now)
+    return result
 
 
 def _eligible(qs: QuerySet[Any], prefix: str = "") -> QuerySet[Any]:
@@ -189,6 +205,10 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
     """
     now = now or timezone.now()
     done = {"new": 0, "refreshed": 0, "parental": 0}
+    until = mdblist.cooldown_until()
+    if until is not None and now < until:
+        logger.info("mdblist sync paused until %s", until.isoformat())
+        return done
     ratings_cutoff = now - timedelta(days=int(get_setting("mdblist.refresh_interval_days")))
     parental_cutoff = now - timedelta(days=int(get_setting("mdblist.parental_refresh_days")))
     client.remaining = None  # a long-lived client's count is from an earlier run
@@ -198,12 +218,13 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
         stale = (
             _eligible(MovieScores.objects.filter(fetched_at__lt=ratings_cutoff), "movie__")
             .select_related("movie")
+            .defer("movie__raw", "movie__watch_providers")
             .order_by("fetched_at", "pk")
         )
         for page in _pages(stale, mdblist.MAX_BATCH):
             ids = [s.movie.tmdb_id for s in page]
             found = {}
-            for d in _ask(client, client.movies, ids):
+            for d in _ask(client, now, client.movies, ids):
                 tmdb_id = d.get("ids", {}).get("tmdb") if isinstance(d.get("ids"), dict) else None
                 if isinstance(tmdb_id, int) and not isinstance(tmdb_id, bool):
                     found[tmdb_id] = d
@@ -215,10 +236,14 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
             done["refreshed"] += len(page)
 
         # Newest first, so a movie added today isn't queued behind the whole backfill.
-        new = _eligible(Movie.objects.filter(scores__isnull=True)).order_by("-pk")
+        new = (
+            _eligible(Movie.objects.filter(scores__isnull=True))
+            .defer("raw", "watch_providers")
+            .order_by("-pk")
+        )
         for page in _pages(new, 50):
             for movie in page:
-                apply(movie, _ask(client, client.movie, movie.tmdb_id), with_parental=True)
+                apply(movie, _ask(client, now, client.movie, movie.tmdb_id), with_parental=True)
                 done["new"] += 1
 
         old_guides = (
@@ -229,11 +254,12 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
                 "movie__",
             )
             .select_related("movie")
+            .defer("movie__raw", "movie__watch_providers")
             .order_by(F("parental_fetched_at").asc(nulls_first=True), "pk")
         )
         for page in _pages(old_guides, 50):
             for s in page:
-                apply(s.movie, _ask(client, client.movie, s.movie.tmdb_id), with_parental=True)
+                apply(s.movie, _ask(client, now, client.movie, s.movie.tmdb_id), with_parental=True)
                 done["parental"] += 1
     except _Stop as e:
         logger.log(

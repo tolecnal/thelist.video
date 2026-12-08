@@ -6,6 +6,7 @@ WARNING (settings.LOGGING), errors are rebuilt without the original exception (w
 message includes the URL), and Sentry events are scrubbed (core.errors.scrub).
 """
 
+import contextlib
 import threading
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from thelist.core.site_settings import get_setting
 BASE_URL = "https://api.mdblist.com"
 MAX_BATCH = 200
 TIMEOUT = 10.0
+MAX_API_BYTES = 4 * 1024 * 1024
 
 
 class MdblistError(Exception):
@@ -45,6 +47,29 @@ class MdblistBudgetExhausted(MdblistError):
 
 def enabled() -> bool:
     return bool(settings.MDBLIST_API_KEY)
+
+
+COOLDOWN_KEY = "mdblist:cooldown"
+
+
+def cooldown_until() -> datetime | None:
+    """UTC timestamp until which sync should pause (after a 429 or hitting KEY_RESERVE)."""
+    try:
+        raw = cache.get(COOLDOWN_KEY)
+    except Exception:
+        return None
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def set_cooldown(until: datetime, *, now: datetime) -> None:
+    ttl = max(1, int((until - now).total_seconds()))
+    with contextlib.suppress(Exception):
+        cache.set(COOLDOWN_KEY, until.astimezone(UTC).isoformat(), ttl)
 
 
 def _budget_key() -> str:
@@ -106,7 +131,11 @@ class MdblistClient:
             params={"append_to_response": "parental"},
             missing_ok=True,
         )
-        return data if isinstance(data, dict) else None
+        if data is None:
+            return None
+        if not isinstance(data, dict) or "error" in data or data.get("response") is False:
+            raise MdblistUnavailable("MDBList sent an unexpected movie answer")
+        return data
 
     def movies(self, tmdb_ids: Sequence[int]) -> list[dict[str, Any]]:
         """Ratings for up to MAX_BATCH movies (no parental guide); unknown ids are left out."""
@@ -127,26 +156,43 @@ class MdblistClient:
         missing_ok: bool = False,
     ) -> Any:
         failure = ""
+        too_large = False
+        status = 0
+        remaining = ""
+        retry_after = 60
+        raw_body = bytearray()
         try:
-            response = self._http.request(
+            with self._http.stream(
                 method, path, params={**(params or {}), "apikey": self._key}, json=json
-            )
+            ) as response:
+                status = response.status_code
+                remaining = response.headers.get("X-RateLimit-Remaining", "")
+                retry_after = _retry_after(response)
+                declared = response.headers.get("Content-Length", "")
+                if declared.isdigit() and int(declared) > MAX_API_BYTES:
+                    too_large = True
+                elif status == 200:
+                    for chunk in response.iter_bytes():
+                        raw_body += chunk
+                        if len(raw_body) > MAX_API_BYTES:
+                            too_large = True
+                            break
         except httpx.HTTPError as e:
             failure = type(e).__name__
         if failure:  # raised outside the except block: no chained exception with the URL
             raise MdblistUnavailable(f"MDBList unreachable ({failure})")
-        status = response.status_code
-        remaining = response.headers.get("X-RateLimit-Remaining", "")
         if remaining.isdigit():
             self.remaining = int(remaining)
         if status == 429:
-            raise MdblistRateLimited(_retry_after(response))
+            raise MdblistRateLimited(retry_after)
         if status == 404 and missing_ok:
             return None
         if status != 200:
             raise MdblistUnavailable(f"MDBList answered {status}")
+        if too_large:
+            raise MdblistUnavailable("MDBList response too large")
         try:
-            return response.json()
+            return httpx.Response(200, content=bytes(raw_body)).json()
         except ValueError:
             pass
         raise MdblistUnavailable("MDBList sent invalid JSON")

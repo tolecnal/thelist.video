@@ -136,8 +136,10 @@ class CircuitBreaker:
 
     def record_failure(self, *, now: Clock = time.time) -> None:
         try:
-            failures = self.client.incr(self.failures_key)
-            self.client.expire(self.failures_key, self.cooldown * 10)
+            pipe = self.client.pipeline()
+            pipe.incr(self.failures_key)
+            pipe.expire(self.failures_key, self.cooldown * 10)
+            failures = int(pipe.execute()[0])
             if failures >= self.threshold:
                 self.client.set(self.open_key, now() + self.cooldown, ex=self.cooldown + 5)
                 self.client.delete(self.failures_key)

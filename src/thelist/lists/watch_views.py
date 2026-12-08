@@ -54,7 +54,12 @@ def _own_session(request: HttpRequest, session_id: int) -> WatchSession:
     if session is None:
         raise Http404
     token = request.POST.get("share_token", "").strip()
-    if token and token != session.via_token and access.can_view(request.user, session.list, token):
+    if (
+        token
+        and token != session.via_token
+        and access.matches_share_token(session.list, token)
+        and access.can_view(request.user, session.list, token)
+    ):
         session.via_token = token
         session.save(update_fields=["via_token"])
     if not access.can_view(request.user, session.list, session.via_token or token):
@@ -232,6 +237,10 @@ def _watch_response(
     item.watch_entry = entry  # type: ignore[attr-defined]
     raw_layout = request.POST.get("layout", "default")
     watch_layout = raw_layout if raw_layout in VALID_WATCH_LAYOUTS else "default"
+    raw_token = request.POST.get("share_token", "").strip()
+    verified_token = (
+        session.list.share_token if access.matches_share_token(session.list, raw_token) else ""
+    )
     context = {
         "list": session.list,
         "item": item,
@@ -240,7 +249,7 @@ def _watch_response(
         "watch_total_count": total,
         "watch_pct": pct,
         "oob_progress": True,
-        "share_token": request.POST.get("share_token", ""),
+        "share_token": verified_token,
         "watch_layout": watch_layout,
     }
     return render(request, "lists/_watch_control.html", context)

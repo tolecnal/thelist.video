@@ -71,7 +71,10 @@ def search_movies(q: str, page: int = 1) -> list[SearchResult]:
         Movie.objects.filter(tmdb_id__in=ids, is_adult=True).values_list("tmdb_id", flat=True)
     )
     cached = (
-        Movie.objects.visible().select_related("default_poster").in_bulk(ids, field_name="tmdb_id")
+        Movie.objects.visible()
+        .select_related("default_poster")
+        .defer("raw", "watch_providers")
+        .in_bulk(ids, field_name="tmdb_id")
     )
     return [
         SearchResult(

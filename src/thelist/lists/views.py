@@ -1,7 +1,7 @@
 """List pages and the list editor. Access decisions come from thelist.lists.access."""
 
 import contextlib
-from typing import cast
+from typing import Any, cast
 from urllib.parse import urlencode
 
 from django import forms
@@ -70,6 +70,7 @@ def _og(
     ratio: str = "landscape",
     show_ranks: bool = False,
     show_title: bool = True,
+    all_visible: list[Any] | None = None,
 ) -> dict[str, str] | None:
     """Open Graph data for public and unlisted lists; private lists get none (spec §15)."""
     if not access.can_have_preview(lst):
@@ -90,6 +91,7 @@ def _og(
             ratio=ratio,
             show_ranks=show_ranks,
             show_title=show_title,
+            all_visible=all_visible,
         )[:12]
         page_params: dict[str, str] = {}
         card_params: dict[str, str] = {"grid": grid}
@@ -259,14 +261,37 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         filter_genre=filter_genre,
         filter_unwatched=filter_unwatched,
     )
+    is_htmx = bool(request.headers.get("HX-Request"))
+    if is_htmx and request.headers.get("HX-Trigger") == "list-more-link":
+        template = "lists/_items_more.html"  # "Show more": just the next page's movies
+    elif is_htmx and request.headers.get("HX-Target") == "list-view":
+        template = "lists/_view.html"
+    else:
+        template = "lists/detail.html"
+    is_full_page = template == "lists/detail.html"
+
+    default_items = (
+        (all_items if sort == "custom" else list(access.visible_items(lst)))
+        if (is_full_page and can_share)
+        else []
+    )
     custom_items = (
-        og.clean_item_ids_for_list(lst, request.GET.get("items"), grid=grid) if can_share else []
+        og.clean_item_ids_for_list(
+            lst, request.GET.get("items"), grid=grid, all_visible=default_items
+        )
+        if (is_full_page and can_share)
+        else []
     )
     share_items = (
-        og.resolve_items(lst, limit=60, custom_tmdb_ids=custom_items or None) if can_share else []
+        og.resolve_items(
+            lst, limit=60, custom_tmdb_ids=custom_items or None, all_visible=default_items
+        )
+        if (is_full_page and can_share)
+        else []
     )
     is_bookmarked = (
-        request.user.is_authenticated
+        is_full_page
+        and request.user.is_authenticated
         and not is_owner
         and ListBookmark.objects.filter(user_id=request.user.pk, list=lst).exists()
     )
@@ -279,9 +304,12 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
             ratio=ratio,
             show_ranks=show_ranks,
             show_title=show_title,
-        ),
+            all_visible=default_items,
+        )
+        if is_full_page
+        else None,
         "list": lst,
-        "cover_backdrop_url": _cover_backdrop_url(lst),
+        "cover_backdrop_url": _cover_backdrop_url(lst) if is_full_page else "",
         "items": items,
         "filtered_count": filtered_count,
         "more_url": more_url,
@@ -315,7 +343,9 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         "share_token": lst.share_token if lst.visibility == V.UNLISTED else "",
         "share_base_url": request.build_absolute_uri(lst.canonical_url()) if can_share else "",
         "card_base_url": _card_path(lst) if can_share else "",
-        "card_version": og.list_card_version(lst) if can_share else "",
+        "card_version": og.list_card_version(lst, all_visible=default_items)
+        if (is_full_page and can_share)
+        else "",
         "grid": grid,
         "grid_cols": dims[0] if dims else 3,
         "grid_rows": dims[1] if dims else 2,
@@ -326,22 +356,13 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         "card_title": show_title,
         "share_items": share_items,
         "custom_items_csv": og.format_item_ids(custom_items),
-        "default_items_csv": og.format_item_ids(
-            [it.movie.tmdb_id for it in access.visible_items(lst)[:60]]
-        )
-        if can_share
+        "default_items_csv": og.format_item_ids([it.movie.tmdb_id for it in default_items[:60]])
+        if (is_full_page and can_share)
         else "",
         **watch_ctx,
     }
-    is_htmx = bool(request.headers.get("HX-Request"))
-    if is_htmx and request.headers.get("HX-Trigger") == "list-more-link":
-        template = "lists/_items_more.html"  # "Show more": just the next page's movies
-    elif is_htmx and request.headers.get("HX-Target") == "list-view":
-        template = "lists/_view.html"
-    else:
-        template = "lists/detail.html"
     response = render(request, template, context)
-    patch_vary_headers(response, ["HX-Request"])  # one URL, a page or a fragment
+    patch_vary_headers(response, ["HX-Request", "HX-Target", "HX-Trigger"])
     if view_from_query:
         response.set_cookie(
             access.LIST_VIEW_COOKIE,
@@ -504,8 +525,8 @@ def delete(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     if request.POST.get("confirm") != "yes":
         return HttpResponseBadRequest(_("Tick the box to confirm deleting this list."))
-    delete_og(lst)
     lst.delete()
+    delete_og(lst)
     return HttpResponseRedirect("/")
 
 
@@ -515,6 +536,8 @@ def delete(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
 def regenerate_token(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     lst.regenerate_token()
+    if lst.visibility == V.UNLISTED:
+        queue_og(lst)
     return HttpResponseRedirect(_edit_url(lst))
 
 
@@ -560,15 +583,22 @@ def home(request: HttpRequest) -> HttpResponse:
     return response
 
 
+@ratelimit("browse", "ratelimit.browse")
 def profile(request: HttpRequest, user_id: int) -> HttpResponse:
     # Only people with something public (or yourself): the profile shows the display name,
     # which is otherwise shown only on public lists.
     person = get_object_or_404(User, pk=user_id, is_active=True, suspended_at__isnull=True)
     public = access.public_lists().filter(owner=person)
-    if request.user.pk != person.pk and not public.exists():
+    has_public = public.exists()
+    if request.user.pk != person.pk and not has_public:
         raise Http404
-    lists = access.with_cards(public)
-    return render(request, "lists/profile.html", {"person": person, "lists": lists})
+    lists = access.with_cards(public)[:100]
+    response = render(request, "lists/profile.html", {"person": person, "lists": lists})
+    if not has_public:
+        _not_public(response)
+    elif request.user.is_authenticated:
+        patch_cache_control(response, private=True)
+    return response
 
 
 def robots_txt(request: HttpRequest) -> HttpResponse:

@@ -160,6 +160,18 @@ def test_choose_in_first_four_queues_og(oc, setup, monkeypatch) -> None:
     assert calls == [setup["lst"].pk]
 
 
+def test_picker_poll_is_rate_limited_silently(oc, setup) -> None:
+    from django.core.cache import cache
+
+    from thelist.core.models import SiteSetting
+
+    cache.clear()
+    SiteSetting.objects.update_or_create(key="ratelimit.poll", defaults={"value": "1/m"})
+    assert oc.get(setup["url"] + "?poll=1", headers=HX).status_code == 200
+    r = oc.get(setup["url"] + "?poll=1", headers=HX)
+    assert r.status_code == 204 and r.content == b""
+
+
 def test_edit_page_has_picker_button(oc, setup) -> None:
     html = oc.get(setup["lst"].get_absolute_url() + "edit/").content.decode()
     assert setup["url"] in html and 'x-data="posterPicker"' in html

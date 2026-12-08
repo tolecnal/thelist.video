@@ -18,7 +18,7 @@ sql() { psql "$DB_CONN" -qtAX -v ON_ERROR_STOP=1 "$@"; }
 finish() {
   status=$?
   if [ -n "$RUN_ID" ] && [ "$status" -ne 0 ]; then
-    msg="$(tail -c 2000 "$ERR")"
+    msg="$(tail -n 40 "$ERR" | tr -d '\000' | cut -c 1-200)"
     printf "UPDATE core_backuprun SET status = 'failed', finished_at = now(), message = :'msg' WHERE id = :id;\n" \
       | sql -v msg="${msg:-exit status $status}" -v id="$RUN_ID" || true
     echo "backup: FAILED (run $RUN_ID)" >&2
@@ -27,12 +27,21 @@ finish() {
   rm -f "$ERR"
   exit "$status"
 }
+trap 'exit 143' TERM
+trap 'exit 130' INT
 trap finish EXIT
 
 RUN_ID="$(sql -c "INSERT INTO core_backuprun (started_at, status, message) VALUES (now(), 'running', '') RETURNING id")"
 echo "backup: run $RUN_ID started"
 
-restic cat config > /dev/null 2>>"$ERR" || restic init 2>>"$ERR"
+rc=0
+restic cat config > /dev/null 2>>"$ERR" || rc=$?
+if [ "$rc" -eq 10 ]; then
+  : > "$ERR"
+  restic init 2>>"$ERR"
+elif [ "$rc" -ne 0 ]; then
+  exit "$rc"
+fi
 
 # --stdin-from-command: if pg_dump fails, restic saves no snapshot and fails too.
 summary="$(restic backup --json --host "$HOST" --tag db --stdin-filename db.dump \

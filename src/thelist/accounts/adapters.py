@@ -23,9 +23,18 @@ LAST_METHOD_MESSAGE = _(
 )
 
 
-def _has_passkey(user_id: int) -> bool:
+def _is_passkey(authenticator: Authenticator) -> bool:
+    """Whether a WebAuthn authenticator can sign in passwordlessly (not a 2FA-only key)."""
+    if authenticator.type != Authenticator.Type.WEBAUTHN:
+        return False
+    return authenticator.wrap().is_passwordless is not False
+
+
+def _has_passkey(user_id: int, *, exclude_pk: int | None = None) -> bool:
     keys = Authenticator.objects.filter(user_id=user_id, type=Authenticator.Type.WEBAUTHN)
-    return bool(keys.exists())
+    if exclude_pk is not None:
+        keys = keys.exclude(pk=exclude_pk)
+    return any(_is_passkey(k) for k in keys)
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -92,11 +101,9 @@ class MFAAdapter(DefaultMFAAdapter):
     def can_delete_authenticator(self, authenticator: Authenticator) -> bool:
         if authenticator.type != Authenticator.Type.WEBAUTHN:
             return bool(super().can_delete_authenticator(authenticator))
+        if not _is_passkey(authenticator):
+            return True
         user_id = authenticator.user_id
-        other_keys = (
-            Authenticator.objects.filter(user_id=user_id, type=Authenticator.Type.WEBAUTHN)
-            .exclude(pk=authenticator.pk)
-            .exists()
-        )
+        other_keys = _has_passkey(user_id, exclude_pk=authenticator.pk)
         has_provider = SocialAccount.objects.filter(user_id=user_id).exists()
         return bool(other_keys or has_provider)

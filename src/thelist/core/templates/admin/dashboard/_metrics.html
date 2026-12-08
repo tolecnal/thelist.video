@@ -44,7 +44,7 @@
             {% if kind == "tmdb" %}<td class="num">{{ row.status_429 }}</td><td class="num">{{ row.retries }}</td>{% endif %}
           </tr>
         {% empty %}
-          <tr><td colspan="6" class="dash-empty">No data in this range.</td></tr>
+          <tr><td colspan="{% if kind == 'tmdb' %}6{% else %}4{% endif %}" class="dash-empty">No data in this range.</td></tr>
         {% endfor %}
       </tbody>
     </table>

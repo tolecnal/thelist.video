@@ -1,5 +1,7 @@
 """Bookkeeping for search-hit thumbnails that TMDB could not give us."""
 
+import contextlib
+
 from django.core.cache import cache
 
 # A thumbnail TMDB refused (404, broken image) is not asked for again for this long.
@@ -11,8 +13,23 @@ def _key(tmdb_id: int) -> str:
 
 
 def mark_thumb_failed(tmdb_id: int) -> None:
-    cache.set(_key(tmdb_id), 1, FAILED_TTL)
+    with contextlib.suppress(Exception):
+        cache.set(_key(tmdb_id), 1, FAILED_TTL)
 
 
 def thumb_failed(tmdb_id: int) -> bool:
-    return bool(cache.get(_key(tmdb_id)))
+    try:
+        return bool(cache.get(_key(tmdb_id)))
+    except Exception:
+        return False
+
+
+def failed_thumbs(tmdb_ids: list[int]) -> set[int]:
+    if not tmdb_ids:
+        return set()
+    key_map = {_key(tid): tid for tid in tmdb_ids}
+    try:
+        hits = cache.get_many(list(key_map))
+    except Exception:
+        return set()
+    return {key_map[k] for k, v in hits.items() if v}

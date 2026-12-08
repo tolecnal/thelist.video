@@ -109,13 +109,20 @@ def cards() -> list[dict[str, Any]]:
     now = timezone.now()
     out = []
 
-    beat = parse_datetime(cache.get(HEARTBEAT_KEY) or "")
-    age = now - beat if beat else None
+    try:
+        raw_beat = cache.get(HEARTBEAT_KEY)
+    except Exception:
+        beat_value: str | None = "unknown"
+        age = None
+    else:
+        beat = parse_datetime(raw_beat or "")
+        age = now - beat if beat else None
+        beat_value = f"{int(age.total_seconds() // 60)} min ago" if age is not None else "never"
     out.append(
         _card(
             "heartbeat",
             "Worker heartbeat",
-            f"{int(age.total_seconds() // 60)} min ago" if age is not None else "never",
+            beat_value,
             "ok" if age is not None and age <= HEARTBEAT_MAX_AGE else "bad",
         )
     )
@@ -209,7 +216,7 @@ def _charts(kind: str, range_key: str) -> list[dict[str, Any]]:
     t = [b["bucket"] for b in buckets]
 
     def chart(title: str, name: str, values: list[float], unit: str = "") -> dict[str, Any]:
-        svg = line_chart_svg({name: list(zip(t, values, strict=True))}, unit=unit)
+        svg = line_chart_svg({name: list(zip(t, values, strict=True))}, unit=unit, title=title)
         return {"title": title, "svg": mark_safe(svg)}  # noqa: S308 - built and escaped by charts
 
     out = [

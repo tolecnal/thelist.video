@@ -22,10 +22,12 @@ def line_chart_svg(
     height: int = 160,
     width: int = 640,
     unit: str = "",
+    title: str = "",
 ) -> str:
+    label = title or ", ".join(series) or "Chart"
     open_tag = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-        f'class="chart" role="img">'
+        f'class="chart" role="img" aria-label="{escape(label)}">'
     )
     points = [p for values in series.values() for p in values]
     if not points:

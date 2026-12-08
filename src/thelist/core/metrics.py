@@ -46,15 +46,19 @@ def _warn(exc: Exception) -> None:
         logger.warning("Request metrics not recorded: %s", exc)
 
 
+ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+
 def record(key: str, method: str, status: int, ms: int, at: datetime | None = None) -> None:
     """Count one request. While Valkey is down, requests don't each wait to find out."""
     global _paused_until
     if time.monotonic() < _paused_until:
         return
+    clean_method = method if method in ALLOWED_METHODS else "OTHER"
     name = PREFIX + _stamp(at or timezone.now())
     try:
         pipe = _valkey().pipeline()
-        pipe.rpush(name, f"{key[:100]}|{method[:10]}|{status}|{ms}")
+        pipe.rpush(name, f"{key[:100]}|{clean_method}|{status}|{ms}")
         pipe.expire(name, KEY_TTL)
         pipe.execute()
     except Exception as exc:

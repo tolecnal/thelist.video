@@ -152,6 +152,27 @@ def test_movies_non_list_body_is_unavailable() -> None:
         client.movies([603])
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"error": "Invalid API key!"},
+        {"response": False, "error": "Movie not found"},
+        ["unexpected", "list"],
+    ],
+)
+def test_movie_error_or_non_dict_200_is_unavailable(payload: object) -> None:
+    client = _client(lambda r: httpx.Response(200, json=payload))
+    with pytest.raises(mdblist.MdblistUnavailable):
+        client.movie(603)
+
+
+def test_mdblist_refuses_oversized_response(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mdblist, "MAX_API_BYTES", 64)
+    client = _client(lambda r: httpx.Response(200, content=b'{"x":"' + b"a" * 200 + b'"}'))
+    with pytest.raises(mdblist.MdblistUnavailable, match="too large"):
+        client.movie(603)
+
+
 def test_sentry_spans_are_scrubbed(monkeypatch: pytest.MonkeyPatch) -> None:
     import sentry_sdk
 

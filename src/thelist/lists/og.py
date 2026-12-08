@@ -136,14 +136,17 @@ def resolve_items(
     *,
     limit: int = OG_ITEMS,
     custom_tmdb_ids: Sequence[int] | None = None,
+    all_visible: Sequence[ListItem] | None = None,
 ) -> list[ListItem]:
     """Return up to ``limit`` visible items, ordered by ``custom_tmdb_ids`` when supplied."""
     if lst.pk is None:
         return []
     if not custom_tmdb_ids:
+        if all_visible is not None:
+            return list(all_visible[:limit])
         return list(access.visible_items(lst)[:limit])
-    all_visible = list(access.visible_items(lst))
-    by_tmdb = {item.movie.tmdb_id: item for item in all_visible}
+    visible = list(all_visible) if all_visible is not None else list(access.visible_items(lst))
+    by_tmdb = {item.movie.tmdb_id: item for item in visible}
     chosen: list[ListItem] = []
     picked: set[int] = set()
     for tmdb_id in custom_tmdb_ids:
@@ -153,7 +156,7 @@ def resolve_items(
             picked.add(tmdb_id)
             if len(chosen) >= limit:
                 return chosen
-    for item in all_visible:
+    for item in visible:
         if item.movie.tmdb_id not in picked:
             chosen.append(item)
             if len(chosen) >= limit:
@@ -161,18 +164,24 @@ def resolve_items(
     return chosen
 
 
-def clean_item_ids_for_list(lst: MovieList, raw: str | None, grid: str = "fan") -> list[int]:
+def clean_item_ids_for_list(
+    lst: MovieList,
+    raw: str | None,
+    grid: str = "fan",
+    *,
+    all_visible: Sequence[ListItem] | None = None,
+) -> list[int]:
     """Return only valid visible TMDB IDs belonging to ``lst`` (empty if matches default order)."""
     requested = parse_item_ids(raw)
     if not requested or lst.pk is None:
         return []
     limit = grid_slots(grid)
-    all_visible = list(access.visible_items(lst))
-    by_tmdb = {item.movie.tmdb_id for item in all_visible}
+    visible = list(all_visible) if all_visible is not None else list(access.visible_items(lst))
+    by_tmdb = {item.movie.tmdb_id for item in visible}
     valid = [tid for tid in requested if tid in by_tmdb][:limit]
     if not valid:
         return []
-    default_prefix = [item.movie.tmdb_id for item in all_visible[: len(valid)]]
+    default_prefix = [item.movie.tmdb_id for item in visible[: len(valid)]]
     if valid == default_prefix:
         return []
     return valid
@@ -234,12 +243,14 @@ def og_hash(
     ratio: str = "landscape",
     show_ranks: bool = False,
     show_title: bool = True,
+    all_visible: Sequence[ListItem] | None = None,
 ) -> str:
     """Changes when anything shown in the preview changes, and only then."""
     grid = clean_grid(grid)
     ratio = clean_ratio(ratio)
     accent = getattr(lst, "accent", "rose") or "rose"
     limit = grid_slots(grid)
+    unlisted_salt = [lst.share_token] if lst.visibility == MovieList.Visibility.UNLISTED else []
     if (
         grid == "fan"
         and not custom_tmdb_ids
@@ -248,8 +259,13 @@ def og_hash(
         and show_title
         and accent == "rose"
     ):
-        parts = ["v1", lst.title]
+        parts = ["v1", lst.title, *unlisted_salt]
     else:
+        total_count = (
+            len(all_visible)
+            if all_visible is not None
+            else (access.visible_items(lst).count() if lst.pk is not None else 0)
+        )
         parts = [
             "v3",
             grid,
@@ -259,16 +275,32 @@ def og_hash(
             accent,
             lst.title,
             lst.owner.public_name,
+            str(total_count),
+            *unlisted_salt,
         ]
-    for item in resolve_items(lst, limit=limit, custom_tmdb_ids=custom_tmdb_ids):
+    for item in resolve_items(
+        lst, limit=limit, custom_tmdb_ids=custom_tmdb_ids, all_visible=all_visible
+    ):
         parts += [str(item.movie.tmdb_id), _poster_name(item)]
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
-def list_card_version(lst: MovieList) -> str:
+def list_card_version(lst: MovieList, *, all_visible: Sequence[ListItem] | None = None) -> str:
     """Short version fingerprint across the list's first MAX_GRID_SLOTS items for cache busting."""
-    parts = [lst.title, lst.owner.public_name, getattr(lst, "accent", "rose") or "rose"]
-    for item in resolve_items(lst, limit=MAX_GRID_SLOTS):
+    total_count = (
+        len(all_visible)
+        if all_visible is not None
+        else (access.visible_items(lst).count() if lst.pk is not None else 0)
+    )
+    parts = [
+        lst.title,
+        lst.owner.public_name,
+        getattr(lst, "accent", "rose") or "rose",
+        str(total_count),
+    ]
+    if lst.visibility == MovieList.Visibility.UNLISTED:
+        parts.append(lst.share_token)
+    for item in resolve_items(lst, limit=MAX_GRID_SLOTS, all_visible=all_visible):
         parts += [str(item.movie.tmdb_id), _poster_name(item)]
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:12]
 

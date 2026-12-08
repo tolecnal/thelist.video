@@ -50,6 +50,15 @@ def public_lists() -> QuerySet[MovieList]:
     return MovieList.objects.filter(UNMODERATED, visibility=V.PUBLIC).order_by("-updated_at")
 
 
+def matches_share_token(lst: MovieList, token: str = "") -> bool:
+    """Whether ``token`` is ``lst``'s current unlisted share link."""
+    return (
+        lst.visibility == V.UNLISTED
+        and _valid_token(token)
+        and secrets.compare_digest(str(token), lst.share_token)
+    )
+
+
 def can_view(user: Any, lst: MovieList, token: str = "") -> bool:
     """Whether ``user`` may see ``lst`` now, having presented ``token`` (or none).
 
@@ -63,11 +72,7 @@ def can_view(user: Any, lst: MovieList, token: str = "") -> bool:
         return False
     if lst.visibility == V.PUBLIC:
         return True
-    return (
-        lst.visibility == V.UNLISTED
-        and _valid_token(token)
-        and secrets.compare_digest(str(token), lst.share_token)
-    )
+    return matches_share_token(lst, token)
 
 
 def can_have_preview(lst: MovieList) -> bool:

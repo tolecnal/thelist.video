@@ -1,11 +1,17 @@
 from django.contrib import admin
 from django.contrib.sitemaps.views import sitemap
+from django.http import HttpRequest, HttpResponse
 from django.urls import URLPattern, URLResolver, include, path
 
 from thelist.core import views
-from thelist.core.ratelimit import ratelimit
+from thelist.core.ratelimit import ratelimit, too_many
 from thelist.lists.sitemaps import SITEMAPS
 from thelist.lists.views import robots_txt
+
+
+def handler429(request: HttpRequest, exception: Exception | None = None) -> HttpResponse:
+    return too_many(request, retry_after=60)
+
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("healthz", views.healthz, name="healthz"),

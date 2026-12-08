@@ -87,3 +87,38 @@ def test_empty_import_error_is_shown(client, lst) -> None:  # type: ignore[no-un
     )
     assert r.status_code == 200
     assert "No movies found to import" in r.content.decode()
+
+
+def test_oversized_and_non_utf8_csv_show_htmx_error(client, lst) -> None:  # type: ignore[no-untyped-def]
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    client.force_login(lst.owner)
+    url = reverse("lists:item_import", kwargs={"short_id": lst.short_id})
+    big = SimpleUploadedFile("big.csv", b"a" * (transfer.MAX_IMPORT_BYTES + 10))
+    r1 = client.post(url, {"csv_file": big}, HTTP_HX_REQUEST="true")
+    assert r1.status_code == 200 and "512 KB" in r1.content.decode()
+    bad = SimpleUploadedFile("latin1.csv", b"Name\nCaf\xe9\n")
+    r2 = client.post(url, {"csv_file": bad}, HTTP_HX_REQUEST="true")
+    assert r2.status_code == 200 and "UTF-8" in r2.content.decode()
+
+
+def test_raw_lines_with_nul_byte_does_not_500(client, lst) -> None:  # type: ignore[no-untyped-def]
+    client.force_login(lst.owner)
+    url = reverse("lists:item_import", kwargs={"short_id": lst.short_id})
+    r = client.post(url, {"raw_lines": "The Matrix\x00"}, HTTP_HX_REQUEST="true")
+    assert r.status_code == 200
+    job = ListImport.objects.filter(list=lst).latest("pk")
+    assert "\x00" not in str(job.entries)
+
+
+def test_add_and_quick_add_reject_invalid_tmdb_ids(client, lst) -> None:  # type: ignore[no-untyped-def]
+    client.force_login(lst.owner)
+    add_url = reverse("lists:item_add", kwargs={"short_id": lst.short_id})
+    quick_url = reverse("lists:item_quick_add", kwargs={"short_id": lst.short_id})
+    for bad in ("0", "-5", str(2**31), str(10**25)):
+        assert client.post(add_url, {"tmdb_id": bad}).status_code == 400
+        assert client.post(quick_url, {"tmdb_id": bad}).status_code == 400
+
+
+def test_header_only_csv_does_not_fall_back_to_line_search() -> None:
+    assert transfer.parse_import_payload(csv_text="Name,Year\n") == []
