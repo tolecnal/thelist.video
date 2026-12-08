@@ -144,3 +144,27 @@ def test_remaining_tracks_rate_limit_header() -> None:
     assert client.remaining is None
     client.movie(603)
     assert client.remaining == 41
+
+
+def test_movies_non_list_body_is_unavailable() -> None:
+    client = _client(lambda r: httpx.Response(200, json={"error": "Invalid API key!"}))
+    with pytest.raises(mdblist.MdblistUnavailable):
+        client.movies([603])
+
+
+def test_sentry_spans_are_scrubbed(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sentry_sdk
+
+    from thelist.core import errors
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: seen.update(kw))
+    errors.init_sentry("https://k@sentry.invalid/1", "test", 0.1)
+    redact = seen["before_send_span"]
+    span = {
+        "name": "GET https://api.mdblist.com/tmdb/movie/603/?apikey=k-secret",
+        "attributes": {"url.full": "https://api.mdblist.com/x?apikey=k-secret", "n": 1},
+    }
+    assert KEY not in json.dumps(redact(span, {}))  # type: ignore[operator]
+    assert KEY not in json.dumps(span)  # edited in place too
+    assert span["attributes"]["n"] == 1

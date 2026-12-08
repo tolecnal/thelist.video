@@ -42,7 +42,7 @@ def _number(value: Any, high: float) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except ValueError, OverflowError:
         return None
     return number if 0 <= number <= high else None
 
@@ -100,7 +100,8 @@ def parse_parental(data: dict[str, Any]) -> dict[str, Any]:
     raw = data.get("parental")
     parental: dict[str, Any] = raw if isinstance(raw, dict) else {}
     categories = []
-    for c in parental.get("categories") or []:
+    raw_categories = parental.get("categories")
+    for c in raw_categories if isinstance(raw_categories, list) else []:
         if not isinstance(c, dict) or c.get("key") not in PARENTAL_KEYS:
             continue
         categories.append(
@@ -177,7 +178,7 @@ def _pages(qs: QuerySet[Any], size: int) -> Iterator[list[Any]]:
 
 
 def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
-    """Fetch scores for new movies, then stale ratings, then stale parental guides.
+    """Refresh stale ratings, then fetch new movies (newest first), then stale guides.
 
     Stops at the first rate limit, budget limit or MDBList failure; the next run carries on
     where this one stopped, since every handled movie gets a fresh timestamp.
@@ -186,13 +187,10 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
     done = {"new": 0, "refreshed": 0, "parental": 0}
     ratings_cutoff = now - timedelta(days=int(get_setting("mdblist.refresh_interval_days")))
     parental_cutoff = now - timedelta(days=int(get_setting("mdblist.parental_refresh_days")))
+    client.remaining = None  # a long-lived client's count is from an earlier run
     try:
-        new = _eligible(Movie.objects.filter(scores__isnull=True)).order_by("pk")
-        for page in _pages(new, 50):
-            for movie in page:
-                apply(movie, _ask(client, client.movie, movie.tmdb_id), with_parental=True)
-                done["new"] += 1
-
+        # Ratings refresh first: one request per 200 movies, so a long backfill can't
+        # starve it.
         stale = (
             _eligible(MovieScores.objects.filter(fetched_at__lt=ratings_cutoff), "movie__")
             .select_related("movie")
@@ -200,14 +198,24 @@ def run(client: Client, *, now: datetime | None = None) -> dict[str, int]:
         )
         for page in _pages(stale, mdblist.MAX_BATCH):
             ids = [s.movie.tmdb_id for s in page]
-            found = {
-                d.get("ids", {}).get("tmdb"): d
-                for d in _ask(client, client.movies, ids)
-                if isinstance(d.get("ids"), dict)
-            }
+            found = {}
+            for d in _ask(client, client.movies, ids):
+                tmdb_id = d.get("ids", {}).get("tmdb") if isinstance(d.get("ids"), dict) else None
+                if isinstance(tmdb_id, int) and not isinstance(tmdb_id, bool):
+                    found[tmdb_id] = d
             for s in page:
-                apply(s.movie, found.get(s.movie.tmdb_id), with_parental=False)
+                if s.movie.tmdb_id in found:
+                    apply(s.movie, found[s.movie.tmdb_id], with_parental=False)
+                else:  # absent this time: keep what we had, ask again next interval
+                    MovieScores.objects.filter(pk=s.pk).update(fetched_at=timezone.now())
             done["refreshed"] += len(page)
+
+        # Newest first, so a movie added today isn't queued behind the whole backfill.
+        new = _eligible(Movie.objects.filter(scores__isnull=True)).order_by("-pk")
+        for page in _pages(new, 50):
+            for movie in page:
+                apply(movie, _ask(client, client.movie, movie.tmdb_id), with_parental=True)
+                done["new"] += 1
 
         old_guides = (
             _eligible(

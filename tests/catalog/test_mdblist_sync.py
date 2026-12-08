@@ -71,7 +71,7 @@ def test_backfills_new_movies_with_parental() -> None:
     a, b = _movies(2)
     client = FakeClient()
     assert mdblist_sync.run(client) == {"new": 2, "refreshed": 0, "parental": 0}
-    assert client.calls == [("movie", a.tmdb_id), ("movie", b.tmdb_id)]
+    assert client.calls == [("movie", b.tmdb_id), ("movie", a.tmdb_id)]  # newest first
     s = MovieScores.objects.get(movie=a)
     assert (s.rt_critic, s.parental_age, s.parental[0]["level"]) == (70, 12, "Mild")
 
@@ -89,7 +89,7 @@ def test_refreshes_stale_ratings_in_batches_of_200() -> None:
 
 
 @pytest.mark.django_db
-def test_batch_absent_movie_marked_unknown() -> None:
+def test_batch_absent_movie_keeps_scores() -> None:
     movies = _movies(2)
     _scores(movies, fetched_days=8, parental_days=1)
     MovieScores.objects.update(rt_critic=50)
@@ -97,9 +97,9 @@ def test_batch_absent_movie_marked_unknown() -> None:
     client.movies = lambda ids: [{"ids": {"tmdb": ids[0]}, "ratings": _ratings(80)}]  # type: ignore[method-assign]
     mdblist_sync.run(client)
     assert MovieScores.objects.get(movie=movies[0]).rt_critic == 80
-    gone = MovieScores.objects.get(movie=movies[1])
-    assert gone.rt_critic is None
-    assert gone.fetched_at > timezone.now() - timedelta(minutes=1)
+    kept = MovieScores.objects.get(movie=movies[1])
+    assert kept.rt_critic == 50  # a missing batch entry keeps what we had
+    assert kept.fetched_at > timezone.now() - timedelta(minutes=1)
 
 
 @pytest.mark.django_db
@@ -124,15 +124,16 @@ def test_skips_adult_and_missing() -> None:
 
 @pytest.mark.django_db
 def test_stops_on_429() -> None:
-    a, b, _c = _movies(3)
+    a, b, c = _movies(3)
     client = FakeClient()
     client.fail_on[2] = mdblist.MdblistRateLimited(60)
     assert mdblist_sync.run(client)["new"] == 1
     assert len(client.calls) == 2
-    assert list(MovieScores.objects.values_list("movie", flat=True)) == [a.pk]
+    assert list(MovieScores.objects.values_list("movie", flat=True)) == [c.pk]
     again = FakeClient()
     mdblist_sync.run(again)
     assert again.calls[0] == ("movie", b.tmdb_id)
+    assert a.pk  # oldest comes last
 
 
 @pytest.mark.django_db
@@ -232,3 +233,58 @@ def test_sync_is_periodic(procrastinate_app) -> None:  # type: ignore[no-untyped
         t.task.name: t.cron for t in procrastinate_app.periodic_registry.periodic_tasks.values()
     }
     assert crons["catalog.sync_mdblist"] == "35 * * * *"
+
+
+@pytest.mark.django_db
+def test_resumes_with_the_same_client_after_rate_limit() -> None:
+    """get_client() lives for the worker's lifetime: a stale count must not block later runs."""
+    _movies(2)
+    client = FakeClient()
+    client.fail_on[1] = mdblist.MdblistRateLimited(60)
+    client.remaining = 0  # the 429 said so
+    mdblist_sync.run(client)
+    client.calls.clear()
+    client.fail_on.clear()
+    mdblist_sync.run(client)
+    assert len(client.calls) == 2
+
+
+@pytest.mark.django_db
+def test_ratings_refresh_runs_before_backfill() -> None:
+    SiteSetting.objects.update_or_create(key="mdblist.daily_budget", defaults={"value": "1"})
+    stale = _movies(3)
+    _scores(stale, fetched_days=8, parental_days=1)
+    Movie.objects.create(tmdb_id=77, title="New")
+    client = FakeClient()
+    mdblist_sync.run(client)
+    assert [kind for kind, _ in client.calls] == ["movies"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"ratings": [{"source": "imdb", "value": 10**400, "votes": 10**400}]},
+        {"ratings": [], "parental": {"age": 10**400, "categories": 7}},
+        {"ratings": [], "parental": {"categories": [{"key": "violence", "score": 10**400}]}},
+    ],
+)
+def test_odd_payload_does_not_crash_run(data) -> None:  # type: ignore[no-untyped-def]
+    _movies(2)
+    client = FakeClient()
+    client.movie = lambda tmdb_id: data  # type: ignore[method-assign]
+    assert mdblist_sync.run(client)["new"] == 2
+
+
+@pytest.mark.django_db
+def test_batch_with_odd_ids_does_not_crash() -> None:
+    movies = _movies(2)
+    _scores(movies, fetched_days=8, parental_days=1)
+    client = FakeClient()
+    client.movies = lambda ids: [  # type: ignore[method-assign]
+        {"ids": {"tmdb": [1, 2]}, "ratings": []},
+        {"ids": {"tmdb": str(ids[0])}, "ratings": []},
+        {"ids": {"tmdb": ids[1]}, "ratings": _ratings(77)},
+    ]
+    assert mdblist_sync.run(client)["refreshed"] == 2
+    assert MovieScores.objects.get(movie=movies[1]).rt_critic == 77

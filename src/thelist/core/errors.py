@@ -53,6 +53,12 @@ def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
     return redacted
 
 
+def scrub_span(span: dict[str, Any], hint: Any = None) -> dict[str, Any]:
+    """Redact API keys in a span (spans can't be dropped, only edited in place)."""
+    span.update(_redact_keys(span))
+    return span
+
+
 def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
     if not dsn:
         return
@@ -72,5 +78,6 @@ def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
             "database_query_data": False,  # query parameters hold emails
         },
         before_send=scrub,  # type: ignore[arg-type]
+        before_send_span=scrub_span,  # type: ignore[arg-type]  # span names hold URLs
         integrations=[DjangoIntegration()],
     )

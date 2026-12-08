@@ -98,7 +98,9 @@ class MdblistClient:
         if len(tmdb_ids) > MAX_BATCH:
             raise ValueError(f"At most {MAX_BATCH} ids per MDBList batch.")
         data = self._call("POST", "/tmdb/movie/", json={"ids": [int(i) for i in tmdb_ids]})
-        return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+        if not isinstance(data, list):  # an error object: not "none of these are known"
+            raise MdblistUnavailable("MDBList sent an unexpected batch answer")
+        return [d for d in data if isinstance(d, dict)]
 
     def _call(
         self,

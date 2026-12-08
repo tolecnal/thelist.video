@@ -31,7 +31,8 @@ MDBList's free tier allows 1,000 requests a day (reset at 00:00 UTC). The sync u
 - one request per 200 movies for the ratings refresh (`mdblist.refresh_interval_days`,
   default 7).
 
-`mdblist.daily_budget` (default 800) caps the sync's own requests per UTC day, counted
+Each run refreshes stale ratings first (cheap), then fetches new movies newest first,
+then stale parental guides. `mdblist.daily_budget` (default 800) caps the sync's own requests per UTC day, counted
 in Valkey. The sync also stops while the key has 25 or fewer requests left in MDBList's
 window, so a key shared with other tools is not drained. A large catalogue is backfilled
 over several days; each run continues where the last one stopped. All three settings
