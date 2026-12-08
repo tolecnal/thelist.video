@@ -60,6 +60,8 @@ if not FIELD_ENCRYPTION_KEYS:
 
 # TMDB API read access token (spec §10).
 TMDB_READ_TOKEN = env_secret("TMDB_READ_TOKEN") or ""
+# Optional: Rotten Tomatoes / IMDb / Metacritic / Letterboxd scores and parental guides.
+MDBLIST_API_KEY = env_secret("MDBLIST_API_KEY") or ""
 if not TMDB_READ_TOKEN and not DEBUG:
     raise ImproperlyConfigured(
         "Set the TMDB_READ_TOKEN environment variable (or TMDB_READ_TOKEN_FILE)."
@@ -370,6 +372,8 @@ LOGGING = {
     "formatters": {"json": {"()": JsonFormatter}},
     "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["stdout"], "level": env.str("LOG_LEVEL", default="INFO")},
+    # httpx logs every request URL at INFO; MDBList URLs carry the API key.
+    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
 }
 
 # Optional error tracking (thelist.core.errors): off unless SENTRY_DSN is set.

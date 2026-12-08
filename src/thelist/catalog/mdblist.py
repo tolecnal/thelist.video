@@ -1,0 +1,149 @@
+"""MDBList API client (ratings and parental guide), used only by the worker.
+
+MDBList takes the API key as the ``apikey`` query parameter, so request URLs carry it.
+They must never reach a log or an error message: the ``httpx`` loggers are kept at
+WARNING (settings.LOGGING), errors are rebuilt without the original exception (whose
+message includes the URL), and Sentry events are scrubbed (core.errors.scrub).
+"""
+
+import threading
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+from django.conf import settings
+from django.core.cache import cache
+
+from thelist.catalog.tmdb import USER_AGENT
+from thelist.core.site_settings import get_setting
+
+BASE_URL = "https://api.mdblist.com"
+MAX_BATCH = 200
+TIMEOUT = 10.0
+
+
+class MdblistError(Exception):
+    pass
+
+
+class MdblistRateLimited(MdblistError):
+    """MDBList answered 429: wait ``retry_after`` seconds."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"MDBList rate limit; retry after {retry_after}s")
+        self.retry_after = retry_after
+
+
+class MdblistUnavailable(MdblistError):
+    """MDBList failed (5xx, unexpected status, bad JSON) or could not be reached."""
+
+
+class MdblistBudgetExhausted(MdblistError):
+    """Today's share of the daily request budget is used up (or can't be checked)."""
+
+
+def enabled() -> bool:
+    return bool(settings.MDBLIST_API_KEY)
+
+
+def _budget_key() -> str:
+    return f"mdblist:used:{datetime.now(UTC).date().isoformat()}"
+
+
+def take_budget() -> None:
+    """Count one request against ``mdblist.daily_budget`` (days in UTC, like MDBList's).
+
+    Fails closed: if Valkey can't be reached, no request is made.
+    """
+    limit = int(get_setting("mdblist.daily_budget"))
+    key = _budget_key()
+    try:
+        cache.add(key, 0, 2 * 24 * 3600)
+        used = int(cache.incr(key))
+    except Exception:
+        raise MdblistBudgetExhausted("MDBList budget unavailable") from None
+    if used > limit:
+        raise MdblistBudgetExhausted(f"MDBList daily budget of {limit} used")
+
+
+class MdblistClient:
+    def __init__(self, api_key: str, *, transport: httpx.BaseTransport | None = None) -> None:
+        self._key = api_key
+        self._http = httpx.Client(
+            base_url=BASE_URL,
+            transport=transport,
+            timeout=TIMEOUT,
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        )
+
+    def __repr__(self) -> str:
+        return "MdblistClient()"
+
+    def movie(self, tmdb_id: int) -> dict[str, Any] | None:
+        """One movie with ratings and parental guide; None if MDBList doesn't know it."""
+        data = self._call(
+            "GET",
+            f"/tmdb/movie/{int(tmdb_id)}/",
+            params={"append_to_response": "parental"},
+            missing_ok=True,
+        )
+        return data if isinstance(data, dict) else None
+
+    def movies(self, tmdb_ids: Sequence[int]) -> list[dict[str, Any]]:
+        """Ratings for up to MAX_BATCH movies (no parental guide); unknown ids are left out."""
+        if len(tmdb_ids) > MAX_BATCH:
+            raise ValueError(f"At most {MAX_BATCH} ids per MDBList batch.")
+        data = self._call("POST", "/tmdb/movie/", json={"ids": [int(i) for i in tmdb_ids]})
+        return [d for d in data if isinstance(d, dict)] if isinstance(data, list) else []
+
+    def _call(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+        json: Any = None,
+        missing_ok: bool = False,
+    ) -> Any:
+        failure = ""
+        try:
+            response = self._http.request(
+                method, path, params={**(params or {}), "apikey": self._key}, json=json
+            )
+        except httpx.HTTPError as e:
+            failure = type(e).__name__
+        if failure:  # raised outside the except block: no chained exception with the URL
+            raise MdblistUnavailable(f"MDBList unreachable ({failure})")
+        status = response.status_code
+        if status == 429:
+            raise MdblistRateLimited(_retry_after(response))
+        if status == 404 and missing_ok:
+            return None
+        if status != 200:
+            raise MdblistUnavailable(f"MDBList answered {status}")
+        try:
+            return response.json()
+        except ValueError:
+            pass
+        raise MdblistUnavailable("MDBList sent invalid JSON")
+
+
+def _retry_after(response: httpx.Response) -> int:
+    raw = response.headers.get("Retry-After", "")
+    return int(raw) if raw.isdigit() else 60
+
+
+_client: MdblistClient | None = None
+_client_key = ""
+_lock = threading.Lock()
+
+
+def get_client() -> MdblistClient:
+    """The process's client for the configured key (created on first use)."""
+    global _client, _client_key
+    with _lock:
+        if _client is None or _client_key != settings.MDBLIST_API_KEY:
+            _client = MdblistClient(settings.MDBLIST_API_KEY)
+            _client_key = settings.MDBLIST_API_KEY
+        return _client

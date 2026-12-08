@@ -10,10 +10,25 @@ from typing import Any
 SECRET_HEADERS = {"cookie", "authorization"}
 # /u/<token>/ links grant access to unlisted lists: never send the token.
 SHARE_TOKEN = re.compile(r"/u/[^/?#\s]+")
+# API keys passed as query parameters (MDBList's ``apikey``).
+API_KEY_PARAM = re.compile(r"(apikey=)[^&\s\"'#]+", re.IGNORECASE)
 
 
 def _redact(value: Any) -> Any:
-    return SHARE_TOKEN.sub("/u/[Filtered]", value) if isinstance(value, str) else value
+    if not isinstance(value, str):
+        return value
+    return API_KEY_PARAM.sub(r"\1[Filtered]", SHARE_TOKEN.sub("/u/[Filtered]", value))
+
+
+def _redact_keys(value: Any) -> Any:
+    """Redact API keys in every string of the event, however deeply nested."""
+    if isinstance(value, str):
+        return API_KEY_PARAM.sub(r"\1[Filtered]", value)
+    if isinstance(value, dict):
+        return {k: _redact_keys(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_keys(v) for v in value]
+    return value
 
 
 def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
@@ -34,7 +49,8 @@ def scrub(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
     user = event.get("user")
     if isinstance(user, dict):
         event["user"] = {"id": user["id"]} if "id" in user else {}
-    return event
+    redacted: dict[str, Any] = _redact_keys(event)
+    return redacted
 
 
 def init_sentry(dsn: str, environment: str, traces_sample_rate: float) -> None:
