@@ -334,7 +334,7 @@ def detail(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
 
 
 @require_GET
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("card", "ratelimit.card")
 def card(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_list_by_short_id(request.user, short_id)
     return _card_response(request, lst)
@@ -349,7 +349,7 @@ def shared(request: HttpRequest, token: str) -> HttpResponse:
 
 
 @require_GET
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("card", "ratelimit.card")
 def shared_card(request: HttpRequest, token: str) -> HttpResponse:
     lst = access.get_list_by_token(request.user, token)
     return _card_response(request, lst)
@@ -456,22 +456,38 @@ def regenerate_token(request: HttpRequest, slug: str, short_id: str) -> HttpResp
 HOME_LISTS = 24
 
 
+def _saved_list_ids(user: User) -> set[int]:
+    """Other people's lists the user bookmarked or tracks, and may still see.
+
+    Each remembers the share token it was saved with; an unlisted list shows only while
+    that is still its token (access.can_view).
+    """
+    tokens: dict[int, set[str]] = {}
+    for model in (ListBookmark, WatchSession):
+        for list_id, token in model.objects.filter(user=user).values_list("list_id", "via_token"):
+            tokens.setdefault(list_id, set()).add(token)
+    if not tokens:
+        return set()
+    candidates = (
+        MovieList.objects.filter(pk__in=tokens)
+        .exclude(owner=user)
+        .select_related("owner")
+        .only("pk", "owner_id", "visibility", "share_token", "hidden_at", "owner__suspended_at")
+    )
+    return {
+        lst.pk for lst in candidates if any(access.can_view(user, lst, t) for t in tokens[lst.pk])
+    }
+
+
 def home(request: HttpRequest) -> HttpResponse:
     context = {"lists": access.with_cards(access.public_lists())[:HOME_LISTS]}
     if request.user.is_authenticated:
         user = request.user
         mine = MovieList.objects.filter(owner=user).order_by("-updated_at")
         context["my_lists"] = access.with_cards(mine)
-        saved_ids = set(ListBookmark.objects.filter(user=user).values_list("list_id", flat=True))
-        tracked_ids = set(WatchSession.objects.filter(user=user).values_list("list_id", flat=True))
-        other_ids = saved_ids | tracked_ids
-        if other_ids:
-            saved_qs = (
-                MovieList.objects.filter(access.UNMODERATED, pk__in=other_ids)
-                .exclude(owner=user)
-                .exclude(visibility=V.PRIVATE)
-                .order_by("-updated_at")
-            )
+        saved_ids = _saved_list_ids(user)
+        if saved_ids:
+            saved_qs = MovieList.objects.filter(pk__in=saved_ids).order_by("-updated_at")
             context["saved_lists"] = access.with_cards(saved_qs)
     response = render(request, "lists/home.html", context)
     if request.user.is_authenticated:  # shows the user's private list titles

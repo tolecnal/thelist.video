@@ -9,20 +9,9 @@ HOST="${BACKUP_HOST:-thelist}"  # fixed: container hostnames change on every rec
 ERR="$(mktemp)"
 RUN_ID=""
 
-# Strip password out of DATABASE_URL into PGPASSWORD so credentials never appear in argv (/proc).
-_rest="${DATABASE_URL#*://}"
-if [[ "$_rest" == *@* ]]; then
-  _auth="${_rest%%@*}"
-  _hostpart="${_rest#*@}"
-  if [[ "$_auth" == *:* ]]; then
-    export PGPASSWORD="${_auth#*:}"
-    DB_CONN="${DATABASE_URL%%://*}://${_auth%%:*}@${_hostpart}"
-  else
-    DB_CONN="$DATABASE_URL"
-  fi
-else
-  DB_CONN="$DATABASE_URL"
-fi
+# shellcheck source=dburl.sh
+source "$(dirname "$0")/dburl.sh"
+db_conn DB_CONN "$DATABASE_URL"
 
 sql() { psql "$DB_CONN" -qtAX -v ON_ERROR_STOP=1 "$@"; }
 

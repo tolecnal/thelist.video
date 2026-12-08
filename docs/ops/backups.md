@@ -20,7 +20,14 @@ restic encrypts everything client-side with `RESTIC_PASSWORD` before it leaves t
 2. In `.env` set:
    - `RESTIC_REPOSITORY=s3:https://<endpoint>/<bucket>`
    - `RESTIC_PASSWORD=` a long random value (`openssl rand -base64 32`)
-   - `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` the bucket key
+   - `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` the bucket key (and
+     `AWS_DEFAULT_REGION=` if the provider needs one)
+
+   Backblaze B2 (`B2_ACCOUNT_ID`, `B2_ACCOUNT_KEY`) and Azure (`AZURE_ACCOUNT_NAME` with
+   `AZURE_ACCOUNT_KEY` or `AZURE_ACCOUNT_SAS`) work the same way. The backup container gets
+   only the variables listed in `compose.yaml`, never the whole `.env`: add any other
+   backend's variables there, to both the `backup` service and the blanked list of the
+   `app` and `worker` services.
 3. **Store `RESTIC_PASSWORD` offline too** (a password manager and a paper copy).
    If the server is lost and the password with it, the backups cannot be decrypted:
    losing the password means losing the backups.

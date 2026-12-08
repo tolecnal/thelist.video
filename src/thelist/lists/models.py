@@ -157,6 +157,8 @@ class WatchSession(models.Model):
     list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="watch_sessions")
     name = models.CharField(max_length=80)
     track_dates = models.BooleanField(default=False)
+    # The share token the user presented when saving an unlisted list (see access.can_view).
+    via_token = models.CharField(max_length=40, blank=True, default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -194,6 +196,8 @@ class ListBookmark(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="list_bookmarks"
     )
     list = models.ForeignKey(MovieList, on_delete=models.CASCADE, related_name="bookmarks")
+    # The share token the user presented when saving an unlisted list (see access.can_view).
+    via_token = models.CharField(max_length=40, blank=True, default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -12,7 +12,7 @@ write_env() {
   local var
   for var in $(compgen -e); do
     case "$var" in
-      DATABASE_URL|MEDIA_DIR|BACKUP_HOST|RESTIC_*|AWS_*|B2_*|AZURE_*|GOOGLE_PROJECT_ID|GOOGLE_APPLICATION_CREDENTIALS|PG*)
+      DATABASE_URL|MEDIA_DIR|BACKUP_HOST|RESTIC_*|AWS_*|B2_*|AZURE_*|PG*)
         local val="${!var}"
         printf "export %s='%s'\n" "$var" "${val//\'/\'\\\'\'}" >> "$ENV_FILE"
         ;;

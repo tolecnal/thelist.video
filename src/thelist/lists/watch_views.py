@@ -37,16 +37,27 @@ def _list_for_viewer(request: HttpRequest, short_id: str) -> MovieList:
     return access.get_list_by_short_id(request.user, short_id)
 
 
-def _can_view_list(user: Any, lst: MovieList, token: str = "") -> bool:
-    if lst.owner_id == user.pk:
-        return True
-    if lst.hidden_at is not None or lst.owner.suspended_at is not None:
-        return False
-    if lst.visibility == MovieList.Visibility.PUBLIC:
-        return True
-    return lst.visibility == MovieList.Visibility.UNLISTED and bool(
-        token and token == lst.share_token
+def _own_session(request: HttpRequest, session_id: int) -> WatchSession:
+    """The user's checklist, while they may still see its list.
+
+    A share token posted with the request counts too, and is remembered when it is the
+    list's current one (so a regenerated link, once presented again, restores the list on
+    the user's home page and diary).
+    """
+    session = (
+        WatchSession.objects.select_related("list__owner")
+        .filter(pk=session_id, user=cast(User, request.user))
+        .first()
     )
+    if session is None:
+        raise Http404
+    token = request.POST.get("share_token", "").strip()
+    if token and token != session.via_token and access.can_view(request.user, session.list, token):
+        session.via_token = token
+        session.save(update_fields=["via_token"])
+    if not access.can_view(request.user, session.list, session.via_token or token):
+        raise Http404
+    return session
 
 
 def _back_url(request: HttpRequest, lst: MovieList, session_id: int | None = None) -> str:
@@ -146,7 +157,11 @@ def create_session(request: HttpRequest, short_id: str) -> HttpResponse:
             )
         name = raw_name or _default_name(set(existing))
         session = WatchSession.objects.create(
-            user=user, list=lst, name=name, track_dates=track_dates
+            user=user,
+            list=lst,
+            name=name,
+            track_dates=track_dates,
+            via_token=request.POST.get("share_token", "").strip(),
         )
     return HttpResponseRedirect(_back_url(request, lst, session.pk))
 
@@ -171,15 +186,7 @@ def delete_session(request: HttpRequest, session_id: int) -> HttpResponse:
 @require_POST
 @ratelimit("write", "ratelimit.write")
 def rename_session(request: HttpRequest, session_id: int) -> HttpResponse:
-    session = (
-        WatchSession.objects.select_related("list__owner")
-        .filter(pk=session_id, user=cast(User, request.user))
-        .first()
-    )
-    if session is None or not _can_view_list(
-        request.user, session.list, request.POST.get("share_token", "")
-    ):
-        raise Http404
+    session = _own_session(request, session_id)
     new_name = request.POST.get("name", "").strip()[:80]
     if not new_name:
         return HttpResponseBadRequest(_("Enter a name for the checklist."))
@@ -192,30 +199,14 @@ def rename_session(request: HttpRequest, session_id: int) -> HttpResponse:
 @require_POST
 @ratelimit("write", "ratelimit.write")
 def toggle_track_dates(request: HttpRequest, session_id: int) -> HttpResponse:
-    session = (
-        WatchSession.objects.select_related("list__owner")
-        .filter(pk=session_id, user=cast(User, request.user))
-        .first()
-    )
-    if session is None or not _can_view_list(
-        request.user, session.list, request.POST.get("share_token", "")
-    ):
-        raise Http404
+    session = _own_session(request, session_id)
     session.track_dates = not session.track_dates
     session.save(update_fields=["track_dates", "updated_at"])
     return HttpResponseRedirect(_back_url(request, session.list, session.pk))
 
 
 def _session_and_item(request: HttpRequest, session_id: int) -> tuple[WatchSession, ListItem]:
-    session = (
-        WatchSession.objects.select_related("list__owner")
-        .filter(pk=session_id, user=cast(User, request.user))
-        .first()
-    )
-    if session is None or not _can_view_list(
-        request.user, session.list, request.POST.get("share_token", "")
-    ):
-        raise Http404
+    session = _own_session(request, session_id)
     raw_movie = request.POST.get("movie_id", "").strip()
     if not raw_movie.isascii() or not raw_movie.isdigit():
         raise Http404
@@ -258,13 +249,16 @@ def _watch_response(
 @ratelimit("write", "ratelimit.write")
 def toggle_item(request: HttpRequest, session_id: int) -> HttpResponse:
     session, item = _session_and_item(request, session_id)
-    existing = WatchedItem.objects.filter(session=session, movie=item.movie).first()
-    if existing is not None:
-        existing.delete()
-        entry: WatchedItem | None = None
-    else:
+    entry: WatchedItem | None = None
+    deleted, _counts = WatchedItem.objects.filter(session=session, movie=item.movie).delete()
+    if not deleted:
         watched_on = timezone.localdate() if session.track_dates else None
-        entry = WatchedItem.objects.create(session=session, movie=item.movie, watched_on=watched_on)
+        # ON CONFLICT DO NOTHING: a double click's second request finds the row made.
+        WatchedItem.objects.bulk_create(
+            [WatchedItem(session=session, movie=item.movie, watched_on=watched_on)],
+            ignore_conflicts=True,
+        )
+        entry = WatchedItem.objects.get(session=session, movie=item.movie)
     WatchSession.objects.filter(pk=session.pk).update(updated_at=timezone.now())
     return _watch_response(request, session, item, entry)
 

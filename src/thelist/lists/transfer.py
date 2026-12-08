@@ -3,6 +3,7 @@
 import csv
 import io
 import re
+from datetime import timedelta
 from typing import Any, cast
 
 from django.contrib import messages
@@ -32,6 +33,11 @@ from thelist.lists.tasks import queue_import, queue_og
 MAX_IMPORT_BYTES = 512 * 1024  # 512 KB
 MAX_IMPORT_ROWS = 100
 MAX_LOG_ERRORS = 25
+# Imports a user may have waiting or running at once (each costs up to ~2 TMDB calls a row,
+# from the budget interactive search shares). Older ones are stuck: fail_stale_imports.
+MAX_ACTIVE_IMPORTS = 2
+IMPORT_STALE_AFTER = timedelta(hours=1)
+STALE_IMPORT_ERROR = "The import stopped before it finished. Please try again."
 _IMDB_RE = re.compile(r"\b(tt[0-9]{6,10})\b", re.IGNORECASE)
 _TMDB_PREFIX_RE = re.compile(r"^(?:tmdb[:\s#]+)?([0-9]{1,9})$", re.IGNORECASE)
 _TITLE_YEAR_RE = re.compile(r"^(.+?)\s*\((\d{4})\)\s*$")
@@ -121,14 +127,14 @@ def _export_response(request: HttpRequest, lst: MovieList) -> HttpResponse:
 
 
 @require_GET
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("list_export", "ratelimit.list_export")
 def export_list(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_list_by_short_id(request.user, short_id)
     return _export_response(request, lst)
 
 
 @require_GET
-@ratelimit("poll", "ratelimit.poll")
+@ratelimit("list_export", "ratelimit.list_export")
 def export_list_shared(request: HttpRequest, token: str) -> HttpResponse:
     lst = access.get_list_by_token(request.user, token)
     return _export_response(request, lst)
@@ -320,6 +326,26 @@ def process_import_job(job_id: int, *, client: tmdb.TmdbClient | None = None) ->
         )
 
 
+def active_imports(user: User) -> int:
+    """The user's imports that are waiting or running, and not yet stale."""
+    return ListImport.objects.filter(
+        user=user,
+        status__in=(ListImport.Status.QUEUED, ListImport.Status.RUNNING),
+        created_at__gte=timezone.now() - IMPORT_STALE_AFTER,
+    ).count()
+
+
+def _import_error(
+    request: HttpRequest, lst: MovieList, message: str, status: int = 200
+) -> HttpResponse:
+    # htmx swaps only 2xx and 429 responses (base.html), so errors use one of those.
+    if request.headers.get("HX-Request"):
+        context = {"list": lst, "error": message}
+        return render(request, "lists/_import_status.html", context, status=status)
+    messages.error(request, message)
+    return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+
+
 @login_required
 @require_POST
 @ratelimit("write", "ratelimit.write")
@@ -337,20 +363,18 @@ def start_import(request: HttpRequest, short_id: str) -> HttpResponse:
     lines_text = request.POST.get("raw_lines", "")[:64_000]
     entries = parse_import_payload(csv_text, lines_text)
     if not entries:
-        if request.headers.get("HX-Request"):
-            return render(
-                request,
-                "lists/_import_status.html",
-                {
-                    "list": lst,
-                    "error": _(
-                        "No movies found to import. Upload a CSV or paste IMDb IDs / titles."
-                    ),
-                },
-                status=400,
-            )
-        messages.error(request, _("No movies found to import."))
-        return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+        return _import_error(
+            request,
+            lst,
+            _("No movies found to import. Upload a CSV or paste IMDb IDs / titles."),
+        )
+    if active_imports(cast(User, request.user)) >= MAX_ACTIVE_IMPORTS:
+        return _import_error(
+            request,
+            lst,
+            _("You are already importing into your lists. Try again when that has finished."),
+            status=429,
+        )
 
     with transaction.atomic():
         job = ListImport.objects.create(

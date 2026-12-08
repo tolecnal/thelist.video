@@ -113,7 +113,7 @@ def _movie_credits_and_rating(movie: Movie) -> dict[str, Any]:
 def _personal_watch_history(request: HttpRequest, movie: Movie) -> list[Any]:
     if not request.user.is_authenticated:
         return []
-    from thelist.lists.models import MovieList, WatchedItem
+    from thelist.lists.models import WatchedItem
 
     entries = list(
         WatchedItem.objects.filter(session__user_id=request.user.pk, movie=movie)
@@ -121,11 +121,9 @@ def _personal_watch_history(request: HttpRequest, movie: Movie) -> list[Any]:
         .order_by("-watched_on", "-created_at", "-pk")[:20]
     )
     for entry in entries:
-        lst = entry.session.list
-        entry.list_accessible = lst.owner_id == request.user.pk or (  # type: ignore[attr-defined]
-            lst.visibility != MovieList.Visibility.PRIVATE
-            and lst.hidden_at is None
-            and lst.owner.suspended_at is None
+        session = entry.session
+        entry.list_accessible = access.can_view(  # type: ignore[attr-defined]
+            request.user, session.list, session.via_token
         )
     return entries
 

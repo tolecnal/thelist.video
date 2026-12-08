@@ -17,7 +17,6 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils.translation import gettext_lazy as _
 from PIL import Image, ImageDraw, ImageFont
@@ -587,30 +586,24 @@ def get_or_render_card(
 ) -> bytes:
     """Return JPEG bytes for the requested card options.
 
-    Default-order cards are cached on disk under ``og/<short_id>-...``; custom item permutations
-    are rendered in memory so arbitrary query permutations cannot fill storage.
+    Only the default card (the list's own preview, rendered by the worker) is read from
+    disk. Every other variant is drawn in memory: anyone may ask for any of them, so
+    storing them would let anonymous requests fill MEDIA_ROOT. The card views carry their
+    own rate limit (``ratelimit.card``) for the CPU this costs.
     """
     grid = clean_grid(grid)
     ratio = clean_ratio(ratio)
-    if custom_tmdb_ids:
-        return render_og(
-            lst,
-            grid=grid,
-            custom_tmdb_ids=custom_tmdb_ids,
-            ratio=ratio,
-            show_ranks=show_ranks,
-            show_title=show_title,
-        )
-    digest = og_hash(lst, grid=grid, ratio=ratio, show_ranks=show_ranks, show_title=show_title)
     is_default_fan = grid == "fan" and ratio == "landscape" and not show_ranks and show_title
-    if is_default_fan and lst.og_image and lst.og_hash == digest:
-        with contextlib.suppress(Exception), default_storage.open(lst.og_image) as f:
-            return bytes(f.read())
-    name = f"og/{lst.short_id}-{grid}-{ratio}-{digest[:12]}.jpg"
-    if default_storage.exists(name):
-        with contextlib.suppress(Exception), default_storage.open(name) as f:
-            return bytes(f.read())
-    data = render_og(lst, grid=grid, ratio=ratio, show_ranks=show_ranks, show_title=show_title)
-    with contextlib.suppress(Exception):
-        default_storage.save(name, ContentFile(data))
-    return data
+    if is_default_fan and not custom_tmdb_ids and lst.og_image:
+        digest = og_hash(lst, grid=grid, ratio=ratio, show_ranks=show_ranks, show_title=show_title)
+        if lst.og_hash == digest:
+            with contextlib.suppress(Exception), default_storage.open(lst.og_image) as f:
+                return bytes(f.read())
+    return render_og(
+        lst,
+        grid=grid,
+        custom_tmdb_ids=custom_tmdb_ids,
+        ratio=ratio,
+        show_ranks=show_ranks,
+        show_title=show_title,
+    )

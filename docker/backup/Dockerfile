@@ -28,6 +28,7 @@ RUN apk upgrade --no-cache \
  && chown backup:backup /var/cache/restic
 
 COPY --chmod=0755 backup.sh restore.sh selftest.sh entrypoint.sh /usr/local/bin/
+COPY --chmod=0644 dburl.sh /usr/local/bin/
 
 ENV BACKUP_CRON="30 2 * * *" \
     MEDIA_DIR=/data/media

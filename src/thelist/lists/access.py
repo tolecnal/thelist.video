@@ -4,6 +4,7 @@ Private lists are the owner's alone; everyone else gets the same 404 as for a li
 does not exist. Views, feeds, sitemaps and pages must go through these functions.
 """
 
+import secrets
 from typing import Any
 
 from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet
@@ -31,6 +32,26 @@ def _moderated(lst: MovieList) -> bool:
 
 def public_lists() -> QuerySet[MovieList]:
     return MovieList.objects.filter(UNMODERATED, visibility=V.PUBLIC).order_by("-updated_at")
+
+
+def can_view(user: Any, lst: MovieList, token: str = "") -> bool:
+    """Whether ``user`` may see ``lst`` now, having presented ``token`` (or none).
+
+    For links remembered on the user's behalf (bookmarks, watch checklists): an unlisted
+    list counts only with its *current* share token, so regenerating the token revokes
+    them, and a list that was public when remembered is not revealed once it is unlisted.
+    """
+    if _is_owner(user, lst):
+        return True
+    if _moderated(lst):
+        return False
+    if lst.visibility == V.PUBLIC:
+        return True
+    return (
+        lst.visibility == V.UNLISTED
+        and bool(token)
+        and secrets.compare_digest(token, lst.share_token)
+    )
 
 
 def can_have_preview(lst: MovieList) -> bool:

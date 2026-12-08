@@ -24,7 +24,7 @@
 		# Uploaded and generated files are only ever images: never sniff or run them.
 		header X-Content-Type-Options nosniff
 		header Referrer-Policy "strict-origin-when-cross-origin"
-		header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox"
 	}
 

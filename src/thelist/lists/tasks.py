@@ -50,6 +50,17 @@ def delete_og_many(lists: Sequence[MovieList]) -> None:
         lst.og_image = lst.og_hash = ""
 
 
+def _prune_og(lst: MovieList, keep: str) -> None:
+    """Remove the list's other preview files: earlier versions, and share-card variants
+    stored before cards were drawn in memory only."""
+    prefix = f"{lst.short_id}-"
+    with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+        _, files = default_storage.listdir("og")
+        for name in files:
+            if name.startswith(prefix) and f"og/{name}" != keep:
+                _remove_file(f"og/{name}")
+
+
 def queue_og(lst: MovieList) -> None:
     """Refresh the preview after commit; a private list loses its preview at once."""
     if not can_have_preview(lst):
@@ -73,11 +84,11 @@ def render_og(list_id: int) -> None:
         return
     digest = og.og_hash(lst)
     if digest == lst.og_hash and lst.og_image and default_storage.exists(lst.og_image):
+        _prune_og(lst, keep=lst.og_image)
         return
     name = default_storage.save(
         f"og/{lst.short_id}-{digest[:12]}.jpg", ContentFile(og.render_og(lst))
     )
-    old = lst.og_image
     updated = (
         MovieList.objects.filter(pk=lst.pk)
         .exclude(visibility=MovieList.Visibility.PRIVATE)
@@ -87,8 +98,7 @@ def render_og(list_id: int) -> None:
     if not updated:  # deleted or made private while we rendered
         _remove_file(name)
         return
-    if old and old != name:
-        _remove_file(old)
+    _prune_og(lst, keep=name)
 
 
 def queue_import(job_id: int) -> None:
@@ -106,3 +116,19 @@ def import_list_items(job_id: int) -> None:
     from thelist.lists.transfer import process_import_job
 
     process_import_job(job_id)
+
+
+@app.periodic(cron="*/15 * * * *")
+@app.task(name="lists.fail_stale_imports", queueing_lock="lists.fail_stale_imports")
+def fail_stale_imports(timestamp: int) -> None:
+    """Fail imports a dead or restarted worker left waiting or running."""
+    from django.utils import timezone
+
+    from thelist.lists.models import ListImport
+    from thelist.lists.transfer import IMPORT_STALE_AFTER, STALE_IMPORT_ERROR
+
+    now = timezone.now()
+    ListImport.objects.filter(
+        status__in=(ListImport.Status.QUEUED, ListImport.Status.RUNNING),
+        created_at__lt=now - IMPORT_STALE_AFTER,
+    ).update(status=ListImport.Status.FAILED, finished_at=now, errors=[STALE_IMPORT_ERROR])

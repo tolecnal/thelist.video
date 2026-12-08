@@ -14,6 +14,8 @@ DEFAULTS: dict[str, int | str] = {
     "ratelimit.export": "3/h",
     "ratelimit.report": "5/h",
     "ratelimit.poll": "300/m",  # pending posters asking whether they are ready
+    "ratelimit.card": "60/m",  # share cards: each custom card is drawn on request
+    "ratelimit.list_export": "30/m",  # CSV / Markdown downloads of a list
     "lists.max_per_user": 200,
     "lists.max_items": 500,
 }

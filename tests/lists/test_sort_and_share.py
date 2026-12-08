@@ -154,18 +154,18 @@ def test_render_all_grid_share_cards(owner, make_list, make_movie, grid) -> None
     assert img.size == (1200, 630)
 
 
-def test_card_endpoint_caches_downloads_and_cleans_up(owner, make_list, make_movie, _media) -> None:
+def test_card_endpoint_renders_variants_without_storing_them(
+    owner, make_list, make_movie, _media
+) -> None:
     lst = make_list(owner, "Card Test", movies=[make_movie(i) for i in range(1, 10)])
-    r = Client().get(lst.get_absolute_url() + "card.jpg?grid=3x3")
-    assert r.status_code == 200
-    assert r["Content-Type"] == "image/jpeg"
-    assert r["X-Content-Type-Options"] == "nosniff"
-    img = Image.open(io.BytesIO(r.content))
+    for query in ("grid=3x3", "grid=6x6&ratio=story&ranks=1", "grid=fan&title=0"):
+        r = Client().get(lst.get_absolute_url() + "card.jpg?" + query)
+        assert r.status_code == 200
+        assert r["Content-Type"] == "image/jpeg"
+        assert r["X-Content-Type-Options"] == "nosniff"
+    img = Image.open(io.BytesIO(Client().get(lst.get_absolute_url() + "card.jpg?grid=3x3").content))
     assert img.size == (1200, 630)
-    # Cached under og/<short_id>-3x3-... so delete_og removes it automatically.
-    cached = list((_media / "og").glob(f"{lst.short_id}-3x3-*.jpg"))
-    assert len(cached) == 1
-    tasks.delete_og(lst)
+    # Anonymous requests must not be able to fill MEDIA_ROOT with card variants.
     assert list((_media / "og").glob(f"{lst.short_id}-*")) == []
 
     # Download flag sets attachment header.
@@ -282,3 +282,42 @@ def test_custom_item_order_in_grid_filters_foreign_and_avoids_disk_spam(
     html = Client().get(lst.get_absolute_url() + "?grid=3x2&items=12,11,10").content.decode()
     assert "grid=3x2&amp;items=12%2C11%2C10" in html
     assert "card.jpg?grid=3x2&amp;items=12%2C11%2C10&amp;v=" in html
+
+
+def test_render_og_prunes_stale_cards_of_that_list_only(
+    owner, make_list, make_movie, _media
+) -> None:
+    lst = make_list(owner, "Prune", movies=[make_movie(1)])
+    og_dir = _media / "og"
+    og_dir.mkdir(exist_ok=True)
+    stale = og_dir / f"{lst.short_id}-3x3-landscape-abcdef123456.jpg"
+    stale.write_bytes(b"old")
+    other = og_dir / "zzzzzzzz-3x3-landscape-abcdef123456.jpg"
+    other.write_bytes(b"other list")
+    tasks.render_og(list_id=lst.pk)
+    lst.refresh_from_db()
+    assert lst.og_image and (_media / lst.og_image).exists()
+    assert not stale.exists()
+    assert other.exists()
+
+    # Also when the preview itself is already current.
+    stale.write_bytes(b"old")
+    tasks.render_og(list_id=lst.pk)
+    assert not stale.exists()
+    assert (_media / lst.og_image).exists()
+
+
+@pytest.mark.parametrize(
+    ("setting", "suffix"),
+    [("ratelimit.card", "card.jpg?grid=2x2"), ("ratelimit.list_export", "export/?format=csv")],
+)
+def test_cards_and_exports_have_their_own_rate_limit(
+    owner, make_list, make_movie, _media, setting, suffix
+) -> None:
+    from thelist.core.models import SiteSetting
+
+    SiteSetting.objects.update_or_create(key=setting, defaults={"value": "2/m"})
+    lst = make_list(owner, "Limited", movies=[make_movie(1)])
+    c = Client()
+    codes = [c.get(lst.get_absolute_url() + suffix).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]

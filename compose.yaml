@@ -10,6 +10,12 @@ x-app: &app
     RESTIC_PASSWORD: ""
     AWS_ACCESS_KEY_ID: ""
     AWS_SECRET_ACCESS_KEY: ""
+    AWS_DEFAULT_REGION: ""
+    B2_ACCOUNT_ID: ""
+    B2_ACCOUNT_KEY: ""
+    AZURE_ACCOUNT_NAME: ""
+    AZURE_ACCOUNT_KEY: ""
+    AZURE_ACCOUNT_SAS: ""
   restart: unless-stopped
   init: true
   read_only: true
@@ -55,7 +61,15 @@ services:
         - CMD
         - python
         - -c
-        - "import os, psycopg; psycopg.connect(os.environ['DATABASE_URL'], connect_timeout=3).close()"
+        - |
+          import os, sys, psycopg
+          # Healthy while a worker has sent procrastinate a heartbeat recently (every 10s).
+          with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3) as conn:
+              row = conn.execute(
+                  "SELECT EXISTS (SELECT 1 FROM procrastinate_workers"
+                  " WHERE last_heartbeat > now() - interval '60 seconds')"
+              ).fetchone()
+          sys.exit(0 if row and row[0] else 1)
       interval: 30s
       timeout: 5s
       start_period: 30s
@@ -106,14 +120,18 @@ services:
     pids_limit: 128
     environment:
       VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
+      VALKEY_MAXMEMORY: ${VALKEY_MAXMEMORY:-256mb}
+    # A disposable cache: no snapshots into the small tmpfs (a failed one would make
+    # stop-writes-on-bgsave-error refuse every write), and bounded memory with eviction.
     command:
       - sh
       - -c
       - |
+        set -- --save "" --appendonly no --maxmemory "$$VALKEY_MAXMEMORY" --maxmemory-policy allkeys-lru
         if [ -n "$$VALKEY_PASSWORD" ]; then
-          exec valkey-server --requirepass "$$VALKEY_PASSWORD"
+          exec valkey-server "$$@" --requirepass "$$VALKEY_PASSWORD"
         fi
-        exec valkey-server
+        exec valkey-server "$$@"
     networks:
       - cache
     healthcheck:
@@ -152,6 +170,12 @@ services:
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      B2_ACCOUNT_ID: ${B2_ACCOUNT_ID:-}
+      B2_ACCOUNT_KEY: ${B2_ACCOUNT_KEY:-}
+      AZURE_ACCOUNT_NAME: ${AZURE_ACCOUNT_NAME:-}
+      AZURE_ACCOUNT_KEY: ${AZURE_ACCOUNT_KEY:-}
+      AZURE_ACCOUNT_SAS: ${AZURE_ACCOUNT_SAS:-}
       BACKUP_CRON: ${BACKUP_CRON:-30 2 * * *}
       BACKUP_HOST: ${BACKUP_HOST:-thelist}
     restart: unless-stopped

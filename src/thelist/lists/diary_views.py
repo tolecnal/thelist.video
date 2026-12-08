@@ -36,14 +36,6 @@ def _private_no_store(response: HttpResponse) -> HttpResponse:
     return response
 
 
-def _list_is_still_viewable(user: User, lst: MovieList) -> bool:
-    if lst.owner_id == user.pk:
-        return True
-    if lst.hidden_at is not None or lst.owner.suspended_at is not None:
-        return False
-    return lst.visibility != MovieList.Visibility.PRIVATE
-
-
 @login_required
 @require_GET
 def diary(request: HttpRequest) -> HttpResponse:
@@ -54,10 +46,13 @@ def diary(request: HttpRequest) -> HttpResponse:
         .select_related("movie__default_poster", "session__list__owner")
         .order_by("-watched_on", "-created_at", "-pk")
     )
-    # Hide list titles/links if another user later made their list private or it was hidden.
+    # Hide list titles/links the user may no longer see (made private or unlisted, link
+    # regenerated, hidden by moderation).
     for entry in all_entries:
-        lst = entry.session.list
-        entry.list_accessible = _list_is_still_viewable(user, lst)  # type: ignore[attr-defined]
+        session = entry.session
+        entry.list_accessible = access.can_view(  # type: ignore[attr-defined]
+            user, session.list, session.via_token
+        )
 
     years_set = {e.watched_on.year for e in all_entries if e.watched_on is not None}
     years = sorted(years_set, reverse=True)
@@ -98,13 +93,13 @@ def _toggle_bookmark_for(
     request: HttpRequest, lst: MovieList, share_token: str = ""
 ) -> HttpResponse:
     user = cast(User, request.user)
-    existing = ListBookmark.objects.filter(user=user, list=lst).first()
-    if existing is not None:
-        existing.delete()
-        is_bookmarked = False
-    else:
-        ListBookmark.objects.create(user=user, list=lst)
-        is_bookmarked = True
+    deleted, _counts = ListBookmark.objects.filter(user=user, list=lst).delete()
+    is_bookmarked = not deleted
+    if is_bookmarked:
+        # ON CONFLICT DO NOTHING: a double click's second request finds the row made.
+        ListBookmark.objects.bulk_create(
+            [ListBookmark(user=user, list=lst, via_token=share_token)], ignore_conflicts=True
+        )
     if not request.headers.get("HX-Request"):
         return HttpResponseRedirect(lst.canonical_url())
     context = {

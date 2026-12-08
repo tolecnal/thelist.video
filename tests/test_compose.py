@@ -66,3 +66,46 @@ def test_compose_runtime_hardening_and_single_app_build() -> None:
     assert services["worker"]["init"] is True
     assert services["worker"].get("healthcheck", {}).get("disable") is not True
     assert "test" in services["worker"].get("healthcheck", {})
+
+
+def _services() -> dict:  # type: ignore[type-arg]
+    return yaml.safe_load((ROOT / "compose.yaml").read_text())["services"]  # type: ignore[no-any-return]
+
+
+def test_valkey_is_a_bounded_cache_that_never_snapshots() -> None:
+    # A snapshot into the small read-only tmpfs would fail once the data outgrew it, and
+    # stop-writes-on-bgsave-error would then refuse every write.
+    command = " ".join(_services()["valkey"]["command"])
+    for flag in ('--save ""', "--appendonly no", "--maxmemory ", "--maxmemory-policy allkeys-lru"):
+        assert flag in command, flag
+
+
+def test_worker_healthcheck_proves_the_worker_is_alive() -> None:
+    # Reaching the database proves nothing about the worker; its heartbeat does.
+    test = " ".join(_services()["worker"]["healthcheck"]["test"])
+    assert "procrastinate_workers" in test
+    assert "last_heartbeat" in test
+
+
+BACKEND_VARS = (
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_DEFAULT_REGION",
+    "B2_ACCOUNT_ID",
+    "B2_ACCOUNT_KEY",
+    "AZURE_ACCOUNT_NAME",
+    "AZURE_ACCOUNT_KEY",
+    "AZURE_ACCOUNT_SAS",
+)
+
+
+def test_every_restic_backend_variable_reaches_backup_only() -> None:
+    services = _services()
+    for var in BACKEND_VARS:
+        assert var in services["backup"]["environment"], var
+        for svc in ("app", "worker"):
+            assert services[svc]["environment"].get(var) == "", (svc, var)
+    # write_env passes on only what compose can deliver (GOOGLE_* would also catch the
+    # app's OAuth client settings, and restic's GCS backend needs a mounted key file).
+    entrypoint = (ROOT / "docker" / "backup" / "entrypoint.sh").read_text()
+    assert "GOOGLE_" not in entrypoint

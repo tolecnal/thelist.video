@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from tests.conftest import PROD_DB, load_settings
 
 
@@ -80,3 +82,22 @@ def test_empty_allowed_hosts_in_production_fails() -> None:
     r = load_settings({"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB})
     assert r.returncode != 0
     assert "ImproperlyConfigured" in r.stderr and "ALLOWED_HOSTS" in r.stderr
+
+
+def _hsts_preload(extra: dict[str, str]) -> bool:
+    code = (
+        "import django; django.setup(); from django.conf import settings as s; "
+        "print(s.SECURE_HSTS_PRELOAD)"
+    )
+    env = {"SECRET_KEY": "k" * 50, "DATABASE_URL": PROD_DB, "ALLOWED_HOSTS": "thelist.video"}
+    r = load_settings({**env, **extra}, code=code)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip() == "True"
+
+
+def test_hsts_preload_is_opt_in() -> None:
+    # The preload list is hard to leave and covers every subdomain: the operator decides.
+    assert _hsts_preload({}) is False
+    assert _hsts_preload({"HSTS_PRELOAD": "1"}) is True
+    caddy = (Path(__file__).resolve().parents[1] / "docker" / "Caddyfile").read_text()
+    assert "preload" not in caddy
