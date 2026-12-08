@@ -1,4 +1,4 @@
-{% load i18n posters %}
+{% load i18n posters movie_scores %}
 <li id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="group flex flex-col gap-4 rounded-2xl border border-zinc-200/85 bg-white/90 p-4 shadow-sm transition hover:border-brand-500/35 sm:flex-row sm:items-start sm:gap-5 sm:p-5 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:hover:border-brand-500/40">
   <div class="flex shrink-0 items-start gap-2.5">
     <div class="flex shrink-0 flex-col items-center gap-1 pt-1">
@@ -27,6 +27,14 @@
           {% if item.runtime_label %}
             <span class="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 tabular-nums text-zinc-700 dark:border-white/10 dark:bg-white/[0.05] dark:text-zinc-300">{{ item.runtime_label }}</span>
           {% endif %}
+          {% with s=item.movie|movie_scores %}
+            {% if s.rt_critic is not None %}
+              <span class="rounded-full border border-red-500/25 bg-red-500/10 px-2.5 py-0.5 tabular-nums text-red-800 dark:text-red-200"><abbr title="{% translate 'Rotten Tomatoes (critics)' %}">RT</abbr> {{ s.rt_critic }}%</span>
+            {% endif %}
+            {% if s.imdb_rating is not None %}
+              <span class="rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 tabular-nums text-amber-900 dark:text-amber-300">{% translate "IMDb" %} {{ s.imdb_rating }}</span>
+            {% endif %}
+          {% endwith %}
           {% for genre in item.movie.genres %}
             <span class="rounded-full border border-brand-500/20 bg-brand-500/10 px-2.5 py-0.5 text-brand-700 dark:text-brand-300">{{ genre }}</span>
           {% endfor %}

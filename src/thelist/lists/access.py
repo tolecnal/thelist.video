@@ -12,6 +12,7 @@ from django.db.models.functions import Lower
 from django.http import Http404
 from django.utils.translation import gettext_lazy as _
 
+from thelist.catalog import mdblist
 from thelist.lists.models import ListItem, MovieList
 
 V = MovieList.Visibility
@@ -99,6 +100,20 @@ SORT_OPTIONS: tuple[tuple[str, Any], ...] = (
     ("added_desc", _("Recently added")),
     ("runtime_desc", _("Longest runtime")),
 )
+# MDBList score sorts: offered only while an MDBList key is configured.
+SCORE_SORT_OPTIONS: tuple[tuple[str, Any], ...] = (
+    ("rt_critic_desc", _("Rotten Tomatoes (critics)")),
+    ("rt_audience_desc", _("Rotten Tomatoes (audience)")),
+    ("imdb_desc", _("IMDb rating")),
+    ("metacritic_desc", _("Metacritic")),
+)
+SCORE_SORT_FIELDS = {
+    "rt_critic_desc": "movie__scores__rt_critic",
+    "rt_audience_desc": "movie__scores__rt_audience",
+    "imdb_desc": "movie__scores__imdb_rating",
+    "metacritic_desc": "movie__scores__metacritic",
+}
+SCORE_SORTS = frozenset(SCORE_SORT_FIELDS)
 VALID_SORTS = frozenset(key for key, _ in SORT_OPTIONS)
 
 VIEW_OPTIONS: tuple[tuple[str, Any], ...] = (
@@ -114,8 +129,14 @@ LIST_VIEW_COOKIE = "tl_list_view"
 LIST_VIEW_COOKIE_MAX_AGE = 365 * 24 * 3600
 
 
+def sort_options() -> tuple[tuple[str, Any], ...]:
+    return SORT_OPTIONS + SCORE_SORT_OPTIONS if mdblist.enabled() else SORT_OPTIONS
+
+
 def clean_sort(value: str | None) -> str:
-    return value if value in VALID_SORTS else "custom"
+    if value in VALID_SORTS or (value in SCORE_SORTS and mdblist.enabled()):
+        return str(value)
+    return "custom"
 
 
 def clean_view(value: str | None) -> str:
@@ -124,8 +145,12 @@ def clean_view(value: str | None) -> str:
 
 def visible_items(lst: MovieList, sort: str = "custom") -> QuerySet[ListItem]:
     """Items to show: adult titles are hidden everywhere (spec §10)."""
-    qs = lst.items.filter(movie__is_adult=False).select_related("movie__default_poster", "poster")
+    qs = lst.items.filter(movie__is_adult=False).select_related(
+        "movie__default_poster", "movie__scores", "poster"
+    )
     sort = clean_sort(sort)
+    if sort in SCORE_SORT_FIELDS:
+        return qs.order_by(F(SCORE_SORT_FIELDS[sort]).desc(nulls_last=True), "position", "pk")
     if sort == "title_asc":
         return qs.order_by(Lower("movie__title"), "position", "pk")
     if sort == "title_desc":

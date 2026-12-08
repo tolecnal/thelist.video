@@ -241,7 +241,7 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
             active_session=active_session,
         ),
         "sort": sort,
-        "sort_options": access.SORT_OPTIONS,
+        "sort_options": access.sort_options(),
         "view_mode": view_mode,
         "view_links": view_links,
         "list_summary": list_summary,
