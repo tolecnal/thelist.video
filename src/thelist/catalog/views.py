@@ -15,8 +15,10 @@ from django.utils.cache import patch_cache_control
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
+from thelist.catalog.availability import where_to_watch
 from thelist.catalog.importer import AdultTitleRejected, import_movie
 from thelist.catalog.models import Movie, Poster
+from thelist.catalog.regions import region_for
 from thelist.catalog.scores import scores_context
 from thelist.catalog.search import search_movies
 from thelist.catalog.tasks import queue_thumbs
@@ -147,6 +149,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "watch_history": _personal_watch_history(request, movie),
         **_movie_credits_and_rating(movie),
         **scores_context(movie),
+        "watch": where_to_watch(movie, region_for(request.user)),
     }
     response = render(request, "catalog/movie.html", context)
     if request.user.is_authenticated:

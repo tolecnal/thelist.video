@@ -53,6 +53,10 @@
           {% include "catalog/_scores.html" %}
         {% endif %}
 
+        {% if watch %}
+          {% include "catalog/_where_to_watch.html" %}
+        {% endif %}
+
         {% if directors or cast_members %}
           <dl class="space-y-2 border-t border-zinc-200/70 pt-4 text-sm dark:border-white/[0.08]">
             {% if directors %}
