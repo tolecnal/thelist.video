@@ -97,3 +97,62 @@ class SyncCursor(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name}: {self.value.isoformat()}"
+
+
+# Where MDBList's per-source ``url`` paths live. IMDb links use Movie.imdb_id instead.
+SCORE_SITES = {
+    "tomatoes": "https://www.rottentomatoes.com",
+    "popcorn": "https://www.rottentomatoes.com",
+    "metacritic": "https://www.metacritic.com/movie",
+    "letterboxd": "https://letterboxd.com",
+}
+
+
+class MovieScores(models.Model):
+    """Third-party scores and a parental guide from MDBList, filled by the worker only."""
+
+    movie = models.OneToOneField(Movie, on_delete=models.CASCADE, related_name="scores")
+    rt_critic = models.PositiveIntegerField(null=True, blank=True)
+    rt_critic_votes = models.PositiveIntegerField(null=True, blank=True)
+    rt_certified_fresh = models.BooleanField(default=False)
+    rt_audience = models.PositiveIntegerField(null=True, blank=True)
+    rt_audience_votes = models.PositiveIntegerField(null=True, blank=True)
+    imdb_rating = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    imdb_votes = models.PositiveIntegerField(null=True, blank=True)
+    metacritic = models.PositiveIntegerField(null=True, blank=True)
+    metacritic_votes = models.PositiveIntegerField(null=True, blank=True)
+    letterboxd_rating = models.DecimalField(max_digits=3, decimal_places=2, null=True, blank=True)
+    letterboxd_votes = models.PositiveIntegerField(null=True, blank=True)
+    links = models.JSONField(default=dict, blank=True, help_text="Source name to site path.")
+    parental_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    certification = models.CharField(max_length=20, blank=True)
+    parental = models.JSONField(default=list, blank=True)
+    fetched_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    parental_fetched_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        verbose_name_plural = "movie scores"
+
+    def __str__(self) -> str:
+        return f"Scores for {self.movie_id}"
+
+    @property
+    def has_any_score(self) -> bool:
+        return any(
+            v is not None
+            for v in (
+                self.rt_critic,
+                self.rt_audience,
+                self.imdb_rating,
+                self.metacritic,
+                self.letterboxd_rating,
+            )
+        )
+
+    def source_url(self, source: str) -> str:
+        if source == "imdb":
+            imdb_id = self.movie.imdb_id
+            return f"https://www.imdb.com/title/{imdb_id}/" if imdb_id else ""
+        path = self.links.get(source, "")
+        site = SCORE_SITES.get(source)
+        return f"{site}{path}" if site and path else ""

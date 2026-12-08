@@ -1,0 +1,136 @@
+{
+ "title": "The Matrix",
+ "year": 1999,
+ "ids": {
+  "imdb": "tt0133093",
+  "trakt": 481,
+  "tmdb": 603,
+  "tvdb": 169,
+  "mal": null,
+  "mdblist": "a2na"
+ },
+ "ratings": [
+  {
+   "source": "imdb",
+   "value": 8.7,
+   "score": 87,
+   "votes": 2298660,
+   "url": 246
+  },
+  {
+   "source": "metacritic",
+   "value": 73,
+   "score": 73,
+   "votes": 36,
+   "url": "/the-matrix"
+  },
+  {
+   "source": "metacriticuser",
+   "value": null,
+   "score": null,
+   "votes": null,
+   "url": null
+  },
+  {
+   "source": "trakt",
+   "value": 87,
+   "score": 87,
+   "votes": 63034,
+   "url": null
+  },
+  {
+   "source": "tomatoes",
+   "value": 83,
+   "score": 83,
+   "votes": 209,
+   "url": "/m/matrix",
+   "fresh": 1
+  },
+  {
+   "source": "popcorn",
+   "value": 85,
+   "score": 85,
+   "votes": 250000,
+   "url": "/m/matrix"
+  },
+  {
+   "source": "tmdb",
+   "value": 82,
+   "score": 82,
+   "votes": 29458,
+   "url": null
+  },
+  {
+   "source": "letterboxd",
+   "value": 4.2,
+   "score": 84,
+   "votes": 3249073,
+   "url": "/film/the-matrix/"
+  },
+  {
+   "source": "rogerebert",
+   "value": 3.0,
+   "score": null,
+   "votes": null,
+   "url": "the-matrix-1999"
+  },
+  {
+   "source": "myanimelist",
+   "value": null,
+   "score": null,
+   "votes": null,
+   "url": null
+  }
+ ],
+ "parental": {
+  "age": 15,
+  "source": "csm",
+  "users_age": null,
+  "categories": [
+   {
+    "key": "violence",
+    "label": "Violence",
+    "score": 4,
+    "level": "Severe",
+    "summary": "Frequent stylized martial arts and shootouts with occasional close-ups of impacts and brief red mist; some bodies shown.",
+    "community": null
+   },
+   {
+    "key": "nudity",
+    "label": "Nudity",
+    "score": 2,
+    "level": "Mild",
+    "summary": "Occasional scantily clad characters in a club scene; two kissing scenes; a character is briefly naked but no nudity is shown.",
+    "community": null
+   },
+   {
+    "key": "language",
+    "label": "Profanity",
+    "score": 3,
+    "level": "Moderate",
+    "summary": "Frequent use of 'shit' and 'hell', with occasional crude humor and one use of the middle finger.",
+    "community": null
+   },
+   {
+    "key": "drinking",
+    "label": "Alcohol",
+    "score": 2,
+    "level": "Mild",
+    "summary": "Occasional smoking of cigarettes and cigars, with brief drinking of wine and homemade spirits.",
+    "community": null
+   }
+  ]
+ },
+ "age_rating": 15,
+ "certification": "M",
+ "commonsense_media": {
+  "common_sense": 15,
+  "common_sense_selection": false,
+  "parental_source": 1,
+  "parental_violence": 4,
+  "parental_nudity": 2,
+  "parental_language": 3,
+  "parental_drinking": 2
+ },
+ "updated": "2026-12-08T08:41:23.000Z"
+}
