@@ -50,7 +50,6 @@ def test_apply_details_stores_trimmed_providers() -> None:
     assert movie.watch_providers["NO"]["flatrate"] == [76, 8]
     assert movie.watch_providers["NO"]["rent"] == [2]
     assert movie.watch_providers["NO"]["buy"] == []
-    assert movie.watch_providers["NO"]["link"] == NO["link"]
     assert "watch/providers" not in movie.raw
     assert WatchProvider.objects.get(pk=8).name == "Netflix"
     assert WatchProvider.objects.count() == 3
@@ -111,7 +110,7 @@ def test_apply_details_skips_malformed_providers(
         apply_details(movie, _payload(weird))
     movie.refresh_from_db()
     assert movie.watch_providers == {
-        "NO": {"link": "", "flatrate": [], "free": [], "ads": [], "rent": [9, 10], "buy": []}
+        "NO": {"flatrate": [], "free": [], "ads": [], "rent": [9, 10], "buy": []}
     }
     assert WatchProvider.objects.get(pk=9).logo_path == ""
     assert [j["args"]["provider_id"] for j in _logo_jobs(procrastinate_app)] == [10]

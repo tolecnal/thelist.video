@@ -11,6 +11,22 @@ def test_periodic_tasks_registered_once(procrastinate_app) -> None:  # type: ign
     )
     assert {"catalog.sync_mdblist", "catalog.refresh_stale"} <= set(names)
     assert all(count == 1 for count in names.values()), names
+    crons = {
+        t.task.name: t.cron for t in procrastinate_app.periodic_registry.periodic_tasks.values()
+    }
+    assert crons == {
+        "accounts.prune_exports": "0 * * * *",
+        "accounts.sync_staff_flags": "23 * * * *",
+        "catalog.check_changes": "17 3 * * *",
+        "catalog.prune_thumbs": "45 4 * * 0",
+        "catalog.prune_tmdb_calls": "40 4 * * *",
+        "catalog.refresh_stale": "5 * * * *",
+        "catalog.sync_mdblist": "35 * * * *",
+        "core.heartbeat": "*/5 * * * *",
+        "core.prune_metrics": "50 4 * * *",
+        "core.rollup_metrics": "* * * * *",
+        "lists.fail_stale_imports": "*/15 * * * *",
+    }
 
 
 def test_only_startup_loggers_quieted() -> None:

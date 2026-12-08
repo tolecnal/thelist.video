@@ -97,3 +97,19 @@ def test_missing_provider_or_path_is_noop(tmdb_mock) -> None:  # type: ignore[no
     WatchProvider.objects.create(provider_id=9, name="No logo", logo_path="")
     download_provider_logo(provider_id=9)
     assert tmdb_mock.requests == []
+
+
+def test_stale_job_does_not_overwrite_newer_logo(netflix, tmdb_mock) -> None:  # type: ignore[no-untyped-def]
+    """TMDB changed the logo while this job was downloading the old one."""
+    import httpx
+
+    def changed_meanwhile(request: httpx.Request) -> httpx.Response:
+        WatchProvider.objects.filter(pk=8).update(logo_path="/n2.png", status="pending")
+        return httpx.Response(200, content=_png())
+
+    tmdb_mock.add("GET", "/t/p/w92/n.png", callback=changed_meanwhile)
+    download_provider_logo(provider_id=8)
+    netflix.refresh_from_db()
+    assert (netflix.logo_path, netflix.status, netflix.logo) == ("/n2.png", "pending", "")
+    written = hashlib.sha256(images.render_provider_logo(_png())).hexdigest()[:8]
+    assert not default_storage.exists(f"providers/8-{written}.png")

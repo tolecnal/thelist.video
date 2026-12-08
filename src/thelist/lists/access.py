@@ -145,8 +145,10 @@ def clean_view(value: str | None) -> str:
 
 def visible_items(lst: MovieList, sort: str = "custom") -> QuerySet[ListItem]:
     """Items to show: adult titles are hidden everywhere (spec §10)."""
-    qs = lst.items.filter(movie__is_adult=False).select_related(
-        "movie__default_poster", "movie__scores", "poster"
+    qs = (
+        lst.items.filter(movie__is_adult=False)
+        .select_related("movie__default_poster", "movie__scores", "poster")
+        .defer("movie__watch_providers")  # per-country streaming data: movie pages only
     )
     sort = clean_sort(sort)
     if sort in SCORE_SORT_FIELDS:

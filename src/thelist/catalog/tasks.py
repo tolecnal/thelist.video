@@ -161,12 +161,15 @@ def download_provider_logo(context: JobContext | None = None, *, provider_id: in
     name = f"providers/{provider_id}-{hashlib.sha256(data).hexdigest()[:8]}.png"
     write_image(name, data)
     old = provider.logo
-    WatchProvider.objects.filter(pk=provider_id).update(
+    # Only if TMDB's logo is still the one we fetched: a newer job owns the row otherwise.
+    updated = WatchProvider.objects.filter(pk=provider_id, logo_path=provider.logo_path).update(
         logo=name, status=WatchProvider.Status.READY
     )
-    if old and old != name:
+    stale = old if updated else name
+    in_use = WatchProvider.objects.filter(pk=provider_id, logo=stale).exists()
+    if stale and stale != (name if updated else old) and not in_use:
         with contextlib.suppress(FileNotFoundError):
-            default_storage.delete(old)
+            default_storage.delete(stale)
 
 
 def queue_provider_logo(provider_id: int) -> None:

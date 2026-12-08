@@ -58,10 +58,7 @@ def _watch_providers(
             or not isinstance(entry, dict)
         ):
             continue
-        link = entry.get("link")
-        trimmed: dict[str, Any] = {
-            "link": link if isinstance(link, str) and link.startswith("https://") else ""
-        }
+        trimmed: dict[str, Any] = {}  # TMDB's watch link is rebuilt from the id
         for kind in OFFER_TYPES:
             listed = entry.get(kind)
             rows = [o for o in listed if isinstance(o, dict)] if isinstance(listed, list) else []

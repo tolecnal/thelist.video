@@ -30,11 +30,10 @@ def where_to_watch(movie: Movie, region: str) -> dict[str, Any] | None:
         shown = [known[i] for i in lists[kind] if i in known]
         if shown:
             groups.append({"key": kind, "label": OFFER_LABELS[kind], "providers": shown})
-    link = entry.get("link")
     return {
         "region": region,
         "country": region_name(region),
-        "link": link if isinstance(link, str) and link.startswith("https://") else "",
+        "link": f"https://www.themoviedb.org/movie/{movie.tmdb_id}/watch?locale={region}",
         "groups": groups,
         "as_of": movie.last_synced_at.date() if movie.last_synced_at else None,
     }

@@ -74,7 +74,8 @@ def test_block_shows_groups_in_order(matrix) -> None:  # type: ignore[no-untyped
     assert '<img src="/media/providers/8-abcd1234.png"' in html and 'alt="Netflix"' in html
     assert html.index("Stream") < html.index("Rent")
     assert "Streaming data from JustWatch" in html
-    assert f'href="{LINK}"' in html and 'rel="noopener noreferrer"' in html
+    assert 'href="https://www.themoviedb.org/movie/603/watch?locale=NO"' in html
+    assert 'rel="noopener noreferrer"' in html
 
 
 def test_pending_logo_renders_text_chip(matrix) -> None:  # type: ignore[no-untyped-def]
@@ -134,3 +135,40 @@ def _provider_queries(make_movie, n: int) -> int:  # type: ignore[no-untyped-def
 
 def test_provider_query_count(make_movie) -> None:  # type: ignore[no-untyped-def]
     assert _provider_queries(make_movie, 1) == _provider_queries(make_movie, 10) == 1
+
+
+def test_watch_link_built_from_tmdb_id_not_stored(make_movie, providers) -> None:  # type: ignore[no-untyped-def]
+    movie = make_movie(
+        606,
+        "Linked",
+        watch_providers={"NO": {**_offers(flatrate=[8]), "link": "https://evil.example/x"}},
+    )
+    html = _html(Client(), movie)
+    assert 'href="https://www.themoviedb.org/movie/606/watch?locale=NO"' in html
+    assert "evil.example" not in html
+
+
+def test_apply_details_does_not_store_link() -> None:
+    from thelist.catalog.importer import apply_details
+    from thelist.catalog.models import Movie
+
+    from .conftest import movie_payload
+
+    movie = Movie(tmdb_id=603)
+    payload = movie_payload(
+        **{"watch/providers": {"results": {"NO": {"link": LINK, "flatrate": []}}}}
+    )
+    apply_details(movie, payload)
+    movie.refresh_from_db()
+    assert "link" not in movie.watch_providers["NO"]
+
+
+def test_list_pages_do_not_load_watch_providers(make_movie, make_user, make_list) -> None:  # type: ignore[no-untyped-def]
+    owner = make_user("lister@example.com")
+    lst = make_list(owner, "Big", movies=[make_movie(607, "A", watch_providers={"NO": _offers()})])
+    client = Client()
+    client.get(lst.get_absolute_url())
+    with CaptureQueriesContext(connection) as ctx:
+        client.get(lst.get_absolute_url())
+    item_sql = [q["sql"] for q in ctx.captured_queries if "lists_listitem" in q["sql"]]
+    assert item_sql and all("watch_providers" not in sql for sql in item_sql)
