@@ -1,6 +1,7 @@
 """Catalog background jobs (discovered by procrastinate's Django integration)."""
 
 import contextlib
+import hashlib
 import logging
 import math
 import os
@@ -20,12 +21,14 @@ from thelist.catalog import tmdb
 from thelist.catalog.images import (
     InvalidImage,
     render_poster,
+    render_provider_logo,
     render_thumb,
     thumb_name,
+    write_image,
     write_thumb,
 )
 from thelist.catalog.importer import apply_details, enqueue_downloads
-from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall
+from thelist.catalog.models import Movie, Poster, SyncCursor, TmdbCall, WatchProvider
 from thelist.catalog.thumbs import mark_thumb_failed, thumb_failed
 from thelist.core.site_settings import get_setting
 
@@ -131,7 +134,37 @@ def sync_mdblist(timestamp: int | None = None) -> None:
 
 @app.task(name="catalog.download_provider_logo", retry=DOWNLOAD_RETRY, pass_context=True)
 def download_provider_logo(context: JobContext | None = None, *, provider_id: int) -> None:
-    """Download a provider's logo from TMDB and store it under media/providers/."""
+    """Download a provider's logo from TMDB and store it under media/providers/.
+
+    One file per provider: ``providers/{id}-{hash8}.png``; the previous file is deleted
+    once the row points at the new one. Failure handling mirrors ``download_poster``.
+    """
+    provider = WatchProvider.objects.filter(pk=provider_id).first()
+    if provider is None or not provider.logo_path:
+        return
+    try:
+        original = tmdb.get_client(interactive=False).image(provider.logo_path, "w92")
+        data = render_provider_logo(original)
+    except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
+        logger.warning("provider logo %s failed: %s", provider_id, e)
+        WatchProvider.objects.filter(pk=provider_id).update(status=WatchProvider.Status.FAILED)
+        return
+    except tmdb.TmdbError as e:
+        job = context.job if context is not None else None
+        if job is not None and job.attempts >= (DOWNLOAD_RETRY.max_attempts or 0):
+            logger.warning("provider logo %s failed after retries: %s", provider_id, e)
+            WatchProvider.objects.filter(pk=provider_id).update(status=WatchProvider.Status.FAILED)
+            return
+        raise
+    name = f"providers/{provider_id}-{hashlib.sha256(data).hexdigest()[:8]}.png"
+    write_image(name, data)
+    old = provider.logo
+    WatchProvider.objects.filter(pk=provider_id).update(
+        logo=name, status=WatchProvider.Status.READY
+    )
+    if old and old != name:
+        with contextlib.suppress(FileNotFoundError):
+            default_storage.delete(old)
 
 
 def queue_provider_logo(provider_id: int) -> None:

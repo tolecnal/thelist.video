@@ -31,7 +31,11 @@ class InvalidImage(ValueError):
     """The downloaded bytes are not a usable image (corrupt, truncated, too large)."""
 
 
-def _open(original: bytes) -> Image.Image:
+PROVIDER_LOGO_SIZE = 92
+
+
+def _load(original: bytes) -> Image.Image:
+    """Decode ``original`` with the size and decompression-bomb guards."""
     with warnings.catch_warnings():
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         try:
@@ -50,7 +54,24 @@ def _open(original: bytes) -> Image.Image:
             ValueError,
         ) as e:
             raise InvalidImage(str(e) or type(e).__name__) from e
-    return ImageOps.exif_transpose(img).convert("RGB")
+    return img
+
+
+def _open(original: bytes) -> Image.Image:
+    return ImageOps.exif_transpose(_load(original)).convert("RGB")
+
+
+def render_provider_logo(original: bytes) -> bytes:
+    """A provider logo as PNG, longest side at most 92px, transparency kept."""
+    img = _open_rgba(original)
+    img.thumbnail((PROVIDER_LOGO_SIZE, PROVIDER_LOGO_SIZE), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+def _open_rgba(original: bytes) -> Image.Image:
+    return _load(original).convert("RGBA")
 
 
 def render_poster(poster: Poster, original: bytes) -> dict[str, dict[str, str]]:
@@ -76,6 +97,11 @@ def render_poster(poster: Poster, original: bytes) -> dict[str, dict[str, str]]:
             _write_atomic(name, buf.getvalue())
             files[fmt][str(width)] = name
     return files
+
+
+def write_image(name: str, data: bytes) -> None:
+    """Write a rendered image into storage atomically (see ``_write_atomic``)."""
+    _write_atomic(name, data)
 
 
 def _write_atomic(name: str, data: bytes) -> None:
