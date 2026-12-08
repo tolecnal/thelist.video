@@ -45,6 +45,7 @@ variables:
     DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
     CACHE_URL: redis://valkey:6379/0
   before_script:
+    - apk add --no-cache bash  # tests run docker/backup/*.sh helpers
     - pip install --quiet --root-user-action=ignore "uv==${UV_VERSION}"
     - uv sync --locked
   cache:
@@ -124,6 +125,9 @@ backup-selftest:
   image: postgres:19-alpine
   variables:
     DATABASE_URL: postgres://thelist:thelist@postgres:5432/thelist
+    # Same release as docker/backup/Dockerfile (Renovate bumps both). "~" accepts any
+    # Alpine package revision of it: an exact -rN pin breaks when Alpine rebuilds.
+    RESTIC_VERSION: "0.20.0"
   services:
     - name: postgres:19-alpine
       alias: postgres
@@ -132,7 +136,7 @@ backup-selftest:
         POSTGRES_PASSWORD: thelist
         POSTGRES_DB: thelist
   before_script:
-    - apk add --no-cache restic=0.18.1-r9
+    - apk add --no-cache "restic~${RESTIC_VERSION}"
   script:
     - export PATH="$CI_PROJECT_DIR/docker/backup:$PATH"
     - bash docker/backup/selftest.sh

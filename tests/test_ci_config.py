@@ -223,3 +223,24 @@ def test_template_overrides_keep_disable_switches() -> None:
     assert "$SAST_DISABLED" in sast
     assert "exists" in sast
     assert "$SECRET_DETECTION_DISABLED" in str(ci["secret_detection"]["rules"])
+
+
+def test_pytest_job_has_bash_for_backup_script_tests() -> None:
+    # tests/test_backup_dburl.py runs docker/backup/dburl.sh with bash; Alpine lacks it.
+    ci = _ci()
+    steps = ci["pytest"].get("before_script", ci[".uv"]["before_script"])
+    assert "apk add --no-cache bash" in steps
+
+
+def test_backup_selftest_uses_the_backup_image_restic_version() -> None:
+    # An exact apk pin (restic=X-rN) breaks whenever Alpine rebuilds the package.
+    dockerfile = (ROOT / "docker/backup/Dockerfile").read_text()
+    match = re.search(r"^ARG RESTIC_VERSION=(\S+)$", dockerfile, re.M)
+    assert match
+    job = _ci()["backup-selftest"]
+    assert job["variables"]["RESTIC_VERSION"] == match.group(1)
+    assert 'apk add --no-cache "restic~${RESTIC_VERSION}"' in job["before_script"]
+    config = json.loads((ROOT / "renovate.json").read_text())
+    managers = [m for m in config["customManagers"] if m["depNameTemplate"] == "restic/restic"]
+    patterns = [p for m in managers for p in m["managerFilePatterns"]]
+    assert "/^\\.gitlab-ci\\.yml$/" in patterns
