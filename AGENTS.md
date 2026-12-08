@@ -82,6 +82,7 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
 4. **Cache & TMDB safety**:
    - Valkey cache uses `JsonRedisSerializer` (never pickle).
    - All TMDB HTTP/image calls go exclusively through `thelist.catalog.tmdb.TmdbClient` with `IMAGE_PATH_RE` validation and streamed byte caps (`MAX_IMAGE_BYTES`).
+   - Provider logos (`media/providers/`) are downloaded only by the worker (`catalog.download_provider_logo`), never on a request; pages show a text chip until a logo is ready. Streaming data comes only from the TMDB movie fetch (`watch/providers`), credited "Streaming data from JustWatch". `User.watch_region` must stay in the GDPR export.
    - MDBList calls go only through `thelist.catalog.mdblist.MdblistClient`, from the worker (`catalog.sync_mdblist`), never on the request path; pages read `MovieScores` only. Its key is a URL query parameter: keep the `httpx`/`httpcore` loggers at WARNING, never put a request URL or chained httpx exception in an error, and keep `apikey=` scrubbing in `core.errors.scrub`. See `docs/ops/mdblist.md`.
    - CSV exports neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 5. **Rate limits and resource bounds**:
