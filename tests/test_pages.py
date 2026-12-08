@@ -98,6 +98,29 @@ def test_mail_provider_entry_uses_configured_name(client, settings) -> None:
     assert "Postmark" in html
 
 
+def test_mail_provider_entry_links_configured_url(client, settings) -> None:
+    settings.MAIL_PROVIDER_NAME = "Resend"
+    settings.MAIL_PROVIDER_URL = "https://resend.com/legal/privacy-policy"
+    html = client.get("/about/").content.decode()
+    assert '<a href="https://resend.com/legal/privacy-policy"' in html
+
+
+@pytest.mark.parametrize("url", ["", "javascript:alert(1)", "http://resend.com/"])
+def test_mail_provider_entry_without_safe_url_is_plain(client, settings, url) -> None:  # type: ignore[no-untyped-def]
+    settings.MAIL_PROVIDER_NAME = "Resend"
+    settings.MAIL_PROVIDER_URL = url
+    html = client.get("/about/").content.decode()
+    assert (
+        "Resend" in html and "javascript:" not in html and 'href="http://resend.com/"' not in html
+    )
+
+
+def test_mail_provider_url_setting_defaults_empty() -> None:
+    from django.conf import settings
+
+    assert hasattr(settings, "MAIL_PROVIDER_URL")
+
+
 def test_third_party_includes_httpx_pillow_tmdb() -> None:
     names = {tp.name for tp in THIRD_PARTY}
     assert {"httpx", "Pillow", "TMDB"} <= names

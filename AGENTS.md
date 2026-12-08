@@ -9,7 +9,7 @@ Engineering guardrails and conventions for **thelist.video** (Django 6.1 + Tailw
 - **Git and GitLab**: GitLab is `xiro.io`, project `python/thelist` (`GITLAB_HOST=xiro.io glab ... -R python/thelist`). Never commit to `main` directly: branch, push, open a merge request. The project allows fast-forward merges only and requires a green pipeline, so rebase on `origin/main` before merging. Commit, push, open MRs and merge only when the user asks for that step.
 - **Latest dependencies**: use the newest stable release of every package, image and tool. Check PyPI or the registry live instead of trusting memory. Keep the Renovate checksum targets passing after a bump.
 - **Privacy of the operator**: never print `.env` values (check key presence with `grep -c '^KEY=' .env`). Never put the user's email, name or other personal details in external requests, commit messages, fixtures or test data.
-- **Environment**: the host is headless; the user opens `https://dev.thelist.video` from the LAN. The shell is zsh: quote URLs that contain `?` or `&`. Without `EMAIL_URL`, mail (sign-in and re-authentication codes) goes to the console backend: read it with `docker compose logs --since 10m worker`.
+- **Environment**: the host is headless; the user opens `https://dev.thelist.video` from the LAN. The shell is zsh: quote URLs that contain `?` or `&`. Dev mail goes through Resend (`docs/ops/mail.md`), from `no-reply@dev.thelist.video`. Without `EMAIL_URL` or `MAIL_DELIVERY_BACKEND`, mail (sign-in and re-authentication codes) goes to the console backend: read it with `docker compose logs --since 10m worker`.
 
 ## Local Development & Verification Commands
 

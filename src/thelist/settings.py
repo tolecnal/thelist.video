@@ -218,6 +218,8 @@ DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="thelist.video <no-re
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Shown on the About page (and later the privacy policy) as the mail data processor.
 MAIL_PROVIDER_NAME = env.str("MAIL_PROVIDER_NAME", default="SMTP server")
+# Its privacy policy, linked from the About page (https only; blank shows the name alone).
+MAIL_PROVIDER_URL = env.str("MAIL_PROVIDER_URL", default="")
 
 AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
 

@@ -90,7 +90,11 @@ def third_party_entries() -> list[ThirdParty]:
     """THIRD_PARTY plus services chosen by configuration (the mail provider)."""
     from django.conf import settings
 
+    url = settings.MAIL_PROVIDER_URL
     mail = ThirdParty(
-        settings.MAIL_PROVIDER_NAME, "", "Provider terms", "Delivering account emails"
+        settings.MAIL_PROVIDER_NAME,
+        url if url.startswith("https://") else "",
+        "Provider terms",
+        "Delivering account emails",
     )
     return [*THIRD_PARTY, mail]
