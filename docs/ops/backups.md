@@ -45,6 +45,13 @@ docker compose run --rm backup backup.sh
 docker compose run --rm backup restic snapshots
 ```
 
+## Database login
+
+Backups connect with `BACKUP_DATABASE_URL`, the postgres superuser: the self-test creates
+and drops a scratch database, which the app's own role may not do
+(`docs/ops/database-roles.md`). Restores use the app's role, so what they create belongs
+to it.
+
 ## Check the scripts
 
 `selftest.sh` backs up and restores a scratch database (`thelist_selftest`) into a
