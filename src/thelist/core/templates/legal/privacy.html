@@ -10,10 +10,13 @@
     <h2 class="text-xl font-semibold">{% translate "What we store and why" %}</h2>
     <ul class="list-disc space-y-1 pl-6">
       <li>{% translate "Your account: email address, display name, your streaming country if you choose one, when you joined and last signed in. Needed to provide the service (contract)." %}</li>
-      <li>{% translate "How you sign in: the Google or GitHub account id you linked, and your passkeys (public keys only) or other two-factor devices. Needed to sign you in securely (contract)." %}</li>
+      <li>{% translate "How you sign in: the Google or GitHub account id you linked, with the email address it gave us (and your GitHub username), not your name or picture; and your passkeys (public keys only) or other two-factor devices. Needed to sign you in securely (contract)." %}</li>
       <li>{% translate "Your lists, the movies in them, your notes and poster choices, and whether each list is public, unlisted or private (contract)." %}</li>
+      <li>{% translate "Your watch checklists and diary: which movies you marked as watched and, if you choose to record them, the dates; and the lists you saved (contract)." %}</li>
+      <li>{% translate "Imports: the titles or IDs you paste or upload, and the result, kept for 7 days so you can read it (contract)." %}</li>
       <li>{% translate "Which version of this policy and the terms you accepted, and when (legal obligation and contract)." %}</li>
-      <li>{% translate "Reports you send about lists, kept so moderators can act on them (legitimate interest in keeping the site safe)." %}</li>
+      <li>{% translate "Reports you send about lists, kept so moderators can act on them. If you delete your account, they stay for the moderators but no longer link to you (legitimate interest in keeping the site safe)." %}</li>
+      <li>{% translate "Moderation: if a moderator hides one of your lists or suspends your account, when and why (legitimate interest in keeping the site safe)." %}</li>
       <li>{% translate "Short-lived security data such as rate-limit counters, which expire within minutes (legitimate interest in preventing abuse)." %}</li>
     </ul>
     <p>{% translate "Your email address is never shown to other people. Public lists show your display name only." %}</p>
@@ -21,11 +24,11 @@
   </section>
   <section class="space-y-2">
     <h2 class="text-xl font-semibold">{% translate "Cookies" %}</h2>
-    <p>{% translate "We only use cookies needed to sign you in and keep you signed in: one for your session, which lasts 30 days after your last visit; one to protect forms (CSRF); and, if you sign in with Google, one that remembers which Google account you used on this device for a year, so Google can pre-select it next time. That address is sent only to Google. There are no analytics, advertising or tracking cookies, so there is no cookie banner." %}</p>
+    <p>{% translate "We only use cookies the site needs to work: one for your session, which lasts 30 days after your last visit; one to protect forms (CSRF); if you sign in with Google, one that remembers which Google account you used on this device for a year, so Google can pre-select it next time (that address is sent only to Google); and, if you pick a list layout such as posters or table, one that remembers it for a year. There are no analytics, advertising or tracking cookies, so there is no cookie banner." %}</p>
   </section>
   <section class="space-y-2">
     <h2 class="text-xl font-semibold">{% translate "Logs and metrics" %}</h2>
-    <p>{% translate "We measure how fast pages and our calls to TMDB are, per minute, without any user identifiers or IP addresses. Where an IP address appears in a log it is shortened first (the last part is removed). Metrics are kept for 90 days." %}</p>
+    <p>{% translate "We measure how fast pages and our calls to TMDB are, per minute, without any user identifiers or IP addresses. Where an IP address appears in a log it is shortened first (the last part is removed), and share links are removed from logs and error reports. Metrics are kept for 90 days." %}</p>
   </section>
   <section class="space-y-2">
     <h2 class="text-xl font-semibold">{% translate "Who processes data for us" %}</h2>
@@ -34,8 +37,8 @@
       <li>{% translate "Our backup storage provider, which holds encrypted backups. Backups are kept for 30 days." %}</li>
       <li>{% translate "Google and GitHub, if you choose to sign in with them (identity providers)." %}</li>
       <li>{% translate "TMDB (The Movie Database), from which we fetch movie data and posters. We do not send them your personal data." %}</li>
-      <li>{% translate "Our email provider, which delivers sign-up codes and account notices." %}</li>
-      <li>{% translate "An error-tracking service, if enabled, which receives technical error reports without personal data." %}</li>
+      <li>{% translate "Our email provider, which delivers sign-up and re-authentication codes and account notices. Each email waits in our job queue until it is sent, and is removed from it within an hour after that." %}</li>
+      <li>{% translate "An error-tracking service, if enabled, which receives technical error reports without personal data: no IP addresses, cookies or share links." %}</li>
     </ul>
     <p>{% translate "Some of these providers may process data outside the EU/EEA. Where they do, they rely on the European Commission's standard contractual clauses or an adequacy decision." %}</p>
   </section>

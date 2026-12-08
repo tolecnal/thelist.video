@@ -12,8 +12,9 @@ from django.utils import timezone
 
 from thelist.accounts.models import User
 from thelist.lists.access import can_have_preview
-from thelist.lists.models import ListBookmark, MovieList, Report, WatchSession
+from thelist.lists.models import ListBookmark, ListImport, MovieList, Report, WatchSession
 from thelist.lists.tasks import delete_og_many
+from thelist.mail.tasks import purge_mail_to
 
 
 def delete_account(user: User) -> None:
@@ -25,7 +26,12 @@ def delete_account(user: User) -> None:
     """
     lists = list(MovieList.objects.filter(owner=user))
     delete_og_many(lists)
+    addresses = {
+        user.email,
+        *EmailAddress.objects.filter(user=user).values_list("email", flat=True),
+    }
     with transaction.atomic():
+        purge_mail_to(addresses)  # sign-in codes and notices still in the job queue
         user.delete()
         transaction.on_commit(lambda: delete_og_many(lists))
 
@@ -98,7 +104,24 @@ def build_export(user: User) -> dict[str, Any]:
             {"version": p.version, "accepted_at": _iso(p.accepted_at)}
             for p in user.policy_acceptances.order_by("accepted_at")
         ],
+        "moderation": {
+            "suspended_at": _iso(user.suspended_at),
+            "suspension_reason": user.suspension_reason,
+        },
         "lists": lists,
+        "imports": [
+            {
+                "list": i.list.title,
+                "status": i.status,
+                "rows": i.total_rows,
+                "added": i.added_count,
+                "skipped": i.skipped_count,
+                "failed": i.failed_count,
+                "created_at": _iso(i.created_at),
+                "finished_at": _iso(i.finished_at),
+            }
+            for i in ListImport.objects.filter(user=user).select_related("list")
+        ],
         "reports_made": [
             {
                 # Another user's list: name it only while anyone may still see it.

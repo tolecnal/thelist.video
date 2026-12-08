@@ -10,12 +10,13 @@ from typing import Any
 from allauth.account.models import EmailAddress
 from allauth.mfa import signals as mfa_signals
 from allauth.mfa.models import Authenticator
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth.signals import user_logged_in
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
 from thelist.accounts.admin_access import sync_staff_flags
-from thelist.accounts.models import AdminAllowlistEntry, User
+from thelist.accounts.models import AdminAllowlistEntry, User, minimise_extra_data
 
 
 @receiver(user_logged_in)
@@ -57,3 +58,9 @@ def _on_user_input_change(sender: Any, instance: Any, **kwargs: Any) -> None:
     user = User.objects.filter(pk=instance.user_id).first()
     if user is not None:
         sync_staff_flags(user)
+
+
+@receiver(pre_save, sender=SocialAccount)
+def _minimise_social_profile(sender: Any, instance: SocialAccount, **kwargs: Any) -> None:
+    """Keep only the profile fields sign-in needs (privacy policy: data minimisation)."""
+    instance.extra_data = minimise_extra_data(instance.extra_data)

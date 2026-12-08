@@ -19,6 +19,8 @@ import environ
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
+from thelist.core.errors import RedactFilter
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -267,7 +269,7 @@ LOGIN_REDIRECT_URL = "/"  # or ?next=, the page the user came from
 ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
-POLICY_VERSION = "2026-12-08.1"
+POLICY_VERSION = "2026-12-08.2"
 SITE_URL = env.str("SITE_URL", default="https://thelist.video")
 LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.video")
 ACCOUNT_LOGIN_METHODS = {"email"}
@@ -379,7 +381,10 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json": {"()": JsonFormatter}},
-    "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
+    "filters": {"redact": {"()": RedactFilter}},  # share tokens, API keys
+    "handlers": {
+        "stdout": {"class": "logging.StreamHandler", "formatter": "json", "filters": ["redact"]}
+    },
     "root": {"handlers": ["stdout"], "level": env.str("LOG_LEVEL", default="INFO")},
     # httpx logs every request URL at INFO; MDBList URLs carry the API key.
     "loggers": {

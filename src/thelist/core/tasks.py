@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+from asgiref.sync import async_to_sync
 from django.core.cache import cache
 from django.utils import timezone
 from procrastinate.contrib.django import app
@@ -44,3 +45,33 @@ def prune_metrics(timestamp: int) -> None:
     cutoff = timezone.now() - METRICS_RETENTION
     MetricRollup.objects.filter(minute__lt=cutoff).delete()
     MetricFlush.objects.filter(minute__lt=cutoff).delete()
+
+
+# Finished jobs keep their arguments. Mail carries addresses and sign-in codes, so sent or
+# failed mail goes within the hour; other finished jobs after a day, failures (shown on the
+# admin dashboard) after two weeks.
+MAIL_JOB_RETENTION_HOURS = 1
+JOB_RETENTION_HOURS = 24
+FAILED_JOB_RETENTION_HOURS = 14 * 24
+
+
+@app.periodic(cron="7 * * * *")
+@app.task(name="core.remove_old_jobs", queueing_lock="core.remove_old_jobs")
+def remove_old_jobs(timestamp: int) -> None:
+    from thelist.mail.tasks import MAIL_QUEUE
+
+    delete = async_to_sync(app.job_manager.delete_old_jobs)
+    delete(
+        nb_hours=MAIL_JOB_RETENTION_HOURS,
+        queue=MAIL_QUEUE,
+        include_failed=True,
+        include_cancelled=True,
+        include_aborted=True,
+    )
+    delete(nb_hours=JOB_RETENTION_HOURS)
+    delete(
+        nb_hours=FAILED_JOB_RETENTION_HOURS,
+        include_failed=True,
+        include_cancelled=True,
+        include_aborted=True,
+    )

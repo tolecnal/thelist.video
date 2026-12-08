@@ -140,3 +140,16 @@ def abandoned_users() -> models.QuerySet[User]:
         | Q(socialaccount__isnull=False)
         | Q(authenticator__isnull=False)
     )
+
+
+# What we keep of a linked Google or GitHub profile: the identifiers sign-in needs and what
+# the "linked accounts" page shows. Names, pictures, locales and the rest are dropped.
+SOCIAL_EXTRA_DATA_KEEP = frozenset(
+    {"sub", "id", "email", "email_verified", "verified_email", "login"}
+)
+
+
+def minimise_extra_data(data: Any) -> dict[str, Any]:
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if k in SOCIAL_EXTRA_DATA_KEEP}

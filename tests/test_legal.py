@@ -49,7 +49,7 @@ def test_terms_mention_age_and_moderation() -> None:
 def test_pages_show_policy_version(settings) -> None:
     for url in ("/privacy/", "/terms/"):
         assert f"Version {settings.POLICY_VERSION}" in _text(url)
-    assert settings.POLICY_VERSION == "2026-12-08.1"
+    assert settings.POLICY_VERSION == "2026-12-08.2"
 
 
 def test_new_policy_version_prompts_reacceptance(make_user) -> None:
@@ -63,3 +63,23 @@ def test_new_policy_version_prompts_reacceptance(make_user) -> None:
 
 def test_privacy_mentions_streaming_country() -> None:
     assert "streaming country" in _text("/privacy/")
+
+
+def test_privacy_covers_review_gaps() -> None:
+    """Security review L12: everything we keep is described."""
+    html = _text("/privacy/")
+    for needle in (
+        "list layout",  # tl_list_view cookie
+        "watch checklists",
+        "diary",
+        "saved",  # bookmarks
+        "Imports",
+        "7 days",
+        "suspend",
+        "no longer link to you",  # reports after account deletion
+        "within an hour",  # mail in the job queue
+        "re-authentication codes",
+        "not your name or picture",  # minimised social profile
+        "share links",  # removed from logs and error reports
+    ):
+        assert needle in html, needle

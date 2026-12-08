@@ -26,8 +26,10 @@ def test_periodic_tasks_registered_once(procrastinate_app) -> None:  # type: ign
         "catalog.sync_mdblist": "35 * * * *",
         "core.heartbeat": "*/5 * * * *",
         "core.prune_metrics": "50 4 * * *",
+        "core.remove_old_jobs": "7 * * * *",
         "core.rollup_metrics": "* * * * *",
         "lists.fail_stale_imports": "*/15 * * * *",
+        "lists.prune_imports": "55 4 * * *",
     }
 
 

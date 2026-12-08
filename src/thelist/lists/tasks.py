@@ -3,6 +3,7 @@
 import contextlib
 import logging
 from collections.abc import Sequence
+from datetime import timedelta
 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -132,3 +133,21 @@ def fail_stale_imports(timestamp: int) -> None:
         status__in=(ListImport.Status.QUEUED, ListImport.Status.RUNNING),
         created_at__lt=now - IMPORT_STALE_AFTER,
     ).update(status=ListImport.Status.FAILED, finished_at=now, errors=[STALE_IMPORT_ERROR])
+
+
+IMPORT_RETENTION = timedelta(days=7)
+
+
+@app.periodic(cron="55 4 * * *")
+@app.task(name="lists.prune_imports", queueing_lock="lists.prune_imports")
+def prune_imports(timestamp: int) -> None:
+    """Finished imports hold what was pasted or uploaded; keep them a week, long enough
+    to read the result."""
+    from django.utils import timezone
+
+    from thelist.lists.models import ListImport
+
+    ListImport.objects.filter(
+        status__in=(ListImport.Status.DONE, ListImport.Status.FAILED),
+        created_at__lt=timezone.now() - IMPORT_RETENTION,
+    ).delete()
