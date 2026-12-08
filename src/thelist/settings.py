@@ -373,7 +373,14 @@ LOGGING = {
     "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
     "root": {"handlers": ["stdout"], "level": env.str("LOG_LEVEL", default="INFO")},
     # httpx logs every request URL at INFO; MDBList URLs carry the API key.
-    "loggers": {"httpx": {"level": "WARNING"}, "httpcore": {"level": "WARNING"}},
+    "loggers": {
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+        # Procrastinate logs each periodic task twice at start-up (blueprint, then app):
+        # noise that looks like double registration. Job and worker logs are unchanged.
+        "procrastinate.periodic": {"level": "WARNING"},
+        "procrastinate.blueprints": {"level": "WARNING"},
+    },
 }
 
 # Optional error tracking (thelist.core.errors): off unless SENTRY_DSN is set.
