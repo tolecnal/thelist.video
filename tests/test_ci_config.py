@@ -244,3 +244,46 @@ def test_backup_selftest_uses_the_backup_image_restic_version() -> None:
     managers = [m for m in config["customManagers"] if m["depNameTemplate"] == "restic/restic"]
     patterns = [p for m in managers for p in m["managerFilePatterns"]]
     assert "/^\\.gitlab-ci\\.yml$/" in patterns
+
+
+def test_production_deploy_job_script_and_runbook() -> None:
+    import shutil
+    import subprocess
+
+    ci = _ci()
+    job = ci["deploy-production"]
+    assert set(job.get("needs", [])) >= {
+        "build-image",
+        "trivy",
+        "build-backup-image",
+        "trivy-backup",
+    }
+    assert job.get("resource_group") == "production"
+    assert job.get("environment", {}).get("name") == "production"
+    assert job.get("environment", {}).get("url") == "https://thelist.video"
+    assert any("deploy/production.sh" in line for line in job["script"])
+
+    script_path = ROOT / "deploy" / "production.sh"
+    assert script_path.is_file()
+    sh = shutil.which("sh") or "/bin/sh"
+    syntax = subprocess.run([sh, "-n", str(script_path)], capture_output=True, text=True)
+    assert syntax.returncode == 0, syntax.stderr
+
+    src = script_path.read_text(encoding="utf-8")
+    assert "StrictHostKeyChecking=yes" in src
+    assert "StrictHostKeyChecking=no" not in src
+    assert "--password-stdin" in src
+    assert "docker logout" in src
+    assert "--no-build" in src
+    assert "--wait" in src
+    assert "compose.override.yaml" in src
+    assert "/readyz" in src
+
+    doc = (ROOT / "docs" / "ops" / "production.md").read_text(encoding="utf-8")
+    for required in (
+        "FRONT_PROXY_CIDRS",
+        "DEPLOY_SSH_KEY",
+        "DEPLOY_SSH_KNOWN_HOSTS",
+        "compose.override.yaml.prev",
+    ):
+        assert required in doc

@@ -282,9 +282,19 @@ secret_detection:
 deploy-production:
   stage: deploy
   image: alpine:3.24
+  needs:
+    - build-image
+    - trivy
+    - build-backup-image
+    - trivy-backup
+  environment:
+    name: production
+    url: https://thelist.video
+  resource_group: production
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
+  before_script:
+    - apk add --no-cache openssh-client
   script:
-    # Placeholder until the deployment target is chosen (spec §20).
-    - echo "Would deploy $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - sh deploy/production.sh

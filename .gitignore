@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 .env
+compose.override.yaml*
 bin/*
 !bin/update_checksums.py
 !bin/make_favicons.py

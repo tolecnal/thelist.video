@@ -8,6 +8,7 @@
 .pytest_cache
 bin
 build
+deploy
 staticfiles
 docs
 fuzz
