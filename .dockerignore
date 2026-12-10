@@ -10,4 +10,5 @@ bin
 build
 staticfiles
 docs
+fuzz
 tests
