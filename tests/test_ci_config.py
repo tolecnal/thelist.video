@@ -278,6 +278,9 @@ def test_production_deploy_job_script_and_runbook() -> None:
     assert "--wait" in src
     assert "compose.override.yaml" in src
     assert "/readyz" in src
+    # GitLab UI file variables strip the trailing newline; OpenSSH requires LF + trailing newline.
+    assert "tr -d '\\r'" in src
+    assert "printf '\\n' >> \"$KEY_FILE\"" in src
 
     doc = (ROOT / "docs" / "ops" / "production.md").read_text(encoding="utf-8")
     for required in (

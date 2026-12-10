@@ -69,18 +69,22 @@ cleanup() {
 trap cleanup EXIT
 
 umask 077
+# GitLab's web UI strips the trailing newline (and may insert CRLF) on pasted File
+# variables; OpenSSH requires LF endings and a trailing newline on private keys.
 if [ -f "$DEPLOY_SSH_KEY" ]; then
-  cp "$DEPLOY_SSH_KEY" "$KEY_FILE"
+  tr -d '\r' < "$DEPLOY_SSH_KEY" > "$KEY_FILE"
 else
-  printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_FILE"
+  printf '%s' "$DEPLOY_SSH_KEY" | tr -d '\r' > "$KEY_FILE"
 fi
+printf '\n' >> "$KEY_FILE"
 chmod 600 "$KEY_FILE"
 
 if [ -f "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
-  cp "$DEPLOY_SSH_KNOWN_HOSTS" "$KNOWN_HOSTS"
+  tr -d '\r' < "$DEPLOY_SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS"
 else
-  printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$KNOWN_HOSTS"
+  printf '%s' "$DEPLOY_SSH_KNOWN_HOSTS" | tr -d '\r' > "$KNOWN_HOSTS"
 fi
+printf '\n' >> "$KNOWN_HOSTS"
 chmod 600 "$KNOWN_HOSTS"
 
 run_ssh() {

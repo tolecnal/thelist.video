@@ -73,8 +73,7 @@ Generate fresh production secrets (never reuse dev keys):
 openssl rand -hex 48
 
 # FIELD_ENCRYPTION_KEYS (Fernet key — store an offline copy in your password manager!)
-docker run --rm python:3.15-alpine3.24 sh -c \
-  'pip install -q cryptography && python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+openssl rand 32 | base64 | tr '+/' '-_'
 
 # Database & Valkey passwords (run three times: POSTGRES_PASSWORD, APP_DB_PASSWORD, VALKEY_PASSWORD)
 openssl rand -hex 24
