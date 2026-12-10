@@ -83,7 +83,7 @@ yamllint:
   before_script: []
   script:
     - pip install --quiet --root-user-action=ignore yamllint==1.38.0
-    - yamllint .gitlab-ci.yml .pre-commit-config.yaml compose.yaml compose.dev.yaml
+    - yamllint .gitlab-ci.yml .pre-commit-config.yaml compose.yaml compose.dev.yaml .github
 
 # ---------- typecheck
 mypy:

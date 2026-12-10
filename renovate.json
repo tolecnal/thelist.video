@@ -11,7 +11,7 @@
     },
     {
       "description": "Group CI and pre-commit tool updates",
-      "matchManagers": ["gitlabci", "pre-commit"],
+      "matchManagers": ["gitlabci", "github-actions", "pre-commit"],
       "groupName": "ci tooling"
     },
     {
@@ -56,7 +56,7 @@
     {
       "customType": "regex",
       "description": "restic version the CI backup self-test installs (same as the backup image)",
-      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/", "/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": ["RESTIC_VERSION: \"(?<currentValue>[^\"]+)\""],
       "depNameTemplate": "restic/restic",
       "datasourceTemplate": "github-releases",
@@ -64,8 +64,8 @@
     },
     {
       "customType": "regex",
-      "description": "uv version in GitLab CI (kept in step with docker/Dockerfile)",
-      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "description": "uv version in GitLab & GitHub CI (kept in step with docker/Dockerfile)",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/", "/^\\.github/workflows/(ci|security)\\.yml$/"],
       "matchStrings": ["UV_VERSION: \"(?<currentValue>[^\"]+)\""],
       "depNameTemplate": "astral-sh/uv",
       "datasourceTemplate": "github-releases"

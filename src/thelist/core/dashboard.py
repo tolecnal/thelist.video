@@ -217,7 +217,8 @@ def _charts(kind: str, range_key: str) -> list[dict[str, Any]]:
 
     def chart(title: str, name: str, values: list[float], unit: str = "") -> dict[str, Any]:
         svg = line_chart_svg({name: list(zip(t, values, strict=True))}, unit=unit, title=title)
-        return {"title": title, "svg": mark_safe(svg)}  # noqa: S308 - built and escaped by charts
+        # Built and XML-escaped by charts.line_chart_svg.
+        return {"title": title, "svg": mark_safe(svg)}  # noqa: S308  # nosec B308 B703
 
     out = [
         chart("Requests per minute", "per minute", [b["count"] / minutes for b in buckets]),
