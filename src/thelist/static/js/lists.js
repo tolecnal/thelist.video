@@ -212,10 +212,8 @@ document.addEventListener("alpine:init", () => {
       this.copied = false;
       this.syncTrayHighlights();
       this.syncPreview();
-      if (btn) btn.focus();
-      const pos = Array.from(this.$refs.tray.children).indexOf(li) + 1;
-      if (typeof this.announce === "function" && pos > 0) {
-        this.announce(`Moved to slot ${pos}`);
+      if (typeof this.announce === "function") {
+        this.announce("Reset to list order");
       }
     },
     nudgeItem(event) {
@@ -285,8 +283,7 @@ document.addEventListener("alpine:init", () => {
       this.copied = false;
       this.syncTrayHighlights();
       this.syncPreview();
-      if (btn) btn.focus();
-      const pos = Array.from(this.$refs.tray.children).indexOf(li) + 1;
+      const pos = Array.from(this.$refs.tray.children).indexOf(source) + 1;
       if (typeof this.announce === "function" && pos > 0) {
         this.announce(`Moved to slot ${pos}`);
       }

@@ -13,7 +13,7 @@
             {% translate "Total runtime:" %}
             <strong class="font-bold tabular-nums text-zinc-900 dark:text-white">{{ list_summary.total_runtime_label }}</strong>
             {% if list_summary.missing_runtime_count %}
-              <span class="text-zinc-400 dark:text-zinc-500">({% blocktranslate with known=list_summary.runtime_count total=list_summary.count %}{{ known }}/{{ total }} known{% endblocktranslate %})</span>
+              <span class="text-zinc-500 dark:text-zinc-400">({% blocktranslate with known=list_summary.runtime_count total=list_summary.count %}{{ known }}/{{ total }} known{% endblocktranslate %})</span>
             {% endif %}
           </span>
         {% endif %}

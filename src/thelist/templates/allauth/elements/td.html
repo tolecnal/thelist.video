@@ -1,0 +1,8 @@
+{% load allauth %}
+<td class="px-3.5 py-2.5 align-middle{% if attrs.align == 'right' %} text-right{% endif %}">
+  {% if attrs.align == 'right' %}
+    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">{% slot %}{% endslot %}</div>
+  {% else %}
+    {% slot %}{% endslot %}
+  {% endif %}
+</td>

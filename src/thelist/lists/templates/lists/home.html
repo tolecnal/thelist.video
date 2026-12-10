@@ -10,9 +10,9 @@
             <span class="h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden="true"></span>
             {% translate "Curated film lists" %}
           </p>
-          <p class="text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
+          <h1 class="text-3xl font-extrabold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
             {% translate "Curate the films worth remembering." %}
-          </p>
+          </h1>
           <p class="text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
             {% translate "Build ranked favourites, midnight marathons, and seasonal watchlists powered by TMDB—keep them private, share by secret link, or publish for everyone." %}
           </p>
@@ -85,7 +85,7 @@
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div class="space-y-1">
           <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">{% translate "Community showcase" %}</p>
-          <h1 id="recent-heading" class="text-2xl font-bold tracking-tight sm:text-3xl">{% translate "Recently updated lists" %}</h1>
+          <h2 id="recent-heading" class="text-2xl font-bold tracking-tight sm:text-3xl">{% translate "Recently updated lists" %}</h2>
         </div>
         <a href="{% url 'lists:browse' %}" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 py-1.5 text-sm font-semibold text-zinc-700 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-brand-400/50 dark:hover:text-brand-300">
           {% translate "Browse all lists" %} →

@@ -118,7 +118,7 @@
                     hx-target="#list-view"
                     hx-swap="outerHTML"
                     hx-push-url="true"
-                    class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-brand-500 focus:outline-none dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
+                    class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
               <option value="">{% translate "All genres" %}</option>
               {% for g in list_genres %}
                 <option value="{{ g }}"{% if g == filter_genre %} selected{% endif %}>{{ g }}</option>

@@ -5,7 +5,7 @@
       {% if reorderable %}
         <span class="drag-handle cursor-grab select-none rounded px-1.5 py-0.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>
       {% endif %}
-      <span class="w-7 text-center font-mono text-sm font-bold tabular-nums text-zinc-400 dark:text-zinc-600" aria-hidden="true">
+      <span class="w-7 text-center font-mono text-sm font-bold tabular-nums text-zinc-500 dark:text-zinc-400" aria-hidden="true">
         {{ item.rank|default:forloop.counter|stringformat:"02d" }}
       </span>
     </div>

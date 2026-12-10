@@ -1,7 +1,7 @@
 {% load i18n posters movie_scores %}
 {# One table-view row; show_scores comes from the including template. #}
 <tr id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="transition hover:bg-zinc-50/90 dark:hover:bg-white/[0.03]">
-  <td class="whitespace-nowrap py-2.5 pl-4 pr-2 font-mono text-xs font-semibold tabular-nums text-zinc-400 dark:text-zinc-500">
+  <td class="whitespace-nowrap py-2.5 pl-4 pr-2 font-mono text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
     <span class="inline-flex items-center gap-1.5">
       {% if reorderable %}
         <span class="drag-handle cursor-grab select-none rounded px-1 py-0.5 text-zinc-400 transition hover:bg-zinc-200/70 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>

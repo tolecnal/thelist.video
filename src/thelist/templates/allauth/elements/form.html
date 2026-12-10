@@ -1,10 +1,10 @@
 {% load allauth %}
-<form method="{{ attrs.method }}" {% if attrs.action %}action="{{ attrs.action }}"{% endif %} class="space-y-4">
+<form method="{{ attrs.method }}"{% if attrs.id %} id="{{ attrs.id }}"{% endif %}{% if attrs.action %} action="{{ attrs.action }}"{% endif %} class="space-y-4">
   {% if attrs.form.non_field_errors %}
     <div role="alert" class="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800 dark:border-red-500/40 dark:bg-red-950/60 dark:text-red-200">
       {% for error in attrs.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
   {% slot body %}{% endslot %}
-  <div class="space-y-2.5 pt-1">{% slot actions %}{% endslot %}</div>
+  {% if slots.actions %}<div class="space-y-2.5 pt-1">{% slot actions %}{% endslot %}</div>{% endif %}
 </form>

@@ -1,5 +1,6 @@
 {% extends "allauth/layouts/base.html" %}
 {% load i18n %}
+{% block container_width %}max-w-2xl{% endblock container_width %}
 {% block body %}
   <p class="text-sm"><a class="inline-flex items-center gap-1.5 font-semibold text-brand-600 transition hover:underline dark:text-brand-400" href="{% url 'accounts:settings' %}">← {% translate "Account settings" %}</a></p>
   <div class="space-y-5">

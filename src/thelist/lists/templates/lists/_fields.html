@@ -4,19 +4,19 @@
 {% endif %}
 <div class="space-y-1.5">
   <label for="{{ form.title.id_for_label }}" class="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">{% translate "Title" %}</label>
-  <input type="text" name="title" id="{{ form.title.id_for_label }}" value="{{ form.title.value|default:'' }}" maxlength="120" required class="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
-  {% for e in form.title.errors %}<p class="text-sm text-red-600 dark:text-red-400">{{ e }}</p>{% endfor %}
+  <input type="text" name="title" id="{{ form.title.id_for_label }}" value="{{ form.title.value|default:'' }}" maxlength="120" required{% if form.title.errors %} aria-invalid="true" aria-describedby="{{ form.title.id_for_label }}-error"{% endif %} class="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
+  {% if form.title.errors %}<div id="{{ form.title.id_for_label }}-error" class="space-y-0.5 text-sm text-red-600 dark:text-red-400">{% for e in form.title.errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
 </div>
 <div class="space-y-1.5">
   <label for="{{ form.description.id_for_label }}" class="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">{% translate "Description" %}</label>
-  <textarea name="description" id="{{ form.description.id_for_label }}" rows="3" maxlength="2000" class="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">{{ form.description.value|default:'' }}</textarea>
-  {% for e in form.description.errors %}<p class="text-sm text-red-600 dark:text-red-400">{{ e }}</p>{% endfor %}
+  <textarea name="description" id="{{ form.description.id_for_label }}" rows="3" maxlength="2000"{% if form.description.errors %} aria-invalid="true" aria-describedby="{{ form.description.id_for_label }}-error"{% endif %} class="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">{{ form.description.value|default:'' }}</textarea>
+  {% if form.description.errors %}<div id="{{ form.description.id_for_label }}-error" class="space-y-0.5 text-sm text-red-600 dark:text-red-400">{% for e in form.description.errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
 </div>
 <fieldset class="space-y-2.5">
   <legend class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{% translate "Who can see it" %}</legend>
   <div class="grid gap-2 sm:grid-cols-3">
     {% for radio in form.visibility %}
-      <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3.5 py-2.5 text-sm font-medium transition hover:border-brand-500/50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/10 has-[:checked]:text-brand-700 dark:border-white/10 dark:bg-white/[0.03] dark:has-[:checked]:text-brand-300">
+      <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3.5 py-2.5 text-sm font-medium transition hover:border-brand-500/50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/10 has-[:checked]:text-brand-700 dark:border-white/10 dark:bg-white/[0.03] dark:has-[:checked]:text-brand-300 [&_input]:accent-brand-600">
         {{ radio.tag }}
         <span>{{ radio.choice_label }}</span>
       </label>
@@ -27,7 +27,7 @@
   <legend class="text-sm font-semibold text-zinc-800 dark:text-zinc-200">{% translate "Header & share card accent" %}</legend>
   <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
     {% for radio in form.accent %}
-      <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-xs font-semibold transition hover:border-brand-500/50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/10 has-[:checked]:text-brand-700 dark:border-white/10 dark:bg-white/[0.03] dark:has-[:checked]:text-brand-300">
+      <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-50/80 px-3 py-2 text-xs font-semibold transition hover:border-brand-500/50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-500/10 has-[:checked]:text-brand-700 dark:border-white/10 dark:bg-white/[0.03] dark:has-[:checked]:text-brand-300 [&_input]:accent-brand-600">
         {{ radio.tag }}
         <span>{{ radio.choice_label }}</span>
       </label>

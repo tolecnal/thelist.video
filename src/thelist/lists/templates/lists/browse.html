@@ -22,7 +22,7 @@
           <label for="browse-genre" class="sr-only">{% translate "Filter by genre" %}</label>
           <select id="browse-genre"
                   name="genre"
-                  class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 focus:border-brand-500 focus:outline-none dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
+                  class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
             <option value="">{% translate "All genres" %}</option>
             {% for g in genres %}
               <option value="{{ g }}"{% if g == genre %} selected{% endif %}>{{ g }}</option>
@@ -32,13 +32,13 @@
           <label for="browse-sort" class="sr-only">{% translate "Sort lists" %}</label>
           <select id="browse-sort"
                   name="sort"
-                  class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 focus:border-brand-500 focus:outline-none dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
+                  class="cursor-pointer rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100">
             {% for key, label in sort_options %}
               <option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
 
-          <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-brand-500">
+          <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">
             {% translate "Search" %}
           </button>
 

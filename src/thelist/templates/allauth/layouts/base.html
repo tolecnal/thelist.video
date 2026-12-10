@@ -3,7 +3,7 @@
 {% block title %}{% block head_title %}{% endblock head_title %} · thelist.video{% endblock title %}
 {% block meta %}{% block extra_head %}{% endblock extra_head %}{% endblock meta %}
 {% block main %}
-  <div class="mx-auto max-w-md space-y-6">
+  <div class="mx-auto {% block container_width %}max-w-md{% endblock container_width %} space-y-6">
     {% if messages %}
       <ul class="space-y-2">
         {% for message in messages %}

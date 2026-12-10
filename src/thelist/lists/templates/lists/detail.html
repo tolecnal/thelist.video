@@ -27,12 +27,13 @@
       </ul>
     {% endif %}
 
-    <header class="cinema-hero{% if list.accent and list.accent != 'rose' %} cinema-hero-{{ list.accent }}{% endif %} relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/85 p-6 shadow-sm backdrop-blur-md sm:p-8 dark:border-white/[0.08] dark:bg-zinc-900/65">
+    <header class="cinema-hero{% if list.accent and list.accent != 'rose' %} cinema-hero-{{ list.accent }}{% endif %} relative rounded-3xl border border-zinc-200/80 bg-white/85 p-6 shadow-sm backdrop-blur-md sm:p-8 dark:border-white/[0.08] dark:bg-zinc-900/65">
       {% if cover_backdrop_url %}
-        <img src="{{ cover_backdrop_url }}"
-             alt=""
-             aria-hidden="true"
-             class="hero-cover-backdrop pointer-events-none absolute inset-0 h-full w-full object-cover">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl" aria-hidden="true">
+          <img src="{{ cover_backdrop_url }}"
+               alt=""
+               class="hero-cover-backdrop h-full w-full object-cover">
+        </div>
       {% endif %}
       <div class="relative z-10 flex flex-wrap items-start justify-between gap-4">
         <div class="space-y-3">

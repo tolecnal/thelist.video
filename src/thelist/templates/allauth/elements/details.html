@@ -1,0 +1,5 @@
+{% load allauth %}
+<details{% if attrs.open %} open{% endif %} class="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
+  <summary class="cursor-pointer text-sm font-semibold text-zinc-700 transition hover:text-brand-600 dark:text-zinc-200 dark:hover:text-brand-400">{% slot summary %}{% endslot %}</summary>
+  <div class="mt-4 space-y-3">{% slot body %}{% endslot %}</div>
+</details>

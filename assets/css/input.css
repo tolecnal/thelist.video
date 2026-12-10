@@ -190,8 +190,14 @@ dialog.poster-dialog::backdrop {
   color: var(--color-brand-400);
 }
 
-/* Add-to-list menus: Safari ignores list-style on <summary> and needs its own marker hidden. */
+/* Safari ignores list-style on <summary> and needs its own disclosure marker hidden. */
+summary.list-none::-webkit-details-marker,
 details[data-menu] > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Collapse allauth hidden-only helper forms (#resend, #logout-from-stage) so space-y-* does not add blank gaps. */
+form:has(> input[type="hidden"]):not(:has(:not(input[type="hidden"]))) {
   display: none;
 }
 

@@ -4,7 +4,7 @@
     {% if reorderable %}
       <span class="drag-handle cursor-grab select-none rounded px-1 py-0.5 text-xs text-zinc-400 transition hover:bg-zinc-200/70 hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-white/10 dark:hover:text-zinc-200" aria-hidden="true" title="{% translate 'Drag to reorder' %}">⠿</span>
     {% endif %}
-    <span class="w-6 text-right font-mono text-xs font-semibold tabular-nums text-zinc-400 dark:text-zinc-600" aria-hidden="true">
+    <span class="w-6 text-right font-mono text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400" aria-hidden="true">
       {{ item.rank|default:forloop.counter|stringformat:"02d" }}
     </span>
   </div>
@@ -17,10 +17,10 @@
       <span class="shrink-0 font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ item.movie.release_date.year }}</span>
     {% endif %}
     {% if item.runtime_label %}
-      <span class="hidden shrink-0 text-xs tabular-nums text-zinc-400 sm:inline dark:text-zinc-500">· {{ item.runtime_label }}</span>
+      <span class="hidden shrink-0 text-xs tabular-nums text-zinc-500 sm:inline dark:text-zinc-400">· {{ item.runtime_label }}</span>
     {% endif %}
     {% if item.movie.genres %}
-      <span class="hidden shrink-0 text-xs text-zinc-400 md:inline dark:text-zinc-500">· {{ item.movie.genres|slice:":2"|join:", " }}</span>
+      <span class="hidden shrink-0 text-xs text-zinc-500 md:inline dark:text-zinc-400">· {{ item.movie.genres|slice:":2"|join:", " }}</span>
     {% endif %}
     {% if item.note %}
       <span class="hidden max-w-xs truncate text-xs italic text-zinc-500 lg:inline dark:text-zinc-400" title="{{ item.note }}">— {{ item.note }}</span>

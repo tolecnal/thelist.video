@@ -28,14 +28,18 @@
       <div class="flex-1 border-t border-zinc-200 dark:border-white/10"></div>
     </div>
   {% endif %}
-  {% if PASSKEY_LOGIN_ENABLED %}
-    {% element button type="submit" form="mfa_login" id="passkey_login" tags="prominent,login,secondary" %}
-      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8.5" cy="11.5" r="4.5"/><path d="M13 11.5h8m-3 0v3m-3-3v2"/></svg>
-      {% translate "Sign in with a passkey" %}
-    {% endelement %}
-  {% endif %}
-  {% if SOCIALACCOUNT_ENABLED %}
-    {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
+  {% if PASSKEY_LOGIN_ENABLED or SOCIALACCOUNT_ENABLED and configured_providers %}
+    <div class="space-y-2.5">
+      {% if PASSKEY_LOGIN_ENABLED %}
+        {% element button type="submit" form="mfa_login" id="passkey_login" tags="prominent,login,secondary" %}
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8.5" cy="11.5" r="4.5"/><path d="M13 11.5h8m-3 0v3m-3-3v2"/></svg>
+          {% translate "Sign in with a passkey" %}
+        {% endelement %}
+      {% endif %}
+      {% if SOCIALACCOUNT_ENABLED %}
+        {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
+      {% endif %}
+    </div>
   {% endif %}
   <p class="text-center text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
     {% url 'account_signup' as signup_url %}

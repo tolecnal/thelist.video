@@ -1,21 +1,21 @@
 {% if ready %}
   <picture>
     {% for s in sources %}<source type="{{ s.type }}" srcset="{{ s.srcset }}" sizes="{{ sizes }}">{% endfor %}
-    <img src="{{ src }}" srcset="{{ srcset }}" sizes="{{ sizes }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" loading="lazy" decoding="async" class="h-auto rounded bg-zinc-200 dark:bg-zinc-800">
+    <img src="{{ src }}" srcset="{{ srcset }}" sizes="{{ sizes }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" loading="lazy" decoding="async" class="block h-auto w-full rounded bg-zinc-200 dark:bg-zinc-800">
   </picture>
 {% elif thumb %}
-  <img src="{{ thumb }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" loading="lazy" decoding="async" class="h-auto shrink-0 rounded bg-zinc-200 dark:bg-zinc-800">
+  <img src="{{ thumb }}" width="{{ width }}" height="{{ height }}" alt="{{ alt }}" loading="lazy" decoding="async" class="block h-auto w-full shrink-0 rounded bg-zinc-200 dark:bg-zinc-800">
 {% else %}
   {# Sized by attributes, not style=: the CSP forbids inline styles. #}
   {% if poll_url %}
     <span class="contents" hx-get="{{ poll_url }}" hx-trigger="load delay:{{ poll_delay|default:'3s' }}" hx-swap="outerHTML">
-      <svg width="{{ width }}" height="{{ height }}" viewBox="0 0 40 60" data-loading-poster="1" class="poster-loading aspect-[2/3] h-auto max-w-full shrink-0 rounded text-brand-500/80 dark:text-brand-400/80" role="img" aria-label="{{ alt|default:'Loading poster' }}">
+      <svg width="{{ width }}" height="{{ height }}" viewBox="0 0 40 60" data-loading-poster="1" class="poster-loading block aspect-[2/3] h-auto w-full shrink-0 rounded text-brand-500/80 dark:text-brand-400/80" role="img" aria-label="{{ alt|default:'Loading poster' }}">
         <circle cx="20" cy="30" r="7" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="2.5"/>
         <path class="poster-spinner" d="M20 23a7 7 0 0 1 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
       </svg>
     </span>
   {% else %}
-    <svg width="{{ width }}" height="{{ height }}" viewBox="0 0 40 60" class="aspect-[2/3] h-auto max-w-full shrink-0 rounded bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600" role="img" aria-label="{{ alt }}">
+    <svg width="{{ width }}" height="{{ height }}" viewBox="0 0 40 60" class="block aspect-[2/3] h-auto w-full shrink-0 rounded bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600" role="img" aria-label="{{ alt }}">
       <rect x="10" y="19" width="20" height="22" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
       <path d="M14 19v22M26 19v22M10 25h4M10 35h4M26 25h4M26 35h4" fill="none" stroke="currentColor" stroke-width="1.5"/>
     </svg>

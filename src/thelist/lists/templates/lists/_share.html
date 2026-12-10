@@ -3,6 +3,6 @@
   <label for="share-url" class="block text-xs font-semibold uppercase tracking-wider text-amber-900 dark:text-amber-300">{% translate "Anyone with this link can see the list" %}</label>
   <div class="flex gap-2">
     <input id="share-url" x-ref="url" readonly value="{{ request.scheme }}://{{ request.get_host }}{{ list.share_url }}" class="min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 font-mono text-xs text-zinc-800 dark:border-white/15 dark:bg-zinc-950/80 dark:text-zinc-200">
-    <button type="button" x-on:click="copy" class="btn-glow cursor-pointer shrink-0 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-500"><span x-text="label">{% translate "Copy link" %}</span></button>
+    <button type="button" x-on:click="copy" class="btn-glow cursor-pointer shrink-0 rounded-full bg-brand-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-500"><span x-text="label">{% translate "Copy link" %}</span></button>
   </div>
 </section>

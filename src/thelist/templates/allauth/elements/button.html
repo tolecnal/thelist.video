@@ -6,7 +6,7 @@
 {% if attrs.name %}name="{{ attrs.name }}"{% endif %}
 {% if attrs.value %}value="{{ attrs.value }}"{% endif %}
 {% if attrs.type %}type="{{ attrs.type }}"{% endif %}
-class="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition {% if 'secondary' in attrs.tags or 'link' in attrs.tags %}border border-zinc-300 bg-white text-zinc-800 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300{% elif 'danger' in attrs.tags %}bg-red-600 text-white hover:bg-red-500{% else %}btn-glow bg-brand-600 text-white hover:bg-brand-500{% endif %}"
+class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-semibold transition {% if 'tool' in attrs.tags %}px-3 py-1.5 text-xs{% else %}w-full px-5 py-2.5 text-sm{% endif %} {% if 'danger' in attrs.tags %}bg-red-600 text-white hover:bg-red-500{% elif 'secondary' in attrs.tags or 'outline' in attrs.tags or 'cancel' in attrs.tags or 'link' in attrs.tags %}border border-zinc-300 bg-white text-zinc-800 hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-100 dark:hover:border-brand-400/50 dark:hover:text-brand-300{% else %}btn-glow bg-brand-600 text-white hover:bg-brand-500{% endif %}"
 >
 {% slot %}
 {% endslot %}

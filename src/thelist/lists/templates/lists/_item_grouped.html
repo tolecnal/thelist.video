@@ -1,6 +1,6 @@
 {% load i18n posters %}
 <li id="item-{{ item.pk }}" data-item="{{ item.pk }}" data-tmdb-id="{{ item.movie.tmdb_id }}" data-title="{{ item.movie.title }}" data-url="{{ item.movie.get_absolute_url }}" data-watched="{% if active_session and item.watch_entry %}1{% else %}0{% endif %}" class="group flex items-start gap-3.5 rounded-2xl border border-zinc-200/85 bg-white/90 p-3 shadow-xs transition hover:border-brand-500/35 sm:gap-4 sm:p-3.5 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:hover:border-brand-500/40">
-  <span class="hidden w-6 shrink-0 pt-2 text-right font-mono text-xs font-bold tabular-nums text-zinc-400 sm:inline-block dark:text-zinc-600" aria-hidden="true">
+  <span class="hidden w-6 shrink-0 pt-2 text-right font-mono text-xs font-bold tabular-nums text-zinc-500 sm:inline-block dark:text-zinc-400" aria-hidden="true">
     {{ item.rank|stringformat:"02d" }}
   </span>
   <a href="{{ item.movie.get_absolute_url }}" class="w-12 shrink-0 overflow-hidden rounded-lg shadow-xs ring-1 ring-black/10 transition group-hover:scale-[1.02] sm:w-14 dark:ring-white/10">

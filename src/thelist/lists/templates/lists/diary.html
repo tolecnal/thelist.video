@@ -140,7 +140,7 @@
     {% if not dated_entries and not undated_entries %}
       <div class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 p-12 text-center dark:border-zinc-800 dark:bg-zinc-900/30">
         <p class="text-sm font-medium text-zinc-600 dark:text-zinc-400">{% translate "You haven't checked off any movies yet." %}</p>
-        <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-500">{% translate "Open any movie list and start a watch checklist to build your diary." %}</p>
+        <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{% translate "Open any movie list and start a watch checklist to build your diary." %}</p>
         <p class="mt-4">
           <a href="{% url 'lists:browse' %}" class="btn-glow inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Browse lists" %}</a>
         </p>
