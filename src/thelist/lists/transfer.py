@@ -42,7 +42,6 @@ IMPORT_STALE_AFTER = timedelta(hours=1)
 STALE_IMPORT_ERROR = "The import stopped before it finished. Please try again."
 _IMDB_RE = re.compile(r"\b(tt[0-9]{6,10})\b", re.IGNORECASE)
 _TMDB_PREFIX_RE = re.compile(r"^(?:tmdb[:\s#]+)?([0-9]{1,9})$", re.IGNORECASE)
-_TITLE_YEAR_RE = re.compile(r"^(.+?)\s*\((\d{4})\)\s*$")
 _FORMULA_CHARS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
@@ -197,6 +196,19 @@ def _parse_csv_text(text: str) -> list[dict[str, Any]] | None:
     return entries
 
 
+def _split_title_year(line: str) -> tuple[str, int | None] | None:
+    """Parse ``Title (YYYY)`` in O(1) without polynomial regex backtracking."""
+    if len(line) < 7 or not line.endswith(")") or line[-6] != "(":
+        return None
+    year_str = line[-5:-1]
+    if not (year_str.isascii() and year_str.isdigit()):
+        return None
+    title = line[:-6].strip()
+    if not title:
+        return None
+    return title[:200], _parse_year(year_str)
+
+
 def _parse_lines_text(text: str) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     for raw_line in text.replace("\x00", "").splitlines():
@@ -213,10 +225,10 @@ def _parse_lines_text(text: str) -> list[dict[str, Any]]:
         if m_tmdb and int(m_tmdb.group(1)) > 0:
             entries.append({"tmdb_id": int(m_tmdb.group(1))})
             continue
-        m_ty = _TITLE_YEAR_RE.match(line)
-        if m_ty:
-            yr = _parse_year(m_ty.group(2))
-            entries.append({"title": m_ty.group(1).strip()[:200], **({"year": yr} if yr else {})})
+        title_year = _split_title_year(line)
+        if title_year is not None:
+            title, yr = title_year
+            entries.append({"title": title, **({"year": yr} if yr else {})})
             continue
         entries.append({"title": line[:200]})
     return entries

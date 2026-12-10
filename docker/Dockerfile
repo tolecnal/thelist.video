@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: compile Tailwind CSS with the standalone CLI (no Node in the final image)
-FROM debian:trixie-slim AS css
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS css
 ARG TAILWIND_VERSION=4.3.5
 # From the release's sha256sums.txt; update together with TAILWIND_VERSION.
 ARG TAILWIND_SHA256_X64=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc
@@ -24,8 +24,8 @@ COPY src ./src
 RUN tailwindcss -i assets/css/input.css -o /out/app.css --minify
 
 # ---- Stage 2: install dependencies and the app into a virtualenv, collect static files
-FROM python:3.15-alpine3.24 AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv
+FROM python:3.15-alpine3.24@sha256:6d811cca8d599894dd62ad7aec7e6884e46aeaf75e8d0204ca80f54f2742905a AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=0 \
@@ -51,7 +51,7 @@ RUN SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build ALLOWED_
     STATIC_ROOT=/app/staticfiles /app/.venv/bin/python manage.py collectstatic --noinput
 
 # ---- Stage 3: runtime
-FROM python:3.15-alpine3.24 AS runtime
+FROM python:3.15-alpine3.24@sha256:6d811cca8d599894dd62ad7aec7e6884e46aeaf75e8d0204ca80f54f2742905a AS runtime
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

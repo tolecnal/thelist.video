@@ -23,11 +23,11 @@ SECRET_HEADERS = {
 }
 # /u/<token>/ links grant access to unlisted lists: never send the token (raw or %2F-encoded).
 SHARE_TOKEN = re.compile(r"(?:/|%2f)u(?:/|%2f)(?:(?!%2f|[/?#&\s\"'=]).)+", re.IGNORECASE)
-# Password reset key URLs grant a password reset: redact the token segment.
+# Password reset key URLs grant a password reset: redact the token (preserving static paths).
+_RESET_KEY_SAFE_SEGMENTS = frozenset({"set-password", "done"})
 PASSWORD_RESET_KEY = re.compile(
     r"((?:/|%2f)accounts(?:/|%2f)password(?:/|%2f)reset(?:/|%2f)key(?:/|%2f))"
-    r"(?!set-password(?:/|%2f|$|\s)|done(?:/|%2f|$|\s))"
-    r"(?:(?!%2f|[/?#&\s\"'=]).)+",
+    r"((?:(?!%2f|[/?#&\s\"'=]).)+)",
     re.IGNORECASE,
 )
 # API keys passed as query parameters (MDBList's ``apikey``).
@@ -36,11 +36,17 @@ API_KEY_PARAM = re.compile(r"(apikey=)[^&\s\"'#]+", re.IGNORECASE)
 RATE_LIMIT_IP = re.compile(r"(:ip:)[^\s'\"}\]]+")
 
 
+def _replace_reset_key(match: re.Match[str]) -> str:
+    if match.group(2).lower() in _RESET_KEY_SAFE_SEGMENTS:
+        return match.group(0)
+    return f"{match.group(1)}[Filtered]"
+
+
 def _redact(value: Any) -> Any:
     if not isinstance(value, str):
         return value
     cleaned = SHARE_TOKEN.sub("/u/[Filtered]", value)
-    cleaned = PASSWORD_RESET_KEY.sub(r"\1[Filtered]", cleaned)
+    cleaned = PASSWORD_RESET_KEY.sub(_replace_reset_key, cleaned)
     cleaned = API_KEY_PARAM.sub(r"\1[Filtered]", cleaned)
     return RATE_LIMIT_IP.sub(r"\1[Filtered]", cleaned)
 

@@ -1,0 +1,8 @@
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - docker/backup/Dockerfile
+    statement: >-
+      BusyBox crond starts with minimal capabilities (CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID)
+      to write /etc/crontabs/root and restore non-root media files, then drops to the unprivileged
+      `backup` user (uid 10002) via `su` for every scheduled backup run.

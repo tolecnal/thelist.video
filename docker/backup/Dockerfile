@@ -1,5 +1,5 @@
 # Nightly encrypted backups: pg_dump (matching the server's major version) and restic.
-FROM postgres:19-alpine
+FROM postgres:19-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
 
 # restic from the upstream release, not Alpine's package: Alpine builds it with an older
 # Go whose standard library Trivy flags.
@@ -33,5 +33,7 @@ COPY --chmod=0644 dburl.sh /usr/local/bin/
 ENV BACKUP_CRON="30 2 * * *" \
     MEDIA_DIR=/data/media
 
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+  CMD ["pgrep", "-x", "crond"]
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["crond"]

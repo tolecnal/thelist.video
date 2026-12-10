@@ -97,3 +97,56 @@ def test_dependabot_covers_actions_uv_and_docker() -> None:
     assert dep["version"] == 2
     ecosystems = {u["package-ecosystem"] for u in dep["updates"]}
     assert {"github-actions", "uv", "docker"} <= ecosystems
+
+
+def test_security_policy_trivy_and_dockerfile_pinning() -> None:
+    assert (ROOT / "SECURITY.md").is_file()
+    trivy_ignore = yaml.safe_load((ROOT / ".trivyignore.yaml").read_text())
+    ids = {entry["id"] for entry in trivy_ignore.get("misconfigurations", [])}
+    assert ids == {"DS-0002"}
+    for entry in trivy_ignore["misconfigurations"]:
+        assert entry["paths"] == ["docker/backup/Dockerfile"]
+
+    for rel in ("docker/Dockerfile", "docker/backup/Dockerfile"):
+        text = (ROOT / rel).read_text()
+        from_lines = [line.strip() for line in text.splitlines() if line.startswith("FROM ")]
+        assert from_lines
+        for line in from_lines:
+            assert re.search(r"@sha256:[0-9a-f]{64}\b", line), f"{rel}: unpinned {line}"
+    assert "HEALTHCHECK" in (ROOT / "docker/backup/Dockerfile").read_text()
+
+    sec_raw = (WORKFLOWS_DIR / "security.yml").read_text()
+    assert "hashFiles('trivy-app.sarif') != ''" in sec_raw
+    assert "hashFiles('trivy-backup.sarif') != ''" in sec_raw
+
+
+def test_codeql_fixes_no_redos_and_clean_reset_key_regex() -> None:
+    import time
+
+    from thelist.core import errors
+    from thelist.lists.transfer import parse_import_payload
+
+    # ReDoS regression: 100 KB of spaces + non-matching suffix must finish instantaneously.
+    t0 = time.monotonic()
+    adversarial = "a" + (" " * 100_000) + "(1999)x"
+    entries = parse_import_payload(lines_text=adversarial)
+    assert time.monotonic() - t0 < 0.2
+    assert len(entries) == 1
+    assert parse_import_payload(lines_text="The Matrix (1999)\nDie Hard   (1988)  \n") == [
+        {"title": "The Matrix", "year": 1999},
+        {"title": "Die Hard", "year": 1988},
+    ]
+
+    # Reset-key regex must not use '$' inside a lookahead and still preserve static endpoints.
+    assert "$" not in errors.PASSWORD_RESET_KEY.pattern
+    assert (
+        errors._redact("/accounts/password/reset/key/done") == "/accounts/password/reset/key/done"
+    )
+    assert (
+        errors._redact("/accounts/password/reset/key/set-password/")
+        == "/accounts/password/reset/key/set-password/"
+    )
+    assert (
+        errors._redact("/accounts/password/reset/key/1a-secret-token/")
+        == "/accounts/password/reset/key/[Filtered]/"
+    )
