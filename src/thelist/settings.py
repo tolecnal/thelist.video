@@ -224,8 +224,6 @@ MAIL_PROVIDER_NAME = env.str("MAIL_PROVIDER_NAME", default="SMTP server")
 # Its privacy policy, linked from the About page (https only; blank shows the name alone).
 MAIL_PROVIDER_URL = env.str("MAIL_PROVIDER_URL", default="")
 
-AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = []
-
 LANGUAGE_CODE = "en"
 # English only for now. The Docker image strips other Django translations; add them back
 # there before adding a language here.
@@ -262,34 +260,48 @@ ADMIN_EMAILS: list[str] = [
     e.strip().lower() for e in env.list("ADMIN_EMAILS", default=[]) if e.strip()
 ]
 
-# Authentication (spec §8): Google, GitHub and passkeys. No passwords anywhere.
+# Authentication: email + password, passkeys, Google, and GitHub.
+# Argon2id hashes new passwords; PBKDF2 stays as a fallback verifier.
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+AUTH_PASSWORD_VALIDATORS: list[dict[str, Any]] = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"  # or ?next=, the page the user came from
 ACCOUNT_ADAPTER = "thelist.accounts.adapters.AccountAdapter"
 ACCOUNT_SIGNUP_FORM_CLASS = "thelist.accounts.forms.ConsentSignupForm"
 # Version of the privacy policy and terms; bumping it makes everyone accept again.
-POLICY_VERSION = "2026-12-08.2"
+POLICY_VERSION = "2026-12-10.1"
 SITE_URL = env.str("SITE_URL", default="https://thelist.video")
 LEGAL_CONTACT_EMAIL = env.str("LEGAL_CONTACT_EMAIL", default="privacy@thelist.video")
 ACCOUNT_LOGIN_METHODS = {"email"}
-ACCOUNT_SIGNUP_FIELDS = ["email*"]
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_LOGIN_BY_CODE_ENABLED = False
+ACCOUNT_SESSION_REMEMBER = True
 ACCOUNT_LOGOUT_ON_GET = False
-# Changing how you sign in (email addresses, linked accounts, passkeys) needs a fresh
-# re-authentication, by a code to a verified address or MFA (there are no passwords), and
-# the account's address is told about every such change.
+# Changing how you sign in (password, email addresses, linked accounts, passkeys) needs a
+# fresh re-authentication, and the account's address is told about every such change.
 ACCOUNT_REAUTHENTICATION_REQUIRED = True
-ACCOUNT_REAUTHENTICATION_METHODS = ("code", "mfa")
+ACCOUNT_REAUTHENTICATION_METHODS = ("password", "mfa", "code")
 ACCOUNT_EMAIL_NOTIFICATIONS = True
 
 SOCIALACCOUNT_ADAPTER = "thelist.accounts.adapters.SocialAccountAdapter"
 SOCIALACCOUNT_STORE_TOKENS = False
-ACCOUNT_FORMS = {"login": "thelist.accounts.login_forms.LoginForm"}
 SOCIALACCOUNT_FORMS = {"disconnect": "thelist.accounts.social_forms.DisconnectForm"}
 SOCIALACCOUNT_AUTO_SIGNUP = False  # social sign-ups go through the consent form
 # Only Google opts into email-based linking (in SOCIALACCOUNT_PROVIDERS below); GitHub allows

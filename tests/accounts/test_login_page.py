@@ -19,7 +19,7 @@ def _note(client) -> str:  # type: ignore[no-untyped-def]
 def test_login_text_without_providers(client, settings) -> None:  # type: ignore[no-untyped-def]
     settings.SOCIALACCOUNT_PROVIDERS = {}
     note = _note(client)
-    assert "Create an account with a passkey." in note
+    assert "Create an account or sign up with a passkey." in note
     assert "Google" not in note
     assert "GitHub" not in note
 

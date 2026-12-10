@@ -1,7 +1,7 @@
-"""Overrides of allauth views where the project's sign-in rules differ (spec §8).
+"""Overrides of allauth views where the project's sign-in rules differ.
 
-Sign-in is Google, GitHub or a passkey. allauth's email-only sign-up and email-code login
-are switched off, and a user keeps at least one way to sign in.
+Sign-in is email + password, passkey, Google, or GitHub. Email-code login stays off,
+and a user always keeps at least one way to sign in.
 """
 
 from typing import Any
@@ -15,17 +15,12 @@ from django.urls import reverse
 from thelist.accounts.adapters import LAST_METHOD_MESSAGE
 
 
-def signup(request: HttpRequest) -> HttpResponse:
-    """Plain email sign-up is not offered: new accounts start with a passkey or provider."""
-    return HttpResponseRedirect(reverse("account_signup_by_passkey"))
-
-
 def gone(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
     raise Http404
 
 
 class RemovePasskeyView(RemoveWebAuthnView):
-    """allauth deletes any passkey; refuse the last one when no provider is linked."""
+    """allauth deletes any passkey; refuse the last sign-in method."""
 
     def form_valid(self, form: Any) -> HttpResponse:
         if not get_mfa_adapter().can_delete_authenticator(self.get_object()):

@@ -6,14 +6,16 @@ from tests.conftest import PROD_DB, load_settings
 
 
 @pytest.mark.django_db
-def test_login_page_offers_providers_and_passkey(client) -> None:
+def test_login_page_offers_providers_passkey_and_password(client) -> None:
     r = client.get("/accounts/login/")
     assert r.status_code == 200
     html = r.content.decode()
     assert "Google" in html
     assert "GitHub" in html
     assert "passkey" in html.lower()
-    assert 'type="password"' not in html
+    assert 'name="login"' in html
+    assert 'type="password"' in html
+    assert "/accounts/password/reset/" in html
 
 
 @pytest.mark.django_db

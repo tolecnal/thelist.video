@@ -1,4 +1,4 @@
-"""Spec §8: sign-in is Google, GitHub or a passkey. Email codes are not a sign-in method."""
+"""Sign-in uses email+password, passkeys, Google or GitHub; email codes are not a login method."""
 
 import pytest
 from allauth.mfa.models import Authenticator
@@ -16,10 +16,12 @@ def test_login_post_with_email_cannot_start_code_login(client, user, mailoutbox)
 
 
 @pytest.mark.django_db
-def test_login_page_has_no_email_field(client) -> None:
+def test_login_page_offers_email_password_and_passkey(client) -> None:
     html = client.get("/accounts/login/").content.decode()
-    assert 'name="login"' not in html
+    assert 'name="login"' in html
+    assert 'type="password"' in html
     assert "passkey" in html.lower()
+    assert "/accounts/login/code/" not in html
 
 
 @pytest.mark.django_db
@@ -29,10 +31,13 @@ def test_login_code_urls_are_gone(client, path) -> None:
 
 
 @pytest.mark.django_db
-def test_plain_signup_goes_to_passkey_signup(client) -> None:
+def test_signup_page_renders_email_and_password_fields(client) -> None:
     r = client.get("/accounts/signup/")
-    assert r.status_code == 302
-    assert r.url == "/accounts/signup/passkey/"
+    assert r.status_code == 200
+    html = r.content.decode()
+    assert 'name="email"' in html
+    assert 'name="password1"' in html
+    assert 'name="password2"' in html
 
 
 @pytest.mark.django_db

@@ -19,7 +19,8 @@ from thelist.core.ratelimit import client_ip
 QUIET_MESSAGES = {"account/messages/logged_in.txt", "account/messages/logged_out.txt"}
 
 LAST_METHOD_MESSAGE = _(
-    "Add another sign-in method (a passkey or another provider) before removing this one."
+    "Add another sign-in method (a password, passkey, or another provider) "
+    "before removing this one."
 )
 
 
@@ -62,7 +63,11 @@ class SocialAccountAdapter(DefaultSocialAccountAdapter):
     def validate_disconnect(self, account: SocialAccount, accounts: Any) -> None:
         """A user must always keep at least one way to sign in (spec §8)."""
         others = [a for a in accounts if a.pk != account.pk]
-        if not others and not _has_passkey(account.user_id):
+        if (
+            not others
+            and not _has_passkey(account.user_id)
+            and not account.user.has_usable_password()
+        ):
             raise ValidationError(LAST_METHOD_MESSAGE)
 
     def pre_social_login(self, request: HttpRequest, sociallogin: SocialLogin) -> None:
@@ -106,4 +111,4 @@ class MFAAdapter(DefaultMFAAdapter):
         user_id = authenticator.user_id
         other_keys = _has_passkey(user_id, exclude_pk=authenticator.pk)
         has_provider = SocialAccount.objects.filter(user_id=user_id).exists()
-        return bool(other_keys or has_provider)
+        return bool(other_keys or has_provider or authenticator.user.has_usable_password())

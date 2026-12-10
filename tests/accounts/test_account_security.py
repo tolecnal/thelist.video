@@ -59,10 +59,10 @@ def test_connecting_a_social_account_requires_reauthentication(user) -> None:  #
         raise_if_reauthentication_required(request, app="allauth.socialaccount")
 
 
-def test_reauthentication_never_offers_a_password() -> None:
+def test_reauthentication_offers_password_mfa_and_code() -> None:
     from allauth.account import app_settings
 
-    assert frozenset({"code", "mfa"}) == app_settings.REAUTHENTICATION_METHODS
+    assert frozenset({"password", "mfa", "code"}) == app_settings.REAUTHENTICATION_METHODS
 
 
 # ---- Account changes are announced to the account's address
@@ -96,29 +96,21 @@ def test_export_download_requires_reauthentication(user) -> None:  # type: ignor
     assert client.get(r["Location"]).status_code == 200
 
 
-# ---- The site has no passwords: the password pages don't exist
+# ---- Password reset/change/set pages enforce auth, privacy headers and no-enumeration
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/accounts/password/reset/",
-        "/accounts/password/reset/done/",
-        "/accounts/password/reset/key/1-abc/",
-        "/accounts/password/reset/key/done/",
-        "/accounts/password/set/",
-        "/accounts/password/change/",
-    ],
-)
-def test_password_pages_are_gone(user, path: str) -> None:  # type: ignore[no-untyped-def]
-    assert Client().get(path).status_code == 404
-    assert _signed_in(user).get(path).status_code == 404
+@pytest.mark.parametrize("path", ["/accounts/password/set/", "/accounts/password/change/"])
+def test_password_manage_pages_require_login(path: str) -> None:
+    r = Client().get(path)
+    assert r.status_code == 302 and r["Location"].startswith("/accounts/login/")
 
 
-def test_password_reset_post_sends_no_mail() -> None:
+def test_password_reset_unknown_email_sends_no_mail() -> None:
     mail.outbox.clear()
     r = Client().post("/accounts/password/reset/", {"email": "someone@example.com"})
-    assert r.status_code == 404 and mail.outbox == []
+    assert r.status_code == 302 and mail.outbox == []
+    assert "no-store" in r.get("Cache-Control", "")
+    assert r.get("X-Robots-Tag") == "noindex, nofollow"
 
 
 # ---- Abandoned sign-ups are removed
@@ -218,7 +210,7 @@ def test_export_after_reauthentication_starts(user, fresh_login) -> None:  # typ
     assert DataExport.objects.filter(user=user).count() == 1
 
 
-def test_account_already_exists_email_has_no_password_reset_link() -> None:
+def test_account_already_exists_email_includes_login_and_reset_links() -> None:
     from django.template.loader import render_to_string
 
     body = render_to_string(
@@ -228,7 +220,7 @@ def test_account_already_exists_email_has_no_password_reset_link() -> None:
             "site_domain": "thelist.video",
         },
     )
-    assert "password/reset" not in body
+    assert "https://thelist.video/accounts/password/reset/" in body
     assert "/accounts/login/" in body
 
 

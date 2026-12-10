@@ -23,6 +23,13 @@ SECRET_HEADERS = {
 }
 # /u/<token>/ links grant access to unlisted lists: never send the token (raw or %2F-encoded).
 SHARE_TOKEN = re.compile(r"(?:/|%2f)u(?:/|%2f)(?:(?!%2f|[/?#&\s\"'=]).)+", re.IGNORECASE)
+# Password reset key URLs grant a password reset: redact the token segment.
+PASSWORD_RESET_KEY = re.compile(
+    r"((?:/|%2f)accounts(?:/|%2f)password(?:/|%2f)reset(?:/|%2f)key(?:/|%2f))"
+    r"(?!set-password(?:/|%2f|$|\s)|done(?:/|%2f|$|\s))"
+    r"(?:(?!%2f|[/?#&\s\"'=]).)+",
+    re.IGNORECASE,
+)
 # API keys passed as query parameters (MDBList's ``apikey``).
 API_KEY_PARAM = re.compile(r"(apikey=)[^&\s\"'#]+", re.IGNORECASE)
 # Rate-limit cache keys can carry a client IP after ``:ip:``.
@@ -33,6 +40,7 @@ def _redact(value: Any) -> Any:
     if not isinstance(value, str):
         return value
     cleaned = SHARE_TOKEN.sub("/u/[Filtered]", value)
+    cleaned = PASSWORD_RESET_KEY.sub(r"\1[Filtered]", cleaned)
     cleaned = API_KEY_PARAM.sub(r"\1[Filtered]", cleaned)
     return RATE_LIMIT_IP.sub(r"\1[Filtered]", cleaned)
 

@@ -10,7 +10,7 @@
     <h2 class="text-xl font-semibold">{% translate "What we store and why" %}</h2>
     <ul class="list-disc space-y-1 pl-6">
       <li>{% translate "Your account: email address, display name, your streaming country if you choose one, when you joined and last signed in. Needed to provide the service (contract)." %}</li>
-      <li>{% translate "How you sign in: the Google or GitHub account id you linked, with the email address it gave us (and your GitHub username), not your name or picture; and your passkeys (public keys only) or other two-factor devices. Needed to sign you in securely (contract)." %}</li>
+      <li>{% translate "How you sign in: a one-way hash of your password if you set one; the Google or GitHub account id you linked, with the email address it gave us (and your GitHub username), not your name or picture; and your passkeys (public keys only) or other two-factor devices. Needed to sign you in securely (contract)." %}</li>
       <li>{% translate "Your lists, the movies in them, your notes and poster choices, and whether each list is public, unlisted or private (contract)." %}</li>
       <li>{% translate "Your watch checklists and diary: which movies you marked as watched and, if you choose to record them, the dates; and the lists you saved (contract)." %}</li>
       <li>{% translate "Imports: the titles or IDs you paste or upload, and the result, kept for 7 days so you can read it (contract)." %}</li>
@@ -37,7 +37,7 @@
       <li>{% translate "Our backup storage provider, which holds encrypted backups. Backups are kept for 30 days." %}</li>
       <li>{% translate "Google and GitHub, if you choose to sign in with them (identity providers)." %}</li>
       <li>{% translate "TMDB (The Movie Database), from which we fetch movie data and posters. We do not send them your personal data." %}</li>
-      <li>{% translate "Our email provider, which delivers sign-up and re-authentication codes and account notices. Each email waits in our job queue until it is sent, and is removed from it within an hour after that." %}</li>
+      <li>{% translate "Our email provider, which delivers sign-up and re-authentication codes, password reset links, and account notices. Each email waits in our job queue until it is sent, and is removed from it within an hour after that." %}</li>
       <li>{% translate "An error-tracking service, if enabled, which receives technical error reports without personal data: no IP addresses, cookies or share links." %}</li>
     </ul>
     <p>{% translate "Some of these providers may process data outside the EU/EEA. Where they do, they rely on the European Commission's standard contractual clauses or an adequacy decision." %}</p>

@@ -1,0 +1,22 @@
+{% for field in attrs.form.hidden_fields %}{{ field }}{% endfor %}
+{% for field in attrs.form.visible_fields %}
+  <div class="space-y-1.5">
+    {% if field.errors %}<div id="{{ field.id_for_label }}-error" class="text-sm font-medium text-red-600 dark:text-red-400">{{ field.errors }}</div>{% endif %}
+    {% if field.widget_type == "checkbox" %}
+      <div class="flex items-start gap-2.5">
+        <input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if field.field.required %} required{% endif %}{% if field.value %} checked{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}{% if field.errors or field.help_text %} aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if field.errors and field.help_text %} {% endif %}{% if field.help_text %}{{ field.id_for_label }}-help{% endif %}"{% endif %} class="mt-1 h-4 w-4 shrink-0 rounded border-zinc-300 accent-brand-600">
+        <label for="{{ field.id_for_label }}" class="text-sm leading-snug [&_a]:font-semibold [&_a]:text-brand-600 [&_a]:hover:underline dark:[&_a]:text-brand-400">{{ field.label }}</label>
+      </div>
+    {% elif field.widget_type == "textarea" %}
+      <label for="{{ field.id_for_label }}" class="block text-sm font-semibold">{{ field.label }}</label>
+      <textarea name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if field.field.required %} required{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}{% if field.errors or field.help_text %} aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if field.errors and field.help_text %} {% endif %}{% if field.help_text %}{{ field.id_for_label }}-help{% endif %}"{% endif %}{% if field.field.widget.attrs.placeholder %} placeholder="{{ field.field.widget.attrs.placeholder }}"{% endif %} class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">{{ field.value|default:'' }}</textarea>
+    {% elif field.field.widget.input_type %}
+      <label for="{{ field.id_for_label }}" class="block text-sm font-semibold">{{ field.label }}</label>
+      <input type="{{ field.field.widget.input_type }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if field.field.required %} required{% endif %}{% if field.field.widget.attrs.disabled %} disabled{% endif %}{% if field.field.widget.attrs.readonly %} readonly{% endif %}{% if field.field.widget.attrs.maxlength %} maxlength="{{ field.field.widget.attrs.maxlength }}"{% endif %}{% if field.field.widget.attrs.placeholder %} placeholder="{{ field.field.widget.attrs.placeholder }}"{% endif %}{% if field.field.widget.attrs.autocomplete %} autocomplete="{{ field.field.widget.attrs.autocomplete }}"{% endif %}{% if field.field.widget.input_type != "password" and field.value is not None %} value="{{ field.value }}"{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}{% if field.errors or field.help_text %} aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if field.errors and field.help_text %} {% endif %}{% if field.help_text %}{{ field.id_for_label }}-help{% endif %}"{% endif %} class="block w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-950/70">
+    {% else %}
+      <label for="{{ field.id_for_label }}" class="block text-sm font-semibold">{{ field.label }}</label>
+      {{ field }}
+    {% endif %}
+    {% if field.help_text %}<div id="{{ field.id_for_label }}-help" class="text-xs text-zinc-500 dark:text-zinc-400 [&_a]:font-semibold [&_a]:text-brand-600 [&_a]:hover:underline dark:[&_a]:text-brand-400 [&_ul]:mt-1 [&_ul]:list-disc [&_ul]:space-y-0.5 [&_ul]:pl-4">{{ field.help_text }}</div>{% endif %}
+  </div>
+{% endfor %}

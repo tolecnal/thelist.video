@@ -49,8 +49,10 @@ docker compose run --rm app manage check --deploy
 
 ## Sign-in setup
 
-Sign-in uses Google, GitHub and passkeys (no passwords). Each provider is optional: one without
-a client id is hidden from the sign-in page, and the page names only the providers you set up.
+Sign-in supports email and password, passkeys, Google and GitHub. Email + password and passkeys
+work out of the box (requiring only outbound mail for verification codes); each OAuth provider is
+optional: one without a client id is hidden from the sign-in page, and the page names only the
+providers you set up.
 The site needs no inbound internet access for this: the browser does the redirects, and the
 server only needs outbound HTTPS to the provider. It does need a real host name (below).
 

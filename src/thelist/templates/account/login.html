@@ -5,38 +5,51 @@
   <div class="space-y-1.5 text-center">
     <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600 dark:text-brand-400">{% translate "Welcome back" %}</p>
     {% element h1 %}{% translate "Sign in" %}{% endelement %}
-    <p class="text-sm text-zinc-500 dark:text-zinc-400">{% translate "No passwords—sign in with a passkey or OAuth." %}</p>
+    <p class="text-sm text-zinc-500 dark:text-zinc-400">{% translate "Sign in with email and password, a passkey, or a connected account." %}</p>
   </div>
+  {% url 'account_login' as login_url %}
+  {% element form form=form method="post" action=login_url tags="entrance,login" %}
+    {% slot body %}
+      {% csrf_token %}
+      {% element fields form=form %}{% endelement %}
+      {{ redirect_field }}
+    {% endslot %}
+    {% slot actions %}
+      {% element button type="submit" tags="prominent,login" %}
+        {% translate "Sign in" %}
+      {% endelement %}
+    {% endslot %}
+  {% endelement %}
+  {% get_providers as configured_providers %}
+  {% if PASSKEY_LOGIN_ENABLED or SOCIALACCOUNT_ENABLED and configured_providers %}
+    <div class="relative flex items-center py-1" aria-hidden="true">
+      <div class="flex-1 border-t border-zinc-200 dark:border-white/10"></div>
+      <span class="px-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{% translate "or" %}</span>
+      <div class="flex-1 border-t border-zinc-200 dark:border-white/10"></div>
+    </div>
+  {% endif %}
   {% if PASSKEY_LOGIN_ENABLED %}
-    {% element button type="submit" form="mfa_login" id="passkey_login" tags="prominent,login,outline,primary" %}
+    {% element button type="submit" form="mfa_login" id="passkey_login" tags="prominent,login,secondary" %}
       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8.5" cy="11.5" r="4.5"/><path d="M13 11.5h8m-3 0v3m-3-3v2"/></svg>
       {% translate "Sign in with a passkey" %}
     {% endelement %}
   {% endif %}
   {% if SOCIALACCOUNT_ENABLED %}
-    {% get_providers as configured_providers %}
-    {% if PASSKEY_LOGIN_ENABLED and configured_providers %}
-      <div class="relative flex items-center py-1" aria-hidden="true">
-        <div class="flex-1 border-t border-zinc-200 dark:border-white/10"></div>
-        <span class="px-3 text-[11px] font-semibold uppercase tracking-widest text-zinc-400 dark:text-zinc-500">{% translate "or" %}</span>
-        <div class="flex-1 border-t border-zinc-200 dark:border-white/10"></div>
-      </div>
-    {% endif %}
     {% include "socialaccount/snippets/login.html" with page_layout="entrance" %}
   {% endif %}
   <p class="text-center text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-    {% url 'account_signup_by_passkey' as signup_url %}
-    {% get_providers as providers %}
-    {% if providers|length >= 2 %}
-      {% with first=providers.0.name second=providers.1.name %}
-        {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account with a passkey</a>, or continue with {{ first }} or {{ second }}.{% endblocktranslate %}
+    {% url 'account_signup' as signup_url %}
+    {% url 'account_signup_by_passkey' as passkey_signup_url %}
+    {% if configured_providers|length >= 2 %}
+      {% with first=configured_providers.0.name second=configured_providers.1.name %}
+        {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account</a>, <a href="{{ passkey_signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">sign up with a passkey</a>, or continue with {{ first }} or {{ second }}.{% endblocktranslate %}
       {% endwith %}
-    {% elif providers %}
-      {% with name=providers.0.name %}
-        {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account with a passkey</a>, or continue with {{ name }}.{% endblocktranslate %}
+    {% elif configured_providers %}
+      {% with name=configured_providers.0.name %}
+        {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account</a>, <a href="{{ passkey_signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">sign up with a passkey</a>, or continue with {{ name }}.{% endblocktranslate %}
       {% endwith %}
     {% else %}
-      {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account with a passkey</a>.{% endblocktranslate %}
+      {% blocktranslate %}New here? <a href="{{ signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">Create an account</a> or <a href="{{ passkey_signup_url }}" class="font-semibold text-brand-600 hover:underline dark:text-brand-400">sign up with a passkey</a>.{% endblocktranslate %}
     {% endif %}
   </p>
 {% endblock content %}

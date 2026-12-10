@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.15"
 dependencies = [
+    "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
     "django>=6.1.4",
     "django-allauth[mfa,socialaccount]>=65.23.1",
@@ -87,5 +88,5 @@ ignore = "H006,H030"
 
 [[tool.mypy.overrides]]
 # allauth ships no type information; its adapter base classes are Any.
-module = ["thelist.accounts.adapters", "thelist.accounts.forms", "thelist.accounts.social_forms", "thelist.accounts.login_forms", "thelist.accounts.auth_views"]
+module = ["thelist.accounts.adapters", "thelist.accounts.forms", "thelist.accounts.social_forms", "thelist.accounts.auth_views"]
 disallow_subclassing_any = false
