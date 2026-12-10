@@ -191,9 +191,11 @@ def test_codeql_config_and_python_alert_guardrails() -> None:
     params_src = (ROOT / "src/thelist/core/params.py").read_text()
     assert "_CONVERTERS_REGISTERED" not in params_src
 
-    # Repository ships an Apache-2.0 LICENSE matching pyproject.toml metadata.
+    # Repository ships an Apache-2.0 LICENSE matching pyproject.toml metadata and Dockerfile build.
     license_text = (ROOT / "LICENSE").read_text()
     assert "Apache License" in license_text
     assert "Version 2.0, January 2004" in license_text
     pyproject = (ROOT / "pyproject.toml").read_text()
     assert 'license = "Apache-2.0"' in pyproject
+    dockerfile = (ROOT / "docker/Dockerfile").read_text()
+    assert "COPY pyproject.toml uv.lock README.md LICENSE ./" in dockerfile
