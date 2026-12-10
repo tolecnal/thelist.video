@@ -61,7 +61,7 @@ def test_auth_pages_keep_strict_csp(client) -> None:
     assert "unsafe-eval" not in r.headers["Content-Security-Policy"]
     assert "unsafe-inline" not in r.headers["Content-Security-Policy"]
     html = r.content.decode()
-    for tag in re.findall(r"<script\b[^>]*>", html):
+    for tag in re.findall(r"<script\b[^>]*>", html, re.IGNORECASE):
         executable_inline = "src=" not in tag and 'type="application/json"' not in tag
         if executable_inline:
             assert "nonce=" in tag, tag
@@ -84,7 +84,7 @@ def test_form_action_allows_configured_provider_redirects() -> None:
     google = {"GOOGLE_CLIENT_ID": "gid", "GOOGLE_CLIENT_SECRET": "gsecret"}
     r = load_settings({**base, **google}, code=code)
     assert r.returncode == 0, r.stderr
-    sources = r.stdout.split()
+    sources = set(r.stdout.split())
     assert "https://accounts.google.com" in sources
     assert "https://github.com" not in sources
     r = load_settings(base, code=code)

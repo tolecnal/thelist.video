@@ -286,8 +286,8 @@ def test_stale_failed_import_is_not_run(owner, make_list) -> None:  # type: igno
     )
 
     class NoTmdb:
-        def __getattr__(self, name):  # type: ignore[no-untyped-def]
-            raise AssertionError("a failed import must not call TMDB")
+        def __getattr__(self, name: str) -> object:
+            raise AttributeError(f"a failed import must not call TMDB.{name}")
 
     process_import_job(job.pk, client=NoTmdb())  # type: ignore[arg-type]
     job.refresh_from_db()

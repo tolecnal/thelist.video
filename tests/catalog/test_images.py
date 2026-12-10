@@ -52,8 +52,8 @@ def test_render_creates_all_widths_and_formats(poster) -> None:
         for name in files[fmt].values():
             assert name.startswith("posters/603/")
             assert default_storage.exists(name)
-    with default_storage.open(files["webp"]["342"]) as f:
-        assert Image.open(f).size == (342, 513)
+    with default_storage.open(files["webp"]["342"]) as f, Image.open(f) as img:
+        assert img.size == (342, 513)
 
 
 def test_no_upscaling(poster) -> None:
@@ -77,8 +77,8 @@ def test_filenames_content_hashed_and_stable(poster) -> None:
 def test_metadata_stripped(poster) -> None:
     files = render_poster(poster, _jpeg(exif=True))
     for fmt in FORMATS:
-        with default_storage.open(files[fmt]["342"]) as f:
-            assert not Image.open(f).getexif()
+        with default_storage.open(files[fmt]["342"]) as f, Image.open(f) as img:
+            assert not img.getexif()
 
 
 @pytest.mark.parametrize(

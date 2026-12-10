@@ -1,7 +1,9 @@
 from django.urls import path
 
-import thelist.core.params  # noqa: F401  # registers dbid / tmdbid converters
 from thelist.catalog import views
+from thelist.core.params import register_id_converters
+
+register_id_converters()
 
 app_name = "catalog"
 

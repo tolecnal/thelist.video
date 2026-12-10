@@ -65,7 +65,7 @@ def test_inline_scripts_carry_the_csp_nonce(client) -> None:
     nonce = re.search(r"'nonce-([^']+)'", r.headers["Content-Security-Policy"])
     assert nonce
     html = r.content.decode()
-    for tag in re.findall(r"<script\b[^>]*>", html):
+    for tag in re.findall(r"<script\b[^>]*>", html, re.IGNORECASE):
         assert f'nonce="{nonce.group(1)}"' in tag
 
 

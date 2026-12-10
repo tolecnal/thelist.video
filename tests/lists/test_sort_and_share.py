@@ -275,7 +275,8 @@ def test_custom_item_order_in_grid_filters_foreign_and_avoids_disk_spam(
     # Card renders cleanly without writing arbitrary permutation files to disk.
     r = Client().get(lst.get_absolute_url() + "card.jpg?grid=3x2&items=12,11,10,9,8,7")
     assert r.status_code == 200
-    assert Image.open(io.BytesIO(r.content)).size == (1200, 630)
+    with Image.open(io.BytesIO(r.content)) as img:
+        assert img.size == (1200, 630)
     assert not (_media / "og").exists() or list((_media / "og").iterdir()) == []
 
     # Page OG meta propagates both custom grid and custom items for social crawlers.

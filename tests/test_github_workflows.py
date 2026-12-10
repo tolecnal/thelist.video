@@ -118,6 +118,7 @@ def test_security_policy_trivy_and_dockerfile_pinning() -> None:
     sec_raw = (WORKFLOWS_DIR / "security.yml").read_text()
     assert "hashFiles('trivy-app.sarif') != ''" in sec_raw
     assert "hashFiles('trivy-backup.sarif') != ''" in sec_raw
+    assert sec_raw.count("limit-severities-for-sarif: true") == 3
 
 
 def test_codeql_fixes_no_redos_and_clean_reset_key_regex() -> None:

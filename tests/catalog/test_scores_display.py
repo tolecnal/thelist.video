@@ -75,11 +75,14 @@ def test_unscored_movie_shows_no_credit(client, make_movie, settings) -> None:  
 
 @pytest.mark.django_db
 def test_about_credits_mdblist_only_when_enabled(client, settings) -> None:  # type: ignore[no-untyped-def]
+    import re
+
     settings.MDBLIST_API_KEY = ""
     assert "MDBList" not in client.get(reverse("about")).content.decode()
     settings.MDBLIST_API_KEY = "k-test"
     html = client.get(reverse("about")).content.decode()
-    assert "MDBList" in html and "https://mdblist.com" in html
+    hrefs = set(re.findall(r'href="([^"]+)"', html))
+    assert "MDBList" in html and "https://mdblist.com" in hrefs
 
 
 @pytest.mark.django_db
@@ -94,6 +97,9 @@ def test_no_mdblist_requests_on_page_view(client, scored, monkeypatch) -> None: 
 
 @pytest.mark.django_db
 def test_about_uses_the_single_enabled_check(client, settings, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import re
+
     settings.MDBLIST_API_KEY = ""
     monkeypatch.setattr(mdblist, "enabled", lambda: True)
-    assert "mdblist.com" in client.get(reverse("about")).content.decode()
+    hrefs = set(re.findall(r'href="([^"]+)"', client.get(reverse("about")).content.decode()))
+    assert "https://mdblist.com" in hrefs

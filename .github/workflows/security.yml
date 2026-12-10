@@ -151,6 +151,7 @@ jobs:
           trivyignores: .trivyignore.yaml
           scanners: vuln,misconfig,secret
           severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           format: sarif
           output: trivy-fs.sarif
@@ -177,6 +178,7 @@ jobs:
           scan-type: image
           image-ref: thelist-app:ci
           severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           format: sarif
           output: trivy-app.sarif
@@ -202,6 +204,7 @@ jobs:
           scan-type: image
           image-ref: thelist-backup:ci
           severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           format: sarif
           output: trivy-backup.sarif

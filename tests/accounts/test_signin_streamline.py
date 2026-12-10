@@ -40,9 +40,7 @@ def test_provider_button_posts_straight_to_provider(client, settings) -> None:  
 
 def test_sign_in_lands_where_you_were(client, settings) -> None:  # type: ignore[no-untyped-def]
     assert settings.LOGIN_REDIRECT_URL == "/"
-    html = (
-        client.get("/movies/603-x/").content.decode() if False else client.get("/").content.decode()
-    )
+    html = client.get("/").content.decode()
     assert 'href="/accounts/login/?next=/"' in html
 
 

@@ -1,7 +1,9 @@
 from django.urls import URLPattern, path, register_converter
 
-import thelist.core.params  # noqa: F401  # registers dbid / tmdbid converters
+from thelist.core.params import register_id_converters
 from thelist.lists import diary_views, item_views, transfer, views, watch_views
+
+register_id_converters()
 
 app_name = "lists"
 
