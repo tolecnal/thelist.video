@@ -17,11 +17,11 @@ def resolve_view(request: HttpRequest) -> tuple[str, bool, bool]:
     Explicit valid ``?view=`` wins over the saved cookie, which wins over ``"standard"``.
     Invalid query values are ignored rather than persisted.
     """
-    raw_query = request.GET.get("view")
-    if raw_query in access.VALID_VIEWS:
+    raw_query = access.normalize_view(request.GET.get("view"))
+    if raw_query is not None:
         return raw_query, True, False
-    raw_cookie = request.COOKIES.get(access.LIST_VIEW_COOKIE)
-    if raw_cookie in access.VALID_VIEWS:
+    raw_cookie = access.normalize_view(request.COOKIES.get(access.LIST_VIEW_COOKIE))
+    if raw_cookie is not None:
         return raw_cookie, False, True
     return "standard", False, False
 

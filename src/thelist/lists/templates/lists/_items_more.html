@@ -23,10 +23,8 @@
       {% include "lists/_item_condensed.html" %}
     {% elif view_mode == "posters" %}
       {% include "lists/_item_poster.html" %}
-    {% elif view_mode == "expanded" %}
-      {% include "lists/_item_expanded.html" %}
     {% else %}
-      {% include "lists/_item.html" %}
+      {% include "lists/_item_standard.html" %}
     {% endif %}
   {% endfor %}
 {% endif %}

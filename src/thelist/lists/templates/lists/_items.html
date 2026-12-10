@@ -56,22 +56,14 @@
       <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
     </ol>
   {% endif %}
-{% elif view_mode == "expanded" %}
-  <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="expanded"{% endif %} class="space-y-4">
-    {% for item in items %}
-      {% include "lists/_item_expanded.html" %}
-    {% empty %}
-      <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
-    {% endfor %}
-  </ol>
 {% elif view_mode == "table" %}
   {% include "lists/_items_table.html" %}
 {% elif view_mode == "grouped" %}
   {% include "lists/_items_grouped.html" %}
 {% else %}
-  <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="standard"{% endif %} class="space-y-3">
+  <ol id="list-items"{% if reorderable %} x-data="sortableList" data-url="{% url 'lists:item_order' short_id=list.short_id %}{% if active_session %}?watch={{ active_session.pk }}{% endif %}" data-mode="view" data-view="standard"{% endif %} class="space-y-4">
     {% for item in items %}
-      {% include "lists/_item.html" %}
+      {% include "lists/_item_standard.html" %}
     {% empty %}
       <li class="rounded-2xl border border-dashed border-zinc-300 bg-white/50 px-6 py-12 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/30 dark:text-zinc-400">{% translate "No movies in this list yet." %}</li>
     {% endfor %}

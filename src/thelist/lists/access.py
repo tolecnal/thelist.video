@@ -142,11 +142,12 @@ VIEW_OPTIONS: tuple[tuple[str, Any], ...] = (
     ("standard", _("Standard")),
     ("condensed", _("Condensed")),
     ("posters", _("Posters")),
-    ("expanded", _("Expanded")),
     ("table", _("Table")),
     ("grouped", _("Grouped")),
 )
 VALID_VIEWS = frozenset(key for key, _ in VIEW_OPTIONS)
+# Legacy view names mapped to their replacement so old links and cookies keep working.
+VIEW_ALIASES: dict[str, str] = {"expanded": "standard"}
 LIST_VIEW_COOKIE = "tl_list_view"
 LIST_VIEW_COOKIE_MAX_AGE = 365 * 24 * 3600
 
@@ -161,8 +162,15 @@ def clean_sort(value: str | None) -> str:
     return "custom"
 
 
+def normalize_view(value: str | None) -> str | None:
+    if value is None:
+        return None
+    mapped = VIEW_ALIASES.get(value, value)
+    return mapped if mapped in VALID_VIEWS else None
+
+
 def clean_view(value: str | None) -> str:
-    return value if value in VALID_VIEWS else "standard"
+    return normalize_view(value) or "standard"
 
 
 # Large JSON only the movie page reads: the raw TMDB payload (tens of KB a movie) and

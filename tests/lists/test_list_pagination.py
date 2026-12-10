@@ -94,7 +94,7 @@ def test_more_link_keeps_view_and_sort(big) -> None:  # type: ignore[no-untyped-
     assert "view=posters" in url and "sort=title_asc" in url and "page=2" in url
 
 
-@pytest.mark.parametrize("view", ["standard", "condensed", "posters", "expanded", "table"])
+@pytest.mark.parametrize("view", ["standard", "condensed", "posters", "table"])
 def test_every_view_pages(big, view: str) -> None:  # type: ignore[no-untyped-def]
     first = Client().get(big.get_absolute_url(), {"view": view}).content.decode()
     assert len(_item_ids(first)) == 100

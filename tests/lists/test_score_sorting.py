@@ -1,4 +1,4 @@
-"""Sorting lists by MDBList scores, and the score columns in table and expanded views."""
+"""Sorting lists by MDBList scores, and the score columns in table and standard views."""
 
 from typing import Any
 
@@ -87,31 +87,34 @@ def test_score_sort_param_ignored_without_key(owner, make_list, make_movie, sett
     assert _order(html, ["First", "Second"]) == ["First", "Second"]
 
 
-@pytest.mark.parametrize("view", ["table", "expanded"])
-def test_table_and_expanded_show_rt_and_imdb(owner, make_list, make_movie, settings, view) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize("view", ["table", "standard", ""])
+def test_table_and_standard_show_rt_and_imdb(owner, make_list, make_movie, settings, view) -> None:  # type: ignore[no-untyped-def]
     m = make_movie(1, "Scored")
     _score(m, rt_critic=83, imdb_rating="8.7")
     lst = make_list(owner, "V", movies=[m])
-    html = Client().get(lst.get_absolute_url() + f"?view={view}").content.decode()
+    qs = f"?view={view}" if view else ""
+    html = Client().get(lst.get_absolute_url() + qs).content.decode()
     assert "83%" in html and "8.7" in html
     settings.MDBLIST_API_KEY = ""
-    html = Client().get(lst.get_absolute_url() + f"?view={view}").content.decode()
+    html = Client().get(lst.get_absolute_url() + qs).content.decode()
     assert "83%" not in html
 
 
-def _item_queries(owner, make_list, make_movie, n: int) -> int:  # type: ignore[no-untyped-def]
+def _item_queries(owner, make_list, make_movie, n: int, view: str = "table") -> int:  # type: ignore[no-untyped-def]
     movies = [make_movie(100 * n + i, f"Q{n}-{i}") for i in range(n)]
     for m in movies:
         _score(m, rt_critic=50, imdb_rating=5)
     lst = make_list(owner, f"Q{n}", movies=movies)
     client = Client()
-    client.get(lst.get_absolute_url() + "?view=table")  # warm caches
+    qs = f"?view={view}" if view else ""
+    client.get(lst.get_absolute_url() + qs)  # warm caches
     with CaptureQueriesContext(connection) as ctx:
-        client.get(lst.get_absolute_url() + "?view=table")
+        client.get(lst.get_absolute_url() + qs)
     return sum(1 for q in ctx.captured_queries if "catalog_moviescores" in q["sql"])
 
 
-def test_list_query_count_unchanged(owner, make_list, make_movie) -> None:  # type: ignore[no-untyped-def]
-    assert _item_queries(owner, make_list, make_movie, 1) == _item_queries(
-        owner, make_list, make_movie, 5
+@pytest.mark.parametrize("view", ["table", ""])
+def test_list_query_count_unchanged(owner, make_list, make_movie, view) -> None:  # type: ignore[no-untyped-def]
+    assert _item_queries(owner, make_list, make_movie, 1, view) == _item_queries(
+        owner, make_list, make_movie, 5, view
     )

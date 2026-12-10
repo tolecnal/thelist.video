@@ -111,16 +111,49 @@ def test_all_view_modes_render_with_items_and_empty(client, user, mode):
 
 
 @pytest.mark.django_db
-def test_expanded_view_displays_synopsis_tagline_genres_runtime(client, user):
+def test_standard_default_view_displays_synopsis_tagline_genres_runtime(client, user):
+    assert "expanded" not in access.VALID_VIEWS
+    assert [key for key, _ in access.VIEW_OPTIONS] == [
+        "standard",
+        "condensed",
+        "posters",
+        "table",
+        "grouped",
+    ]
     lst, _ = _sample_list(user)
+    for suffix in ("", "?view=standard"):
+        resp = client.get(f"{lst.get_absolute_url()}{suffix}")
+        assert resp.status_code == 200
+        body = resp.content.decode()
+        assert 'data-view="standard"' in body
+        assert 'data-list-view-link="expanded"' not in body
+        assert "Forty stories of sheer adventure." in body
+        assert "NYPD cop John McClane visits Los Angeles for Christmas." in body
+        assert "Thriller" in body
+        assert "2h 12m" in body
+        assert "Essential Christmas viewing." in body
+
+
+@pytest.mark.django_db
+def test_legacy_expanded_view_aliases_to_standard(client, user):
+    assert access.clean_view("expanded") == "standard"
+    lst, _ = _sample_list(user)
+
+    # Even with another saved preference cookie, ?view=expanded maps to standard and updates cookie.
+    client.cookies[access.LIST_VIEW_COOKIE] = "posters"
     resp = client.get(f"{lst.get_absolute_url()}?view=expanded")
     assert resp.status_code == 200
     body = resp.content.decode()
+    assert 'data-view="standard"' in body
     assert "Forty stories of sheer adventure." in body
-    assert "NYPD cop John McClane visits Los Angeles for Christmas." in body
-    assert "Thriller" in body
-    assert "2h 12m" in body
-    assert "Essential Christmas viewing." in body
+    assert resp.cookies[access.LIST_VIEW_COOKIE].value == "standard"
+
+    # Existing legacy cookie tl_list_view=expanded resolves cleanly to standard.
+    client.cookies[access.LIST_VIEW_COOKIE] = "expanded"
+    from_cookie = client.get(lst.get_absolute_url())
+    assert from_cookie.status_code == 200
+    assert 'data-view="standard"' in from_cookie.content.decode()
+    assert "private" in from_cookie.get("Cache-Control", "")
 
 
 @pytest.mark.django_db
@@ -245,7 +278,7 @@ def test_htmx_view_switch_returns_partial_and_preserves_sort(client, user):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("mode", ["condensed", "posters", "expanded", "table"])
+@pytest.mark.parametrize("mode", ["standard", "condensed", "posters", "table"])
 def test_owner_drag_reorder_preserves_active_view_mode(client, user, mode):
     lst, items = _sample_list(user)
     client.force_login(user)
