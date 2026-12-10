@@ -23,7 +23,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
-from thelist.accounts.consent import has_current_acceptance, record_acceptance
+from thelist.accounts.consent import (
+    has_any_acceptance,
+    has_current_acceptance,
+    record_acceptance,
+)
 from thelist.accounts.forms import ConsentForm
 from thelist.accounts.gdpr import delete_account
 from thelist.accounts.models import EXPORT_STALE_AFTER, DataExport, User
@@ -74,7 +78,7 @@ def consent(request: HttpRequest) -> HttpResponse:
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     ):
         next_url = reverse("accounts:settings")
-    form = ConsentForm(request.POST or None)
+    form = ConsentForm(request.POST or None, require_age=not has_any_acceptance(_me(request)))
     if request.method == "POST" and form.is_valid():
         record_acceptance(request.user)  # type: ignore[arg-type]
         return HttpResponseRedirect(next_url)

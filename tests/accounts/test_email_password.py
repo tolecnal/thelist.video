@@ -94,6 +94,8 @@ def test_full_email_password_signup_verification_and_login_flow(client, settings
     assert not EmailAddress.objects.get(user=user, email="alice@example.com").verified
     assert "_auth_user_id" not in client.session  # not signed in until email is verified
     assert len(mail.outbox) == 1
+    assert "Movie fan #" not in mail.outbox[0].body
+    assert "create an account" in mail.outbox[0].body
 
     # 3. Attempting to log in before verifying does not activate the session.
     # Clear the 10s confirm_email resend cooldown so allauth routes to /accounts/confirm-email/.
@@ -264,3 +266,11 @@ def test_password_set_change_accessible_fields_and_gdpr_safety(
     blob = json.dumps(build_export(user))
     assert "argon2" not in blob
     assert '"password"' not in blob.lower()
+
+    # Non-signup email verification also omits the internal "Movie fan #<id>" placeholder.
+    mail.outbox.clear()
+    r_add = authed.post("/accounts/email/", {"action_add": "", "email": "second@example.com"})
+    assert r_add.status_code == 302
+    assert len(mail.outbox) == 1
+    assert "Movie fan #" not in mail.outbox[0].body
+    assert "verify it on" in mail.outbox[0].body

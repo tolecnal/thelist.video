@@ -1,0 +1,12 @@
+{% extends "account/email/base_message.txt" %}
+{% load i18n %}
+
+{% block content %}{% autoescape off %}{% blocktranslate with site_domain=current_site.domain %}Someone entered this email address to verify it on {{ site_domain }}.{% endblocktranslate %}
+
+{% if code %}{% blocktranslate %}Enter this verification code in your open browser window:{% endblocktranslate %}
+
+{{ code }}{% else %}{% blocktranslate %}To verify this email address, open this link:{% endblocktranslate %}
+
+{{ activate_url }}{% endif %}
+
+{% blocktranslate %}If you didn't request this, you can safely ignore this email.{% endblocktranslate %}{% endautoescape %}{% endblock content %}

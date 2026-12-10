@@ -1,0 +1,12 @@
+{% extends "account/email/base_message.txt" %}
+{% load i18n %}
+
+{% block content %}{% autoescape off %}{% blocktranslate with site_domain=current_site.domain %}Someone entered this email address to create an account on {{ site_domain }}.{% endblocktranslate %}
+
+{% if code %}{% blocktranslate %}Enter this verification code in your open browser window:{% endblocktranslate %}
+
+{{ code }}{% else %}{% blocktranslate %}To confirm your email address and activate your account, open this link:{% endblocktranslate %}
+
+{{ activate_url }}{% endif %}
+
+{% blocktranslate %}If you didn't sign up, you can safely ignore this email.{% endblocktranslate %}{% endautoescape %}{% endblock content %}

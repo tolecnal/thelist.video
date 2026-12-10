@@ -106,15 +106,27 @@ def test_accepting_redirects_to_local_next(client, user, settings) -> None:
 
 
 @pytest.mark.django_db
-def test_consent_form_requires_both_boxes(client, user, settings) -> None:
-    client.force_login(user)
-    settings.POLICY_VERSION = "2099-01-01"
+def test_consent_form_requires_both_boxes_for_first_acceptance(client, make_user) -> None:
+    u = make_user("first@example.com", consent=False)
+    client.force_login(u)
     r = client.post("/accounts/consent/", {"accept_policy": "on"})
     assert r.status_code == 200
-    assert not PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()
+    assert not PolicyAcceptance.objects.filter(user=u, version=settings.POLICY_VERSION).exists()
     html = r.content.decode()
     assert 'id="id_age_confirmed-error"' in html
     assert 'aria-describedby="id_age_confirmed-error"' in html
+
+
+@pytest.mark.django_db
+def test_reacceptance_omits_age_checkbox(client, user, settings) -> None:
+    client.force_login(user)
+    settings.POLICY_VERSION = "2099-01-01"
+    html = client.get("/accounts/consent/").content.decode()
+    assert 'name="accept_policy"' in html
+    assert 'name="age_confirmed"' not in html
+    r = client.post("/accounts/consent/", {"accept_policy": "on"})
+    assert r.status_code == 302
+    assert PolicyAcceptance.objects.filter(user=user, version="2099-01-01").exists()
 
 
 @pytest.mark.django_db

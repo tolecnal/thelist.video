@@ -7,6 +7,11 @@ from thelist.accounts.models import PolicyAcceptance, User
 _CACHE_ATTR = "_thelist_policy_ok"
 
 
+def has_any_acceptance(user: User) -> bool:
+    """Whether the user has accepted any version of the policy (and thus confirmed their age)."""
+    return PolicyAcceptance.objects.filter(user=user).exists()
+
+
 def has_current_acceptance(user: User) -> bool:
     cached = getattr(user, _CACHE_ATTR, None)
     if cached is not None and cached[0] == settings.POLICY_VERSION:

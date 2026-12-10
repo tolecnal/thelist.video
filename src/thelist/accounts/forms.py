@@ -55,6 +55,11 @@ class ConsentSignupForm(ConsentFieldsMixin):
 class ConsentForm(ConsentFieldsMixin):
     """Re-acceptance after the policy version changes."""
 
+    def __init__(self, *args: Any, require_age: bool = True, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not require_age:
+            self.fields.pop("age_confirmed", None)
+
 
 class AddPasskeyForm(AddWebAuthnForm):
     """allauth calls a key you can sign in with "passwordless"; we call it a passkey, and
