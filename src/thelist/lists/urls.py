@@ -1,5 +1,6 @@
 from django.urls import URLPattern, path, register_converter
 
+import thelist.core.params  # noqa: F401  # registers dbid / tmdbid converters
 from thelist.lists import diary_views, item_views, transfer, views, watch_views
 
 app_name = "lists"
@@ -38,7 +39,7 @@ urlpatterns: list[URLPattern] = [
     path("lists/browse/", diary_views.browse, name="browse"),
     path("diary/", diary_views.diary, name="diary"),
     path("", views.home, name="home"),
-    path("p/<int:user_id>/", views.profile, name="profile"),
+    path("p/<dbid:user_id>/", views.profile, name="profile"),
 ]
 
 E = "lists/<shortid:short_id>/"
@@ -49,21 +50,21 @@ urlpatterns += [
     path(E + "items/restore/", item_views.restore, name="item_restore"),
     path(E + "items/quick-add/", item_views.quick_add, name="item_quick_add"),
     path(E + "import/", transfer.start_import, name="item_import"),
-    path(E + "import/<int:job_id>/", transfer.import_status, name="item_import_status"),
-    path("movies/<int:tmdb_id>/my-lists/", item_views.my_lists, name="my_lists"),
+    path(E + "import/<dbid:job_id>/", transfer.import_status, name="item_import_status"),
+    path("movies/<tmdbid:tmdb_id>/my-lists/", item_views.my_lists, name="my_lists"),
     path(E + "items/order/", item_views.order, name="item_order"),
-    path(E + "items/<int:item_id>/move/", item_views.move, name="item_move"),
-    path(E + "items/<int:item_id>/remove/", item_views.remove, name="item_remove"),
-    path(E + "items/<int:item_id>/note/", item_views.note, name="item_note"),
-    path(E + "items/<int:item_id>/posters/", item_views.posters, name="item_posters"),
+    path(E + "items/<dbid:item_id>/move/", item_views.move, name="item_move"),
+    path(E + "items/<dbid:item_id>/remove/", item_views.remove, name="item_remove"),
+    path(E + "items/<dbid:item_id>/note/", item_views.note, name="item_note"),
+    path(E + "items/<dbid:item_id>/posters/", item_views.posters, name="item_posters"),
     path(E + "watch/", watch_views.create_session, name="watch_create"),
-    path("lists/watch/<int:session_id>/toggle/", watch_views.toggle_item, name="watch_toggle"),
-    path("lists/watch/<int:session_id>/date/", watch_views.set_date, name="watch_date"),
-    path("lists/watch/<int:session_id>/rename/", watch_views.rename_session, name="watch_rename"),
+    path("lists/watch/<dbid:session_id>/toggle/", watch_views.toggle_item, name="watch_toggle"),
+    path("lists/watch/<dbid:session_id>/date/", watch_views.set_date, name="watch_date"),
+    path("lists/watch/<dbid:session_id>/rename/", watch_views.rename_session, name="watch_rename"),
     path(
-        "lists/watch/<int:session_id>/track-dates/",
+        "lists/watch/<dbid:session_id>/track-dates/",
         watch_views.toggle_track_dates,
         name="watch_track_dates",
     ),
-    path("lists/watch/<int:session_id>/delete/", watch_views.delete_session, name="watch_delete"),
+    path("lists/watch/<dbid:session_id>/delete/", watch_views.delete_session, name="watch_delete"),
 ]

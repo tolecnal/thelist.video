@@ -1,4 +1,4 @@
-{% load i18n %}{% autoescape off %}{% blocktranslate with site=site_domain %}Someone tried to sign up for {{ site }} with this email address, but an account already exists.
+{% load i18n %}{% autoescape off %}{% blocktranslate with site=current_site.domain %}Someone tried to sign up for {{ site }} with this email address, but an account already exists.
 
 If this was you, sign in with your password, passkey, or a connected account at:
 https://{{ site }}/accounts/login/

@@ -126,12 +126,20 @@ def record_reauthentication(client: Any, user: Any) -> Any:
 
     from allauth.account import app_settings
     from allauth.account.internal.flows import login as login_flow
+    from allauth.mfa.adapter import get_adapter as get_mfa_adapter
 
+    from thelist.accounts.admin_access import MFA_ADMIN_TYPES
+
+    method = (
+        "mfa"
+        if get_mfa_adapter().is_mfa_enabled(user, types=MFA_ADMIN_TYPES)
+        else next(iter(app_settings.REAUTHENTICATION_METHODS))
+    )
     session = client.session
     session[login_flow._AUTHENTICATION_METHODS_USER_SESSION_KEY] = str(user.pk)
     session[login_flow.AUTHENTICATION_METHODS_SESSION_KEY] = [
         {
-            "method": next(iter(app_settings.REAUTHENTICATION_METHODS)),
+            "method": method,
             "at": time.time(),
             "reauthenticated": True,
         }

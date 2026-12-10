@@ -43,12 +43,12 @@ STALE_IMPORT_ERROR = "The import stopped before it finished. Please try again."
 _IMDB_RE = re.compile(r"\b(tt[0-9]{6,10})\b", re.IGNORECASE)
 _TMDB_PREFIX_RE = re.compile(r"^(?:tmdb[:\s#]+)?([0-9]{1,9})$", re.IGNORECASE)
 _TITLE_YEAR_RE = re.compile(r"^(.+?)\s*\((\d{4})\)\s*$")
-_FORMULA_CHARS = ("=", "+", "-", "@", "\t", "\r")
+_FORMULA_CHARS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def _safe_csv_cell(value: str) -> str:
     """Neutralize spreadsheet formula injection in untrusted text cells."""
-    if value and value[0] in _FORMULA_CHARS:
+    if value and (value[0] in _FORMULA_CHARS or value.lstrip(" ")[:1] in _FORMULA_CHARS):
         return "'" + value
     return value
 

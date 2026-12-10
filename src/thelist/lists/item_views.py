@@ -275,10 +275,10 @@ def remove(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
 def restore(request: HttpRequest, short_id: str) -> HttpResponse:
     """Undo a removal: re-insert the movie with its previous note, poster, and position."""
     lst = access.get_owned_list(request.user, short_id)
-    raw_tmdb = request.POST.get("tmdb_id", "").strip()
-    if not _is_id(raw_tmdb):
+    tmdb_id = parse_tmdb_id(request.POST.get("tmdb_id", "").strip())
+    if tmdb_id is None:
         return HttpResponseBadRequest()
-    movie = Movie.objects.visible().filter(tmdb_id=int(raw_tmdb)).first()
+    movie = Movie.objects.visible().filter(tmdb_id=tmdb_id).first()
     if movie is None:
         raise Http404
     note_val = request.POST.get("note", "")[:500]

@@ -17,7 +17,7 @@ def test_periodic_tasks_registered_once(procrastinate_app) -> None:  # type: ign
     assert crons == {
         "accounts.clear_expired_sessions": "13 4 * * *",
         "accounts.prune_exports": "0 * * * *",
-        "accounts.prune_unverified_users": "41 * * * *",
+        "accounts.prune_unverified_users": "*/15 * * * *",
         "accounts.sync_staff_flags": "23 * * * *",
         "catalog.check_changes": "17 3 * * *",
         "catalog.prune_thumbs": "45 4 * * 0",

@@ -578,8 +578,8 @@ def home(request: HttpRequest) -> HttpResponse:
             saved_qs = MovieList.objects.filter(pk__in=saved_ids).order_by("-updated_at")
             context["saved_lists"] = access.with_cards(saved_qs)
     response = render(request, "lists/home.html", context)
-    if request.user.is_authenticated:  # shows the user's private list titles
-        patch_cache_control(response, private=True)
+    if request.user.is_authenticated:  # shows the user's private list titles and unlisted links
+        patch_cache_control(response, private=True, no_store=True)
     return response
 
 

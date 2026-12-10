@@ -116,17 +116,17 @@ def test_password_reset_unknown_email_sends_no_mail() -> None:
 # ---- Abandoned sign-ups are removed
 
 
-def _aged(user: User, hours: int) -> User:
-    User.objects.filter(pk=user.pk).update(date_joined=timezone.now() - timedelta(hours=hours))
+def _aged(user: User, minutes: int) -> User:
+    User.objects.filter(pk=user.pk).update(date_joined=timezone.now() - timedelta(minutes=minutes))
     return user
 
 
 def test_prune_removes_old_unverified_signups(make_user) -> None:  # type: ignore[no-untyped-def]
     from thelist.accounts.tasks import prune_unverified_users
 
-    stale = _aged(make_user("squatted@example.com", verified=False), 25)
-    fresh = _aged(make_user("just-now@example.com", verified=False), 1)
-    real = _aged(make_user("real@example.com"), 25)
+    stale = _aged(make_user("squatted@example.com", verified=False), 45)
+    fresh = _aged(make_user("just-now@example.com", verified=False), 10)
+    real = _aged(make_user("real@example.com"), 45)
     prune_unverified_users(timestamp=0)
     assert not User.objects.filter(pk=stale.pk).exists()
     assert User.objects.filter(pk__in=[fresh.pk, real.pk]).count() == 2
@@ -137,9 +137,9 @@ def test_prune_keeps_unverified_users_with_a_way_to_sign_in(make_user, passkey_f
 
     from thelist.accounts.tasks import prune_unverified_users
 
-    with_key = _aged(make_user("key@example.com", verified=False), 25)
+    with_key = _aged(make_user("key@example.com", verified=False), 45)
     passkey_for(with_key)
-    with_social = _aged(make_user("gh@example.com", verified=False), 25)
+    with_social = _aged(make_user("gh@example.com", verified=False), 45)
     SocialAccount.objects.create(user=with_social, provider="github", uid="7")
     prune_unverified_users(timestamp=0)
     assert User.objects.filter(pk__in=[with_key.pk, with_social.pk]).count() == 2
@@ -211,17 +211,19 @@ def test_export_after_reauthentication_starts(user, fresh_login) -> None:  # typ
 
 
 def test_account_already_exists_email_includes_login_and_reset_links() -> None:
+    from types import SimpleNamespace
+
     from django.template.loader import render_to_string
 
     body = render_to_string(
         "account/email/account_already_exists_message.txt",
         {
             "password_reset_url": "https://thelist.video/accounts/password/reset/",
-            "site_domain": "thelist.video",
+            "current_site": SimpleNamespace(domain="thelist.video"),
         },
     )
     assert "https://thelist.video/accounts/password/reset/" in body
-    assert "/accounts/login/" in body
+    assert "https://thelist.video/accounts/login/" in body
 
 
 def test_admin_view_on_site_blocks_plus_and_space_ct_id(

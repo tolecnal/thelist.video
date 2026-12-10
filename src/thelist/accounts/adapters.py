@@ -5,13 +5,17 @@ from typing import Any
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
 from allauth.mfa.adapter import DefaultMFAAdapter
+from allauth.mfa.adapter import get_adapter as get_mfa_adapter
 from allauth.mfa.models import Authenticator
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialAccount, SocialLogin
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest
+from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
 
+from thelist.accounts.admin_access import MFA_ADMIN_TYPES
 from thelist.accounts.models import abandoned_users
 from thelist.core import crypto
 from thelist.core.ratelimit import client_ip
@@ -57,6 +61,26 @@ class AccountAdapter(DefaultAccountAdapter):
         if message_template in QUIET_MESSAGES:
             return
         super().add_message(request, level, message_template, message_context, extra_tags, message)
+
+    def get_reauthentication_methods(self, user: Any) -> list[dict[str, Any]]:
+        """MFA-enabled accounts must reauthenticate with MFA, never password or email code."""
+        methods: list[dict[str, Any]] = super().get_reauthentication_methods(user)
+        if user.is_authenticated and get_mfa_adapter().is_mfa_enabled(user, types=MFA_ADMIN_TYPES):
+            mfa_only = [m for m in methods if str(m.get("id", "")).startswith("mfa_reauthenticate")]
+            if mfa_only:
+                return mfa_only
+        return methods
+
+    def send_account_already_exists_mail(self, email: str) -> None:
+        """Run a dummy password hash so existing-email signups match fresh Argon2id timing."""
+        make_password(get_random_string(40))
+        super().send_account_already_exists_mail(email)
+
+    def send_password_reset_mail(self, user: Any, email: str, context: dict[str, Any]) -> None:
+        """Never send password reset links to unverified email addresses."""
+        if not EmailAddress.objects.filter(user=user, email__iexact=email, verified=True).exists():
+            return
+        super().send_password_reset_mail(user, email, context)
 
 
 class SocialAccountAdapter(DefaultSocialAccountAdapter):

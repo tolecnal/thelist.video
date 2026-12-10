@@ -12,7 +12,7 @@ from thelist.accounts import admin_access
 from thelist.accounts.gdpr import build_export
 from thelist.accounts.models import EXPORT_STALE_AFTER, DataExport, User, abandoned_users
 
-ABANDONED_AFTER = timedelta(hours=24)
+ABANDONED_AFTER = timedelta(minutes=30)
 
 
 @app.task(name="accounts.export_data")
@@ -60,10 +60,10 @@ def sync_staff_flags(timestamp: int) -> None:
         admin_access.sync_staff_flags(user)
 
 
-@app.periodic(cron="41 * * * *")
+@app.periodic(cron="*/15 * * * *")
 @app.task(name="accounts.prune_unverified_users", queueing_lock="accounts.prune_unverified_users")
 def prune_unverified_users(timestamp: int) -> None:
-    """Remove sign-ups never completed within a day, so an address isn't held by an
+    """Remove sign-ups never completed within ABANDONED_AFTER, so an address isn't held by an
     account nobody can use (see SocialAccountAdapter.pre_social_login)."""
     cutoff = timezone.now() - ABANDONED_AFTER
     ids = list(

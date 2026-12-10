@@ -1,12 +1,16 @@
 import json
+import time
 from collections.abc import Callable
 from functools import partial, wraps
 from typing import Any, cast
 from urllib.parse import urlencode
 
+from allauth.account import app_settings as allauth_settings
 from allauth.account.adapter import get_adapter
+from allauth.account.authentication import get_authentication_records
 from allauth.account.decorators import reauthentication_required
 from allauth.account.internal.flows.reauthentication import did_recently_reauthenticate
+from allauth.mfa.adapter import get_adapter as get_mfa_adapter
 from allauth.socialaccount.models import SocialAccount
 from django import forms
 from django.conf import settings
@@ -23,6 +27,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET, require_POST
 
+from thelist.accounts.admin_access import MFA_ADMIN_TYPES
 from thelist.accounts.consent import (
     has_any_acceptance,
     has_current_acceptance,
@@ -116,6 +121,20 @@ def _latest_export(user: User) -> DataExport | None:
     )
 
 
+def _has_valid_reauth(request: HttpRequest) -> bool:
+    if not did_recently_reauthenticate(request):
+        return False
+    user = _me(request)
+    if not get_mfa_adapter().is_mfa_enabled(user, types=MFA_ADMIN_TYPES):
+        return True
+    cutoff = time.time() - allauth_settings.REAUTHENTICATION_TIMEOUT
+    records = get_authentication_records(request, user)
+    return any(
+        r.get("reauthenticated") and r.get("method") == "mfa" and float(r.get("at", 0)) >= cutoff
+        for r in records
+    )
+
+
 def _recent_reauth_required(
     view: Callable[..., HttpResponse],
 ) -> Callable[..., HttpResponse]:
@@ -125,7 +144,7 @@ def _recent_reauth_required(
 
     @wraps(view)
     def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        if did_recently_reauthenticate(request):
+        if _has_valid_reauth(request):
             return view(request, *args, **kwargs)
         methods = get_adapter(request).get_reauthentication_methods(request.user)
         if not methods:

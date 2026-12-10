@@ -35,7 +35,9 @@ def test_delete_requires_login_and_reauth(client, victim) -> None:
     assert client.get("/accounts/delete/").status_code == 302
     client.force_login(victim)
     r = client.post("/accounts/delete/", {"confirm": "yes"})
-    assert r.status_code == 302 and r["Location"].startswith("/accounts/reauthenticate/")
+    assert r.status_code == 302 and r["Location"].startswith(
+        "/accounts/2fa/webauthn/reauthenticate/"
+    )
     assert User.objects.filter(pk=victim.pk).exists()
 
 
