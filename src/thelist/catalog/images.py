@@ -138,8 +138,11 @@ def _write_atomic(name: str, data: bytes) -> None:
             os.unlink(tmp.name)
             raise
     try:
-        # Public static media (posters/thumbnails/OG cards) served read-only by Caddy.
-        os.chmod(tmp.name, 0o644)
+        # Honor Django's FILE_UPLOAD_PERMISSIONS (default 0o644) just as _makedirs
+        # honors FILE_UPLOAD_DIRECTORY_PERMISSIONS, so Caddy can serve /media/ read-only.
+        mode = settings.FILE_UPLOAD_PERMISSIONS
+        if mode is not None:
+            os.chmod(tmp.name, mode)
         os.replace(tmp.name, path)
     except BaseException:
         with contextlib.suppress(FileNotFoundError):

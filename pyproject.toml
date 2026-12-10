@@ -3,6 +3,8 @@ name = "thelist"
 version = "0.1.0"
 description = "thelist.video: create and share movie lists"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "Jostein Elvaker Haande", email = "tolecnal@tolecnal.net" }
 ]

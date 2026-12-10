@@ -286,6 +286,21 @@ def test_new_poster_dir_uses_upload_dir_permissions(settings) -> None:
         assert stat.S_IMODE(os.stat(default_storage.path(d)).st_mode) == 0o750
 
 
+def test_written_image_uses_upload_file_permissions(settings) -> None:
+    import os
+    import stat
+
+    from thelist.catalog import images
+
+    settings.FILE_UPLOAD_PERMISSIONS = 0o640
+    images._write_atomic("posters/4/a-92.webp", b"data")
+    assert stat.S_IMODE(os.stat(default_storage.path("posters/4/a-92.webp")).st_mode) == 0o640
+
+    settings.FILE_UPLOAD_PERMISSIONS = 0o644
+    images._write_atomic("posters/4/b-92.webp", b"data")
+    assert stat.S_IMODE(os.stat(default_storage.path("posters/4/b-92.webp")).st_mode) == 0o644
+
+
 def _ctx(attempts: int):  # type: ignore[no-untyped-def]
     from types import SimpleNamespace
 
