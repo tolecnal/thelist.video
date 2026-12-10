@@ -1,5 +1,6 @@
 """Parsing numbers that arrive in URLs and forms."""
 
+import functools
 import re
 
 from django.urls import register_converter
@@ -50,17 +51,11 @@ class TmdbIdConverter:
         return str(value)
 
 
-_CONVERTERS_REGISTERED = False
-
-
+@functools.cache
 def register_id_converters() -> None:
     """Register bounded ``dbid`` and ``tmdbid`` URL converters once per process."""
-    global _CONVERTERS_REGISTERED
-    if _CONVERTERS_REGISTERED:
-        return
     register_converter(DbIdConverter, "dbid")
     register_converter(TmdbIdConverter, "tmdbid")
-    _CONVERTERS_REGISTERED = True
 
 
 register_id_converters()

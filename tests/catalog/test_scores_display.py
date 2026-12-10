@@ -82,7 +82,7 @@ def test_about_credits_mdblist_only_when_enabled(client, settings) -> None:  # t
     settings.MDBLIST_API_KEY = "k-test"
     html = client.get(reverse("about")).content.decode()
     hrefs = set(re.findall(r'href="([^"]+)"', html))
-    assert "MDBList" in html and "https://mdblist.com" in hrefs
+    assert "MDBList" in html and any(href == "https://mdblist.com" for href in hrefs)
 
 
 @pytest.mark.django_db
@@ -102,4 +102,4 @@ def test_about_uses_the_single_enabled_check(client, settings, monkeypatch) -> N
     settings.MDBLIST_API_KEY = ""
     monkeypatch.setattr(mdblist, "enabled", lambda: True)
     hrefs = set(re.findall(r'href="([^"]+)"', client.get(reverse("about")).content.decode()))
-    assert "https://mdblist.com" in hrefs
+    assert any(href == "https://mdblist.com" for href in hrefs)

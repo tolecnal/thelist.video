@@ -138,6 +138,7 @@ def _write_atomic(name: str, data: bytes) -> None:
             os.unlink(tmp.name)
             raise
     try:
+        # Public static media (posters/thumbnails/OG cards) served read-only by Caddy.
         os.chmod(tmp.name, 0o644)
         os.replace(tmp.name, path)
     except BaseException:

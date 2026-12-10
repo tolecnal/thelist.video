@@ -79,15 +79,18 @@ def account_settings(request: HttpRequest) -> HttpResponse:
 @login_required
 def consent(request: HttpRequest) -> HttpResponse:
     next_url = request.GET.get("next") or request.POST.get("next") or ""
-    if not url_has_allowed_host_and_scheme(
-        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-    ):
-        next_url = reverse("accounts:settings")
     form = ConsentForm(request.POST or None, require_age=not has_any_acceptance(_me(request)))
     if request.method == "POST" and form.is_valid():
         record_acceptance(request.user)  # type: ignore[arg-type]
-        return HttpResponseRedirect(next_url)
-    context = {"form": form, "next": next_url, "export": _latest_export(_me(request))}
+        if url_has_allowed_host_and_scheme(next_url, allowed_hosts=None):
+            return HttpResponseRedirect(next_url)
+        return HttpResponseRedirect(reverse("accounts:settings"))
+    safe_next = (
+        next_url
+        if url_has_allowed_host_and_scheme(next_url, allowed_hosts=None)
+        else reverse("accounts:settings")
+    )
+    context = {"form": form, "next": safe_next, "export": _latest_export(_me(request))}
     return render(request, "accounts/consent.html", context)
 
 

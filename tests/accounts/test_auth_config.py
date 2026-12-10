@@ -85,7 +85,6 @@ def test_form_action_allows_configured_provider_redirects() -> None:
     r = load_settings({**base, **google}, code=code)
     assert r.returncode == 0, r.stderr
     sources = set(r.stdout.split())
-    assert "https://accounts.google.com" in sources
-    assert "https://github.com" not in sources
+    assert sources == {"'self'", "https://accounts.google.com"}
     r = load_settings(base, code=code)
     assert r.stdout.split() == ["'self'"]

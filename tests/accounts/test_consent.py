@@ -87,10 +87,19 @@ def test_logout_possible_without_acceptance(client, user, settings) -> None:
 
 
 @pytest.mark.django_db
-def test_accepting_redirects_to_safe_next_only(client, user, settings) -> None:
+@pytest.mark.parametrize(
+    "bad_next",
+    [
+        "https://evil.example/",
+        "//evil.example/about/",
+        r"/\evil.example/",
+        "http://testserver/about/",
+    ],
+)
+def test_accepting_redirects_to_safe_next_only(client, user, settings, bad_next: str) -> None:
     client.force_login(user)
     settings.POLICY_VERSION = "2099-01-01"
-    r = client.post("/accounts/consent/?next=https://evil.example/", CONSENT)
+    r = client.post(f"/accounts/consent/?next={bad_next}", CONSENT)
     assert r.status_code == 302
     assert r.url == "/accounts/"
     assert client.get("/accounts/").status_code == 200

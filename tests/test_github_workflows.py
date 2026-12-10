@@ -151,3 +151,42 @@ def test_codeql_fixes_no_redos_and_clean_reset_key_regex() -> None:
         errors._redact("/accounts/password/reset/key/1a-secret-token/")
         == "/accounts/password/reset/key/[Filtered]/"
     )
+
+
+def test_codeql_config_and_python_alert_guardrails() -> None:
+    config_path = ROOT / ".github" / "codeql" / "codeql-config.yml"
+    assert config_path.is_file()
+    cfg = yaml.safe_load(config_path.read_text())
+    queries = {q["uses"] for q in cfg.get("queries", []) if isinstance(q, dict) and "uses" in q}
+    assert {"security-extended", "security-and-quality"} <= queries
+
+    excluded_ids: set[str] = set()
+    for item in cfg.get("query-filters", []):
+        ids = item.get("exclude", {}).get("id", [])
+        if isinstance(ids, str):
+            excluded_ids.add(ids)
+        else:
+            excluded_ids.update(ids)
+    # Only the three documented Django/Python quality-noise rules are excluded.
+    assert excluded_ids == {
+        "py/cyclic-import",
+        "py/unused-global-variable",
+        "py/ineffectual-statement",
+    }
+
+    sec = _load_workflows()["security.yml"]
+    init_step = next(
+        s
+        for s in sec["jobs"]["codeql"]["steps"]
+        if str(s.get("uses", "")).startswith("github/codeql-action/init@")
+    )
+    assert init_step["with"].get("config-file") == "./.github/codeql/codeql-config.yml"
+    assert "queries" not in init_step["with"]
+
+    # UserManager must not import User (avoids py/unsafe-cyclic-import).
+    managers_src = (ROOT / "src/thelist/accounts/managers.py").read_text()
+    assert "thelist.accounts.models" not in managers_src
+
+    # ID converter registration avoids a mutable module global.
+    params_src = (ROOT / "src/thelist/core/params.py").read_text()
+    assert "_CONVERTERS_REGISTERED" not in params_src
