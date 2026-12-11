@@ -17,6 +17,7 @@
       {% if item.runtime_label %}
         <span class="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{{ item.runtime_label }}</span>
       {% endif %}
+      {% include "lists/_owned_badges.html" %}
     </div>
     {% if item.note %}
       <p class="border-l-2 border-brand-500/60 pl-2.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{{ item.note }}</p>

@@ -28,7 +28,7 @@ from thelist.catalog.tmdb import TmdbError, TmdbNotFound
 from thelist.core.params import parse_tmdb_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
-from thelist.lists import access
+from thelist.lists import access, collection_views
 
 MOVIE_LISTS = 12
 BUSY = _("TMDB is busy right now. Please try again in a moment.")
@@ -156,6 +156,7 @@ def movie_detail(request: HttpRequest, tmdb_id: int, slug: str) -> HttpResponse:
         "lists": access.with_cards(access.public_lists_with(movie.pk))[:MOVIE_LISTS],
         "add_menu": _add_menu(request, movie),
         "watch_history": _personal_watch_history(request, movie),
+        **collection_views.movie_owned_context(request.user, movie),
         **_movie_credits_and_rating(movie),
         **scores_context(movie),
         "watch": where_to_watch(movie, region_for(request.user)),

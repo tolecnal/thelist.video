@@ -14,9 +14,16 @@
       <a href="{{ item.movie.get_absolute_url }}" class="w-8 shrink-0 overflow-hidden rounded shadow-xs ring-1 ring-black/10 dark:ring-white/10">
         {% poster_picture item.display_poster width=92 alt=item.movie.title %}
       </a>
-      <a href="{{ item.movie.get_absolute_url }}" class="font-semibold text-zinc-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">
-        {{ item.movie.title }}
-      </a>
+      <div class="min-w-0 space-y-1">
+        <a href="{{ item.movie.get_absolute_url }}" class="font-semibold text-zinc-900 transition hover:text-brand-600 dark:text-zinc-100 dark:hover:text-brand-400">
+          {{ item.movie.title }}
+        </a>
+        {% if item.owned_copies or item.public_owner_copies %}
+          <div class="flex flex-wrap gap-1">
+            {% include "lists/_owned_badges.html" with badge_layout="compact" %}
+          </div>
+        {% endif %}
+      </div>
     </div>
   </td>
   <td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">

@@ -32,7 +32,7 @@ from thelist.core.params import parse_id, parse_tmdb_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.responses import unavailable
 from thelist.core.site_settings import get_setting
-from thelist.lists import access, view_modes, watch_views
+from thelist.lists import access, collection_views, view_modes, watch_views
 from thelist.lists.forms import NoteForm
 from thelist.lists.models import ListItem, MovieList
 from thelist.lists.og import OG_ITEMS
@@ -121,6 +121,7 @@ def _items_response(
     items = list(access.visible_items(lst))
     watch_ctx = watch_views.build_watch_context(request, lst, items) if view_mode else {}
     view_modes.attach_display_meta(items)
+    collection_views.attach_owned_copies(items, viewer=request.user, lst=lst, editor=not view_mode)
     active_session = watch_ctx.get("active_session")
     context = {
         "list": lst,
@@ -329,6 +330,7 @@ def note(request: HttpRequest, short_id: str, item_id: int) -> HttpResponse:
     _touch(lst)
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
+    collection_views.attach_owned_copies([item], viewer=request.user, lst=lst, editor=True)
     return render(request, "lists/_item.html", {"list": lst, "item": item, "editing": True})
 
 
@@ -465,6 +467,7 @@ def _choose_poster(request: HttpRequest, short_id: str, item_id: int) -> HttpRes
     if not _is_htmx(request):
         return HttpResponseRedirect(lst.get_absolute_url() + "edit/")
     # The picker's dialog goes away with the swapped item: send focus back to its opener.
+    collection_views.attach_owned_copies([item], viewer=request.user, lst=lst, editor=True)
     context = {"list": lst, "item": item, "editing": True, "focus_poster": True}
     return render(request, "lists/_item.html", context)
 

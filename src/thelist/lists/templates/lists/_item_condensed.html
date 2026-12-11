@@ -25,6 +25,7 @@
     {% if item.note %}
       <span class="hidden max-w-xs truncate text-xs italic text-zinc-500 lg:inline dark:text-zinc-400" title="{{ item.note }}">— {{ item.note }}</span>
     {% endif %}
+    {% include "lists/_owned_badges.html" with badge_layout="compact" %}
   </div>
   {% if active_session %}
     {% include "lists/_watch_control.html" with watch_layout="inline" %}

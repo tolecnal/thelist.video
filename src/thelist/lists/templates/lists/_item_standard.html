@@ -38,6 +38,7 @@
           {% for genre in item.movie.genres %}
             <span class="rounded-full border border-brand-500/20 bg-brand-500/10 px-2.5 py-0.5 text-brand-700 dark:text-brand-300">{{ genre }}</span>
           {% endfor %}
+          {% include "lists/_owned_badges.html" %}
         </div>
       </div>
       {% if active_session %}

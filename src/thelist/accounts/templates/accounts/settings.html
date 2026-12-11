@@ -66,6 +66,22 @@
             {% if form.watch_region.errors %}<div id="watch-region-error" class="text-sm text-red-600 dark:text-red-400">{{ form.watch_region.errors }}</div>{% endif %}
           </div>
         </div>
+        <div class="rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-4 py-3 dark:border-white/[0.08] dark:bg-zinc-950/50">
+          <label for="{{ form.show_owned_badges.id_for_label }}" class="flex cursor-pointer items-start gap-3">
+            <input type="checkbox"
+                   name="show_owned_badges"
+                   id="{{ form.show_owned_badges.id_for_label }}"
+                   {% if form.show_owned_badges.value %}checked{% endif %}
+                   aria-describedby="show-owned-badges-help"
+                   class="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 accent-brand-600 dark:border-zinc-600">
+            <span class="space-y-0.5">
+              <span class="block text-sm font-semibold text-zinc-900 dark:text-zinc-100">{% translate "Show my owned movie formats on my public lists" %}</span>
+              <span id="show-owned-badges-help" class="block text-xs text-zinc-500 dark:text-zinc-400">
+                {% translate "Off by default. When enabled, visitors to your public lists can see which formats you own (such as 4K UHD or Blu-ray). Your Collection page always stays private." %}
+              </span>
+            </span>
+          </label>
+        </div>
         <button type="submit" class="btn-glow cursor-pointer rounded-full bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500">{% translate "Save" %}</button>
       </form>
     </section>

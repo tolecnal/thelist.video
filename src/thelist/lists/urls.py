@@ -1,7 +1,7 @@
 from django.urls import URLPattern, path, register_converter
 
 from thelist.core.params import register_id_converters
-from thelist.lists import diary_views, item_views, transfer, views, watch_views
+from thelist.lists import collection_views, diary_views, item_views, transfer, views, watch_views
 
 register_id_converters()
 
@@ -40,6 +40,22 @@ urlpatterns: list[URLPattern] = [
     path("lists/new/", views.create, name="create"),
     path("lists/browse/", diary_views.browse, name="browse"),
     path("diary/", diary_views.diary, name="diary"),
+    path("collection/", collection_views.collection, name="collection"),
+    path(
+        "collection/<tmdbid:tmdb_id>/toggle/",
+        collection_views.toggle_copy,
+        name="collection_toggle",
+    ),
+    path(
+        "collection/<tmdbid:tmdb_id>/details/",
+        collection_views.update_details,
+        name="collection_details",
+    ),
+    path(
+        "collection/copies/<dbid:copy_id>/remove/",
+        collection_views.remove_copy,
+        name="collection_remove",
+    ),
     path("", views.home, name="home"),
     path("p/<dbid:user_id>/", views.profile, name="profile"),
 ]

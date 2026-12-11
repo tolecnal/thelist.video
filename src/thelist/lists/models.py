@@ -238,3 +238,80 @@ class ListImport(models.Model):
 
     def __str__(self) -> str:
         return f"import {self.pk} ({self.status})"
+
+
+class OwnedCopy(models.Model):
+    """A physical or digital copy of a movie owned by a user (supports multiple formats)."""
+
+    class Format(models.TextChoices):
+        UHD_4K = "4k_uhd", _("4K UHD")
+        BLURAY = "bluray", _("Blu-ray")
+        DVD = "dvd", _("DVD")
+        VHS = "vhs", _("VHS")
+        LASERDISC = "laserdisc", _("LaserDisc")
+        DIGITAL = "digital", _("Digital")
+        OTHER = "other", _("Other")
+
+    FORMAT_ORDER: ClassVar[tuple[str, ...]] = (
+        Format.UHD_4K,
+        Format.BLURAY,
+        Format.DVD,
+        Format.VHS,
+        Format.LASERDISC,
+        Format.DIGITAL,
+        Format.OTHER,
+    )
+    PHYSICAL_FORMATS: ClassVar[frozenset[str]] = frozenset(
+        {
+            Format.UHD_4K,
+            Format.BLURAY,
+            Format.DVD,
+            Format.VHS,
+            Format.LASERDISC,
+            Format.OTHER,
+        }
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="owned_copies"
+    )
+    movie = models.ForeignKey(Movie, on_delete=models.CASCADE, related_name="owned_copies")
+    format = models.CharField(max_length=16, choices=Format.choices)
+    is_steelbook = models.BooleanField(default=False)
+    is_collectors = models.BooleanField(default=False)
+    note = models.CharField(max_length=160, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=("user", "movie", "format"),
+                name="ownedcopy_unique_user_movie_format",
+            )
+        ]
+        indexes: ClassVar = [models.Index(fields=["user", "format"])]
+
+    def __str__(self) -> str:
+        return f"owned {self.user_id}:{self.movie_id} ({self.format})"
+
+    @property
+    def is_physical(self) -> bool:
+        return self.format in self.PHYSICAL_FORMATS
+
+    @property
+    def summary_label(self) -> str:
+        """Compact readable label combining format and edition tags."""
+        parts = [str(self.get_format_display())]
+        if self.is_steelbook:
+            parts.append(str(_("Steelbook")))
+        if self.is_collectors:
+            parts.append(str(_("Collector's Edition")))
+        return " · ".join(parts)
+
+    @property
+    def tooltip_text(self) -> str:
+        if self.note:
+            return f"{self.summary_label} — {self.note}"
+        return self.summary_label

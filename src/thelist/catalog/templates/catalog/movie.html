@@ -111,6 +111,10 @@
           <a href="https://www.themoviedb.org/movie/{{ movie.tmdb_id }}" class="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3.5 py-1.5 text-zinc-700 transition hover:border-brand-500/50 hover:text-brand-600 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-brand-400/50 dark:hover:text-brand-300" rel="noopener">{% translate "Data from TMDB" %} ↗</a>
         </div>
 
+        {% if owned_panel %}
+          <div class="mt-2" aria-live="polite">{% include "lists/_owned_panel.html" %}</div>
+        {% endif %}
+
         {% if add_menu.lists %}
           <section class="mt-2 rounded-2xl border border-zinc-200/90 bg-white/90 p-5 shadow-sm dark:border-white/[0.08] dark:bg-zinc-950/60" aria-labelledby="add-to-lists">
             <h2 id="add-to-lists" class="mb-2 text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">{% translate "Add to your lists" %}</h2>

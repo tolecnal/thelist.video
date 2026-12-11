@@ -28,7 +28,7 @@ from thelist.accounts.models import User
 from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.core.site_settings import get_setting
-from thelist.lists import access, og, view_modes, watch_views
+from thelist.lists import access, collection_views, og, view_modes, watch_views
 from thelist.lists.forms import ListForm
 from thelist.lists.models import (
     ListBookmark,
@@ -236,6 +236,7 @@ def _render_list(request: HttpRequest, lst: MovieList) -> HttpResponse:
         items = [item for group in item_groups for item in group["items"]]
     else:
         items = items[start:stop]
+    collection_views.attach_owned_copies(items, viewer=request.user, lst=lst)
     more_url = (
         _page_url(
             request.path,
@@ -490,6 +491,7 @@ def create(request: HttpRequest) -> HttpResponse:
 def edit(request: HttpRequest, slug: str, short_id: str) -> HttpResponse:
     lst = access.get_owned_list(request.user, short_id)
     items = list(access.visible_items(lst))
+    collection_views.attach_owned_copies(items, viewer=request.user, lst=lst, editor=True)
     valid_posters: dict[int, str] = {}
     cover_choices: list[dict[str, object]] = []
     for it in items:

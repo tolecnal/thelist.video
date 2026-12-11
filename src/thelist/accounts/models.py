@@ -19,6 +19,10 @@ class User(AbstractUser):
     display_name = models.CharField(_("display name"), max_length=60, blank=True)
     # ISO 3166-1 country for "where to watch"; blank means the site default.
     watch_region = models.CharField(_("streaming country"), max_length=2, blank=True)
+    # Opt-in: show the user's owned movie format badges on their public lists (off by default).
+    show_owned_badges = models.BooleanField(
+        _("show owned format badges on public lists"), default=False
+    )
     suspended_at = models.DateTimeField(null=True, blank=True)
     suspension_reason = models.CharField(max_length=500, blank=True)
 

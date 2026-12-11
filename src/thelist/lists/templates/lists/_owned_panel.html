@@ -1,0 +1,121 @@
+{% load i18n %}
+<section id="owned-panel-{{ owned_panel.movie.tmdb_id }}"
+         class="rounded-2xl border border-zinc-200/90 bg-white/90 p-5 shadow-sm dark:border-white/[0.08] dark:bg-zinc-950/60"
+         aria-labelledby="owned-panel-heading-{{ owned_panel.movie.tmdb_id }}">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 id="owned-panel-heading-{{ owned_panel.movie.tmdb_id }}"
+        class="text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+      {% translate "In your collection" %}
+    </h2>
+    <a href="{% url 'lists:collection' %}"
+       class="text-xs font-semibold text-brand-600 transition hover:underline dark:text-brand-400">
+      {% translate "My collection" %} →
+    </a>
+  </div>
+
+  <div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="{% translate 'Owned formats' %}">
+    {% url 'lists:collection_toggle' tmdb_id=owned_panel.movie.tmdb_id as toggle_url %}
+    {% for opt in owned_panel.format_options %}
+      <form method="post"
+            action="{{ toggle_url }}"
+            hx-post="{{ toggle_url }}"
+            hx-target="#owned-panel-{{ owned_panel.movie.tmdb_id }}"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <input type="hidden" name="format" value="{{ opt.code }}">
+        <button type="submit"
+                aria-pressed="{% if opt.owned %}true{% else %}false{% endif %}"
+                class="share-option-btn cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition">
+          <svg class="share-option-check h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd" />
+          </svg>
+          <span>{{ opt.label }}</span>
+        </button>
+      </form>
+    {% endfor %}
+  </div>
+
+  {% if owned_panel.copies %}
+    <ul class="mt-4 divide-y divide-zinc-200/75 rounded-xl border border-zinc-200/80 bg-zinc-50/70 text-xs dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900/50">
+      {% url 'lists:collection_details' tmdb_id=owned_panel.movie.tmdb_id as details_url %}
+      {% for copy in owned_panel.copies %}
+        <li class="space-y-2 px-3.5 py-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-full bg-zinc-900 px-2.5 py-0.5 font-semibold text-white dark:bg-white/15 dark:text-zinc-100">{{ copy.get_format_display }}</span>
+              {% if copy.is_steelbook %}
+                <span class="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-semibold text-sky-800 dark:text-sky-300">{% translate "Steelbook" %}</span>
+              {% endif %}
+              {% if copy.is_collectors %}
+                <span class="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-300">{% translate "Collector's Edition" %}</span>
+              {% endif %}
+              {% if copy.note %}
+                <span class="text-zinc-600 dark:text-zinc-300">— {{ copy.note }}</span>
+              {% endif %}
+              {% if saved_format == copy.format %}
+                <span role="status" class="font-semibold text-emerald-700 dark:text-emerald-300">{% translate "Saved" %}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <details class="group">
+            <summary class="cursor-pointer select-none font-semibold text-zinc-500 transition hover:text-brand-600 dark:text-zinc-400 dark:hover:text-brand-400">
+              {% if copy.is_steelbook or copy.is_collectors or copy.note %}
+                {% translate "Edit edition & note" %}
+              {% else %}
+                {% translate "Add Steelbook, Collector's Edition, or note…" %}
+              {% endif %}
+            </summary>
+            <form method="post"
+                  action="{{ details_url }}"
+                  hx-post="{{ details_url }}"
+                  hx-target="#owned-panel-{{ owned_panel.movie.tmdb_id }}"
+                  hx-swap="outerHTML"
+                  class="mt-2.5 space-y-2.5 rounded-xl border border-zinc-200/80 bg-white/90 p-3 dark:border-white/[0.08] dark:bg-zinc-950/70">
+              {% csrf_token %}
+              <input type="hidden" name="format" value="{{ copy.format }}">
+              <div class="flex flex-wrap gap-4">
+                <label class="inline-flex cursor-pointer items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
+                  <input type="checkbox"
+                         name="is_steelbook"
+                         value="1"
+                         {% if copy.is_steelbook %}checked{% endif %}
+                         class="h-4 w-4 rounded border-zinc-300 accent-brand-600 dark:border-zinc-600">
+                  <span>{% translate "Steelbook" %}</span>
+                </label>
+                <label class="inline-flex cursor-pointer items-center gap-2 font-medium text-zinc-800 dark:text-zinc-200">
+                  <input type="checkbox"
+                         name="is_collectors"
+                         value="1"
+                         {% if copy.is_collectors %}checked{% endif %}
+                         class="h-4 w-4 rounded border-zinc-300 accent-brand-600 dark:border-zinc-600">
+                  <span>{% translate "Collector's Edition" %}</span>
+                </label>
+              </div>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <label for="owned-note-{{ owned_panel.movie.tmdb_id }}-{{ copy.format }}" class="sr-only">
+                  {% blocktranslate with fmt=copy.get_format_display %}Note for {{ fmt }} copy{% endblocktranslate %}
+                </label>
+                <input id="owned-note-{{ owned_panel.movie.tmdb_id }}-{{ copy.format }}"
+                       type="text"
+                       name="note"
+                       maxlength="160"
+                       value="{{ copy.note }}"
+                       placeholder="{% translate "e.g. Criterion #104, Director's Cut…" %}"
+                       class="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                <button type="submit"
+                        class="cursor-pointer rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500">
+                  {% translate "Save details" %}
+                </button>
+              </div>
+            </form>
+          </details>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="mt-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+      {% translate "Pick any formats you own — you can mark multiple formats and add Steelbook, Collector's Edition, or edition notes." %}
+    </p>
+  {% endif %}
+</section>

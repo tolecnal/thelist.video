@@ -1,0 +1,36 @@
+{% load i18n %}
+{% if item.owned_copies or item.public_owner_copies %}
+  {% if badge_layout == "compact" %}
+    {% for copy in item.owned_copies %}
+      <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:text-emerald-200"
+            title="{% blocktranslate with details=copy.tooltip_text %}Owned: {{ details }}{% endblocktranslate %}">
+        {{ copy.get_format_display }}{% if copy.is_steelbook %} · SB{% endif %}
+      </span>
+    {% endfor %}
+    {% for copy in item.public_owner_copies %}
+      <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-900 dark:text-sky-200"
+            title="{% blocktranslate with owner=list.owner.public_name details=copy.tooltip_text %}Owned by {{ owner }}: {{ details }}{% endblocktranslate %}">
+        {{ copy.get_format_display }}{% if copy.is_steelbook %} · SB{% endif %}
+      </span>
+    {% endfor %}
+  {% else %}
+    {% for copy in item.owned_copies %}
+      <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200"
+            title="{% blocktranslate with details=copy.tooltip_text %}In your collection: {{ details }}{% endblocktranslate %}">
+        <span aria-hidden="true">◉</span>
+        <span>{{ copy.get_format_display }}</span>
+        {% if copy.is_steelbook %}<span>· {% translate "Steelbook" %}</span>{% endif %}
+        {% if copy.is_collectors %}<span>· {% translate "Collector's" %}</span>{% endif %}
+      </span>
+    {% endfor %}
+    {% for copy in item.public_owner_copies %}
+      <span class="inline-flex items-center gap-1 rounded-full border border-sky-500/35 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-900 dark:text-sky-200"
+            title="{% blocktranslate with owner=list.owner.public_name details=copy.tooltip_text %}Owned by {{ owner }}: {{ details }}{% endblocktranslate %}">
+        <span aria-hidden="true">◉</span>
+        <span>{{ copy.get_format_display }}</span>
+        {% if copy.is_steelbook %}<span>· {% translate "Steelbook" %}</span>{% endif %}
+        {% if copy.is_collectors %}<span>· {% translate "Collector's" %}</span>{% endif %}
+      </span>
+    {% endfor %}
+  {% endif %}
+{% endif %}

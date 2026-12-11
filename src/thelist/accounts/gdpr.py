@@ -12,7 +12,14 @@ from django.utils import timezone
 
 from thelist.accounts.models import User
 from thelist.lists.access import HEAVY_MOVIE_FIELDS, can_have_preview
-from thelist.lists.models import ListBookmark, ListImport, MovieList, Report, WatchSession
+from thelist.lists.models import (
+    ListBookmark,
+    ListImport,
+    MovieList,
+    OwnedCopy,
+    Report,
+    WatchSession,
+)
 from thelist.lists.tasks import delete_og_many
 from thelist.mail.tasks import purge_mail_to
 
@@ -88,6 +95,7 @@ def build_export(user: User) -> dict[str, Any]:
             "email": user.email,
             "display_name": user.display_name,
             "watch_region": user.watch_region,
+            "show_owned_badges": user.show_owned_badges,
             "date_joined": _iso(user.date_joined),
             "last_login": _iso(user.last_login),
             "email_addresses": [
@@ -169,5 +177,22 @@ def build_export(user: User) -> dict[str, Any]:
                 ],
             }
             for s in WatchSession.objects.filter(user=user).select_related("list__owner")
+        ],
+        "owned_copies": [
+            {
+                "tmdb_id": c.movie.tmdb_id,
+                "title": c.movie.title,
+                "format": c.format,
+                "format_label": str(c.get_format_display()),
+                "is_steelbook": c.is_steelbook,
+                "is_collectors": c.is_collectors,
+                "note": c.note,
+                "created_at": _iso(c.created_at),
+                "updated_at": _iso(c.updated_at),
+            }
+            for c in OwnedCopy.objects.filter(user=user, movie__is_adult=False)
+            .select_related("movie")
+            .defer(*HEAVY_MOVIE_FIELDS)
+            .order_by("created_at", "pk")
         ],
     }
