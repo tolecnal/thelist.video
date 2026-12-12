@@ -296,6 +296,9 @@ ACCOUNT_LOGIN_BY_CODE_ENABLED = False
 ACCOUNT_SESSION_REMEMBER = True
 ACCOUNT_LOGOUT_ON_GET = False
 PASSWORD_RESET_TIMEOUT = 3600  # 1 hour
+# Merged into allauth's defaults. At most 3 reset mails per address per hour, whatever
+# the number of IPs (allauth's default allows 5 a minute).
+ACCOUNT_RATE_LIMITS = {"reset_password": "20/m/ip,3/h/key"}
 # Changing how you sign in (password, email addresses, linked accounts, passkeys) needs a
 # fresh re-authentication, and the account's address is told about every such change.
 ACCOUNT_REAUTHENTICATION_REQUIRED = True

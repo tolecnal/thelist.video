@@ -15,6 +15,7 @@ from django.http import HttpRequest
 from django.utils.crypto import get_random_string
 from django.utils.translation import gettext_lazy as _
 
+from thelist.accounts import known_device
 from thelist.accounts.admin_access import MFA_ADMIN_TYPES
 from thelist.accounts.models import abandoned_users
 from thelist.core import crypto
@@ -48,6 +49,17 @@ class AccountAdapter(DefaultAccountAdapter):
         and any front proxy), not on Caddy's address."""
         return client_ip(request)
 
+    def _get_login_attempts_cache_key(self, request: HttpRequest, **credentials: Any) -> str:
+        """Failed logins from a browser that signed in to this account before are counted
+        apart (``known_device``), so guesses from elsewhere cannot lock its owner out.
+
+        Overrides a private allauth hook: tests/accounts/test_password_abuse.py pins it.
+        """
+        key: str = super()._get_login_attempts_cache_key(request, **credentials)
+        login = str(credentials.get("email") or credentials.get("username") or "")
+        device = known_device.device_for(request, login)
+        return f"{key}:device:{device}" if device else key
+
     def add_message(
         self,
         request: HttpRequest,
@@ -77,7 +89,14 @@ class AccountAdapter(DefaultAccountAdapter):
         super().send_account_already_exists_mail(email)
 
     def send_password_reset_mail(self, user: Any, email: str, context: dict[str, Any]) -> None:
-        """Never send password reset links to unverified email addresses."""
+        """Send reset links only to verified addresses of accounts that have a password.
+
+        A reset sets a password, so for an account that signs in only with a provider or
+        passkey it would turn access to the inbox into a way in. Those users add a password
+        from Settings, behind re-authentication.
+        """
+        if not user.has_usable_password():
+            return
         if not EmailAddress.objects.filter(user=user, email__iexact=email, verified=True).exists():
             return
         super().send_password_reset_mail(user, email, context)

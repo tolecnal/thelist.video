@@ -16,6 +16,7 @@ from django.contrib.auth.signals import user_logged_in
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
+from thelist.accounts import known_device
 from thelist.accounts.admin_access import sync_staff_flags
 from thelist.accounts.models import AdminAllowlistEntry, User, minimise_extra_data
 
@@ -31,6 +32,13 @@ def _on_allauth_login(sender: Any, user: Any, request: Any = None, **kwargs: Any
     if request is not None and sociallogin is not None and sociallogin.account.provider == "google":
         email = sociallogin.account.extra_data.get("email") or user.email
         request.google_hint_to_set = str(email).lower()  # LoginHintMiddleware stores it
+
+
+@receiver(allauth_user_logged_in)
+def _remember_device(sender: Any, user: Any, response: Any = None, **kwargs: Any) -> None:
+    """Any successful sign-in marks this browser as known to the account (known_device)."""
+    if response is not None:
+        known_device.issue(response, user.pk)
 
 
 @receiver(mfa_signals.authenticator_added)
