@@ -44,3 +44,24 @@ def test_rotate_command_reencrypts_recovery_seed(user, settings) -> None:
     settings.FIELD_ENCRYPTION_KEYS = [new]
     auth = Authenticator.objects.get(user=user, type=Authenticator.Type.RECOVERY_CODES)
     assert RecoveryCodes(auth).get_unused_codes() == codes
+
+
+@pytest.mark.django_db
+def test_rotate_command_reencrypts_exports_and_queued_mail(user, settings) -> None:
+    from thelist.accounts.models import DataExport
+    from thelist.core.crypto import encrypt
+    from thelist.mail.models import QueuedEmail
+
+    old, new = Fernet.generate_key().decode(), Fernet.generate_key().decode()
+    settings.FIELD_ENCRYPTION_KEYS = [old]
+    export = DataExport.objects.create(
+        user=user, payload=DataExport.encrypt_payload({"lists": ["Shelf"]})
+    )
+    queued = QueuedEmail.objects.create(payload=encrypt('{"subject": "Hi"}'))
+    settings.FIELD_ENCRYPTION_KEYS = [new, old]
+    call_command("rotate_encryption_keys")
+    settings.FIELD_ENCRYPTION_KEYS = [new]  # the old key is gone: both must still decrypt
+    export.refresh_from_db()
+    queued.refresh_from_db()
+    assert export.decrypt_payload() == {"lists": ["Shelf"]}
+    assert decrypt(queued.payload) == '{"subject": "Hi"}'

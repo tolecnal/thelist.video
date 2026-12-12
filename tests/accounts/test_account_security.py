@@ -242,6 +242,8 @@ def test_admin_view_on_site_blocks_plus_and_space_ct_id(
     assert c.get(f"/admin/r/{ct.pk}/{lst.pk}/").status_code == 404
     assert c.get(f"/admin/r/+{ct.pk}/{lst.pk}/").status_code == 404
     assert c.get(f"/admin/r/%20{ct.pk}/{lst.pk}/").status_code == 404
+    # "²".isdigit() is True but int("²") raises: a 404, never a 500.
+    assert c.get(f"/admin/r/{ct.pk}\u00b2/{lst.pk}/").status_code == 404
 
 
 def test_suspension_email_sets_reply_to_legal_contact(

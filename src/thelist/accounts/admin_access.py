@@ -19,6 +19,7 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 
 from thelist.accounts.models import AdminAllowlistEntry
+from thelist.core.params import parse_id
 
 # Only real second factors count for admin access (never an orphaned recovery_codes row).
 MFA_ADMIN_TYPES: list[str] = [Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
@@ -125,9 +126,9 @@ class ThelistAdminSite(admin.AdminSite):
             from django.contrib.contenttypes.models import ContentType
             from django.contrib.contenttypes.views import shortcut
 
-            if not content_type_id.isdigit():
+            ct_id = parse_id(content_type_id)
+            if ct_id is None:
                 raise Http404
-            ct_id = int(content_type_id)
             ct = ContentType.objects.filter(pk=ct_id).first()
             model = ct.model_class() if ct else None
             model_admin = self._registry.get(model) if model else None
