@@ -24,6 +24,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from thelist.accounts.models import User
 from thelist.catalog.models import Movie
+from thelist.core.params import parse_id
 from thelist.core.ratelimit import ratelimit
 from thelist.lists import access
 from thelist.lists.models import MovieList, OwnedCopy
@@ -274,8 +275,7 @@ def toggle_copy(request: HttpRequest, tmdb_id: int) -> HttpResponse:
         return _safe_redirect(request, movie.get_absolute_url())
 
     if request.POST.get("context") == "editor":
-        raw_item_id = request.POST.get("item_id", "").strip()
-        item_id = int(raw_item_id) if raw_item_id.isdigit() else None
+        item_id = parse_id(request.POST.get("item_id", "").strip())
         return _private_no_store(
             render(
                 request,

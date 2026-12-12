@@ -293,3 +293,27 @@ def test_gdpr_export_and_account_delete_include_owned_copies(  # type: ignore[no
     gdpr.delete_account(alice)
     assert not OwnedCopy.objects.filter(user_id=alice.pk).exists()
     assert OwnedCopy.objects.filter(user=bob).count() == 1
+
+
+def test_editor_toggle_ignores_non_ascii_digit_item_id(client, user, make_movie) -> None:  # type: ignore[no-untyped-def]
+    """'²'.isdigit() is True but int('²') raises: a bad item_id must not be a 500."""
+    movie = make_movie(603, "The Matrix")
+    client.force_login(user)
+    r = client.post(
+        reverse("lists:collection_toggle", kwargs={"tmdb_id": movie.tmdb_id}),
+        {"format": "vhs", "context": "editor", "item_id": "²"},
+        headers={"HX-Request": "true"},
+    )
+    assert r.status_code == 200
+    assert OwnedCopy.objects.filter(user=user, movie=movie, format="vhs").exists()
+
+
+def test_export_includes_copies_of_movies_later_marked_adult(user, make_movie) -> None:  # type: ignore[no-untyped-def]
+    """The GDPR export holds all of the user's data, even for movies hidden from pages."""
+    movie = make_movie(603, "The Matrix")
+    OwnedCopy.objects.create(user=user, movie=movie, format=OwnedCopy.Format.DVD, note="shelf 2")
+    movie.is_adult = True
+    movie.save(update_fields=["is_adult"])
+
+    copies = gdpr.build_export(user)["owned_copies"]
+    assert [(c["tmdb_id"], c["format"], c["note"]) for c in copies] == [(603, "dvd", "shelf 2")]

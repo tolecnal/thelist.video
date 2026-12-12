@@ -190,7 +190,7 @@ def build_export(user: User) -> dict[str, Any]:
                 "created_at": _iso(c.created_at),
                 "updated_at": _iso(c.updated_at),
             }
-            for c in OwnedCopy.objects.filter(user=user, movie__is_adult=False)
+            for c in OwnedCopy.objects.filter(user=user)
             .select_related("movie")
             .defer(*HEAVY_MOVIE_FIELDS)
             .order_by("created_at", "pk")
