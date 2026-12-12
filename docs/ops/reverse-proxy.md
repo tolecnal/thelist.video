@@ -50,5 +50,8 @@ docker-proxy, fix that in NPM's network setup (host networking, or an IPv6-enabl
   `docker compose logs app | grep "is private"`. A warning naming NPM's address means
   `FRONT_PROXY_CIDRS` is wrong or Caddy wasn't recreated. Warnings naming LAN machines are
   expected when you browse from the LAN without NPM.
+- A dev stack behind NPM is reachable from the internet like production: it accepts
+  sign-ups and sends real mail. Give its proxy host an NPM access list (LAN or VPN
+  addresses only) unless you mean to share it.
 - Passkeys are bound to the host name: one registered on `dev.thelist.video` works only there,
   not on the LAN address.

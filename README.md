@@ -3,7 +3,19 @@
 Create and share lists of movies: all-time favourites, seasonal lists, anything.
 Movie data from [TMDB](https://www.themoviedb.org/).
 
-Design: `docs/superpowers/specs/2026-12-06-thelist-movie-design.md`.
+The original v1 design is `docs/superpowers/specs/2026-12-06-thelist-movie-design.md`; it is
+kept as history (for example, it predates email and password sign-up and the production
+setup). The code, this README and `docs/ops/` describe the site as it is.
+
+Operations guides:
+
+- [docs/ops/production.md](docs/ops/production.md): production VM, deploys, rollback, monitoring
+- [docs/ops/reverse-proxy.md](docs/ops/reverse-proxy.md): running behind Nginx Proxy Manager
+- [docs/ops/backups.md](docs/ops/backups.md): backups, restore, self-test
+- [docs/ops/database-roles.md](docs/ops/database-roles.md): the app's non-superuser database role
+- [docs/ops/mail.md](docs/ops/mail.md): outbound mail (Resend) and DNS records
+- [docs/ops/mdblist.md](docs/ops/mdblist.md): ratings and parental guides from MDBList
+- [docs/ops/where-to-watch.md](docs/ops/where-to-watch.md): streaming availability
 
 ## Development
 
@@ -78,8 +90,8 @@ server only needs outbound HTTPS to the provider. It does need a real host name 
 Either secret may come from a file instead (`GOOGLE_CLIENT_SECRET_FILE`, ...). After changing
 them, run `docker compose up -d --force-recreate app` so the app reads the new values.
 
-Secrets stored in the database (TOTP keys) are encrypted with `FIELD_ENCRYPTION_KEYS`. Generate
-a key with:
+Secrets stored in the database (TOTP keys and recovery codes, queued emails, and data exports)
+are encrypted with `FIELD_ENCRYPTION_KEYS`. Generate a key with:
 
 ```bash
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -143,6 +155,13 @@ Without `EMAIL_URL`, sign-up verification codes are printed in the worker log
   lists whenever the title or the first four movies or posters change, and deletes it when
   a list goes private or is deleted. To rebuild one by hand:
   `docker compose exec app python manage.py shell -c "from thelist.lists.tasks import render_og; render_og(list_id=<pk>)"`.
+
+## Collection
+
+Signed-in users can record which formats they own a movie in (4K UHD, Blu-ray, DVD, digital
+and more, with Steelbook / Collector's Edition flags and a note) from the movie page or the
+list editor, and browse them at `/collection/`. The collection is private. A user can opt in
+(account settings) to show their format badges on their own public lists.
 
 ## GDPR and moderation
 

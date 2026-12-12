@@ -5,7 +5,7 @@
 ```bash
 uv sync
 uv run pre-commit install
-cp .env.example .env    # set SECRET_KEY and POSTGRES_PASSWORD
+cp .env.example .env    # set SECRET_KEY, FIELD_ENCRYPTION_KEYS, TMDB_READ_TOKEN and the DB passwords
 docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
@@ -15,7 +15,9 @@ Tests need Postgres 19 and Valkey; see the README for one-off containers. Run th
 ## Rules
 
 - **Latest stable versions.** New dependencies, images and tools go in at their newest
-  stable release. Renovate keeps them current; don't add upper-bound pins without a reason
+  stable release, and stay there: `renovate.json` describes the updates, but no Renovate bot
+  runs against the GitLab project yet, so check by hand (`uv pip list --outdated`, the image
+  digests in the Dockerfiles) until one does. Don't add upper-bound pins without a reason
   written next to the pin.
 - **Third-party list.** Adding a library, front-end asset or external service? Add it to
   `src/thelist/core/third_party.py`; it appears on the About page.

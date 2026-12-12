@@ -1,6 +1,8 @@
 # Mail
 
-The site sends sign-up and sign-in codes, re-authentication codes and account notices.
+The site sends sign-up verification codes, re-authentication codes, password reset links and
+account notices (for example "an account with this address already exists", a changed
+password or email address, a suspension). Sign-in by emailed code is turned off.
 
 ## How mail is sent
 
@@ -27,12 +29,16 @@ MAIL_PROVIDER_URL=https://resend.com/legal/privacy-policy
   - Never commit the key, and never print `.env`.
 - **From address:** `DEFAULT_FROM_EMAIL` must be on a domain verified in Resend. Resend refuses any other sender, and the worker logs the refusal.
 - **DNS:** add the records Resend shows for the domain:
-  - DKIM (`resend._domainkey`);
+  - DKIM (`resend._domainkey`): exactly one record per domain. A second record with an old
+    key (left over from re-adding the domain) makes verification hit or miss;
   - SPF and MX on the `send.` subdomain, which handles bounces.
   - A DMARC record on the root domain helps mail reach the inbox. One record covers subdomains too, so it applies to `dev.thelist.video` as well; with no `sp=` tag, a subdomain inherits `p=`.
     - Name: `_dmarc.thelist.video`.
     - Value: `v=DMARC1; p=none; adkim=r; aspf=r` plus an `rua=` report address. Cloudflare's **Email → DMARC Management** creates the record with its own report address.
     - Raise `p=` to `quarantine` once the reports show only Resend and your own mail server sending as the domain.
+- **Inbound mail:** the root domain's `MX` decides where mail to `privacy@thelist.video`
+  (`LEGAL_CONTACT_EMAIL`, also named in `SECURITY.md`) goes. Make sure it reaches a mailbox
+  you read: send a test from an outside account after any change.
 - **About page:** `MAIL_PROVIDER_NAME` and `MAIL_PROVIDER_URL` (https only) name the mail provider as a data processor there. The privacy policy covers "our email provider" and transfers outside the EU/EEA, so changing provider needs no policy version bump.
 
 ### Dev and production
