@@ -1,5 +1,7 @@
-# CADDY_GLOBAL_OPTIONS: empty in production. For a LAN test box use "local_certs", so names
-# like "myhost" get certificates from Caddy's own CA instead of failing public ACME.
+# CADDY_GLOBAL_OPTIONS: empty when Caddy itself faces the internet (public ACME certificates).
+# Use "local_certs" behind a front proxy that holds the public certificate (our production
+# and dev setups, docs/ops/reverse-proxy.md) or on a LAN test box, so names get certificates
+# from Caddy's own CA instead of failing public ACME.
 # CADDY_DEFAULT_SNI: the certificate for clients that send no server name, which is what
 # browsers do when you browse to an IP address. Set it to the IP you use.
 # FRONT_PROXY_CIDRS: space-separated CIDRs of a proxy in front of Caddy (such as Nginx

@@ -91,6 +91,15 @@ fi
 [ -n "$(q "$SCRATCH_URL" "SELECT message FROM core_backuprun ORDER BY id DESC LIMIT 1")" ] \
   || fail "failed run has no message"
 
+echo "--- a missing repository setting is recorded as failed, not skipped silently"
+if RESTIC_REPOSITORY="" backup.sh 2> /dev/null; then
+  fail "backup.sh succeeded without RESTIC_REPOSITORY"
+fi
+[ "$(q "$SCRATCH_URL" "SELECT status FROM core_backuprun ORDER BY id DESC LIMIT 1")" = failed ] \
+  || fail "unconfigured run not recorded"
+q "$SCRATCH_URL" "SELECT message FROM core_backuprun ORDER BY id DESC LIMIT 1" \
+  | grep -q "not configured" || fail "the run's message does not say what is missing"
+
 echo "--- a failing pg_dump is recorded as failed and saves no snapshot"
 db_snapshots() { restic snapshots --tag db --json | grep -o '"short_id"' | wc -l; }
 before="$(db_snapshots)"

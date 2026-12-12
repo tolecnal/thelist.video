@@ -275,6 +275,10 @@ def test_production_deploy_job_script_and_runbook() -> None:
     assert "--password-stdin" in src
     assert "docker logout" in src
     assert "--no-build" in src
+    # Every service's image is refreshed, not only ours: postgres, valkey and caddy use
+    # floating tags that upstream rebuilds with security fixes.
+    assert "docker compose pull --quiet\n" in src
+    assert "pull --quiet app backup" not in src
     assert "--wait" in src
     assert "compose.override.yaml" in src
     assert "/readyz" in src

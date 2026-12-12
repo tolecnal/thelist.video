@@ -140,7 +140,9 @@ rollback_hint() {
 }
 trap rollback_hint EXIT
 
-docker compose pull --quiet app backup
+# Pull every image: ours (pinned above) and the floating postgres/valkey/caddy tags, which
+# upstream rebuilds with security fixes. A changed image recreates only that container.
+docker compose pull --quiet
 docker compose up -d --no-build --remove-orphans --wait
 
 echo "==> Verifying /readyz inside app container"

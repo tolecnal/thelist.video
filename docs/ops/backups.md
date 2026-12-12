@@ -11,6 +11,9 @@ The `backup` service (`docker/backup`) runs `backup.sh` every night at `BACKUP_C
    (`restic forget --keep-within-daily 30d --group-by tags --prune`);
 6. marks the row `success` with the dump size, or `failed` with the end of the error output.
 
+Without `RESTIC_REPOSITORY` and `RESTIC_PASSWORD` the run is recorded as `failed` with
+"not configured", so the dashboard shows that nothing is being backed up.
+
 restic encrypts everything client-side with `RESTIC_PASSWORD` before it leaves the host.
 
 ## Setup
@@ -45,6 +48,19 @@ docker compose run --rm backup backup.sh
 ```sh
 docker compose run --rm backup restic snapshots
 ```
+
+## Check the repository
+
+restic verifies what it writes, but not what the bucket keeps afterwards. Once a month, read
+back a sample of the data:
+
+```sh
+docker compose run --rm backup restic check --read-data-subset=5%
+```
+
+The bucket key can also delete snapshots (`forget --prune` needs that), so someone who takes
+over the host could remove the backups too. Where the provider offers it, keep a second copy
+the key can't delete (object lock, or a provider-side replicated bucket).
 
 ## Database login
 

@@ -1,7 +1,16 @@
 # Production-like stack. Local development: add -f compose.dev.yaml.
 name: thelist
 
+# Rotated, compressed logs (Docker's default json-file log grows until the disk is full).
+# 5 x 10 MB per container; `docker compose logs` still works.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 x-app: &app
+  logging: *logging
   image: ${THELIST_IMAGE:-thelist:dev}
   env_file: .env
   # Never expose backup repository/storage credentials, or the database superuser's
@@ -86,6 +95,7 @@ services:
       - egress
 
   postgres:
+    logging: *logging
     image: postgres:19-alpine
     restart: unless-stopped
     cap_drop:
@@ -120,6 +130,7 @@ services:
       retries: 10
 
   valkey:
+    logging: *logging
     image: valkey/valkey:9.2-alpine
     # The image drops to its valkey user only when the command is valkey-server itself;
     # ours starts with sh, so name the user here.
@@ -162,6 +173,7 @@ services:
       retries: 10
 
   backup:
+    logging: *logging
     image: ${THELIST_BACKUP_IMAGE:-thelist-backup:dev}
     build:
       context: docker/backup
@@ -209,6 +221,7 @@ services:
       retries: 3
 
   caddy:
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     read_only: true
@@ -227,9 +240,12 @@ services:
       CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
       CADDY_DEFAULT_SNI: ${CADDY_DEFAULT_SNI:-localhost}
       FRONT_PROXY_CIDRS: ${FRONT_PROXY_CIDRS:-127.0.0.1/32}
+    # Published ports bypass ufw (Docker's own iptables rules come first). Production
+    # narrows them: CADDY_HTTPS_PUBLISH=<VM LAN IP>:443:443, CADDY_HTTP_PUBLISH=127.0.0.1:80:80
+    # (docs/ops/production.md).
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CADDY_HTTP_PUBLISH:-80:80}"
+      - "${CADDY_HTTPS_PUBLISH:-443:443}"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - media:/data/media:ro

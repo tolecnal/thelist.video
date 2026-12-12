@@ -129,3 +129,27 @@ def test_caddy_has_healthcheck_and_worker_supports_database_url_file() -> None:
     assert "healthcheck" in services["caddy"]
     worker_hc = " ".join(services["worker"]["healthcheck"]["test"])
     assert "DATABASE_URL_FILE" in worker_hc
+
+
+def test_every_service_rotates_its_logs() -> None:
+    """Docker's default json-file log grows without limit and fills the host's disk."""
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
+    for name, service in compose["services"].items():
+        logging = service.get("logging") or {}
+        assert logging.get("driver") == "local", name
+        assert logging.get("options", {}).get("max-size"), name
+        assert logging.get("options", {}).get("max-file"), name
+
+
+def test_caddy_published_ports_can_be_narrowed() -> None:
+    """Published ports bypass ufw: production narrows them to the front proxy's interface."""
+    compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
+    assert compose["services"]["caddy"]["ports"] == [
+        "${CADDY_HTTP_PUBLISH:-80:80}",
+        "${CADDY_HTTPS_PUBLISH:-443:443}",
+    ]
+    example = (ROOT / ".env.example").read_text()
+    runbook = (ROOT / "docs" / "ops" / "production.md").read_text()
+    for name in ("CADDY_HTTP_PUBLISH", "CADDY_HTTPS_PUBLISH"):
+        assert name in example and name in runbook
+    assert "DOCKER-USER" in runbook  # ufw alone does not filter published ports

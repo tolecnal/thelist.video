@@ -3,7 +3,7 @@
 # core_backuprun so the admin dashboard can show it. Exits non-zero on any failure.
 set -euo pipefail
 
-: "${DATABASE_URL:?}" "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD:?}"
+: "${DATABASE_URL:?}"
 MEDIA_DIR="${MEDIA_DIR:-/data/media}"
 HOST="${BACKUP_HOST:-thelist}"  # fixed: container hostnames change on every recreate
 ERR="$(mktemp)"
@@ -33,6 +33,13 @@ trap finish EXIT
 
 RUN_ID="$(sql -c "INSERT INTO core_backuprun (started_at, status, message) VALUES (now(), 'running', '') RETURNING id")"
 echo "backup: run $RUN_ID started"
+
+# Checked after the run is recorded, so an unconfigured backup shows up as a failed run
+# on the admin dashboard instead of failing every night without a trace.
+if [ -z "${RESTIC_REPOSITORY:-}" ] || [ -z "${RESTIC_PASSWORD:-}" ]; then
+  echo "backup: not configured: set RESTIC_REPOSITORY and RESTIC_PASSWORD (docs/ops/backups.md)" >> "$ERR"
+  exit 1
+fi
 
 rc=0
 restic cat config > /dev/null 2>>"$ERR" || rc=$?
