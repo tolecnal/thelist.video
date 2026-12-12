@@ -42,10 +42,33 @@ jobs:
             echo "OPENAI_API_KEY secret is not configured; skipping Codex review."
           fi
 
+      # A manual run must review the PR it comments on, not the default branch, and must
+      # never hand the API key to a fork's code (the job-level guard covers PR events only).
+      - name: Resolve PR head
+        id: pr
+        if: steps.check_key.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          case "${PR_NUMBER}" in
+            ''|*[!0-9]*) echo "::error::PR number must be digits"; exit 1 ;;
+          esac
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            --jq '[.head.repo.full_name // "", .head.sha] | @tsv')"
+          repo="$(printf '%s' "${head}" | cut -f1)"
+          sha="$(printf '%s' "${head}" | cut -f2)"
+          if [ "${repo}" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::PR #${PR_NUMBER} comes from a fork; not reviewing it with secrets"
+            exit 1
+          fi
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
+
       - name: Checkout PR branch
         if: steps.check_key.outputs.enabled == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.pr.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 

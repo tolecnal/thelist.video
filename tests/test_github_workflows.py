@@ -92,6 +92,25 @@ def test_ai_review_workflow_blocks_fork_prs_and_runs_read_only() -> None:
     assert "codex-review" in ai["jobs"]
 
 
+def test_ai_review_checks_out_the_reviewed_pr_head_and_refuses_forks() -> None:
+    """A manual run must review the PR it comments on, not the default branch."""
+    steps = _load_workflows()["ai-review.yml"]["jobs"]["codex-review"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    resolve = next(s for s in steps if s.get("id") == "pr")
+    checkout = next(s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@"))
+    assert names.index(resolve["name"]) < names.index(checkout["name"])
+
+    script = resolve["run"]
+    assert "*[!0-9]*" in script  # the PR number is digits only
+    assert "head.repo.full_name" in script and '!= "$GITHUB_REPOSITORY"' in script
+    assert "exit 1" in script
+    assert "${{" not in script  # inputs reach the shell through env, never inline
+    assert resolve["env"]["PR_NUMBER"] == (
+        "${{ github.event.pull_request.number || inputs.pr_number }}"
+    )
+    assert checkout["with"]["ref"] == "${{ steps.pr.outputs.sha }}"
+
+
 def test_dependabot_covers_actions_uv_and_docker() -> None:
     dep = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text())
     assert dep["version"] == 2
