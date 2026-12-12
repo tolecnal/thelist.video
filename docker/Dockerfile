@@ -24,8 +24,8 @@ COPY src ./src
 RUN tailwindcss -i assets/css/input.css -o /out/app.css --minify
 
 # ---- Stage 2: install dependencies and the app into a virtualenv, collect static files
-FROM python:3.15-alpine3.24@sha256:6d811cca8d599894dd62ad7aec7e6884e46aeaf75e8d0204ca80f54f2742905a AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /bin/uv
+FROM python:3.15-alpine3.25@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732 AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=0 \
@@ -51,7 +51,7 @@ RUN SECRET_KEY=build-only DATABASE_URL=postgres://build@localhost/build ALLOWED_
     STATIC_ROOT=/app/staticfiles /app/.venv/bin/python manage.py collectstatic --noinput
 
 # ---- Stage 3: runtime
-FROM python:3.15-alpine3.24@sha256:6d811cca8d599894dd62ad7aec7e6884e46aeaf75e8d0204ca80f54f2742905a AS runtime
+FROM python:3.15-alpine3.25@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732 AS runtime
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
