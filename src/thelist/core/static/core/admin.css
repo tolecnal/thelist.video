@@ -3,6 +3,22 @@
  * 100% CSP-compliant: external stylesheet only, zero inline styles or external fonts.
  */
 
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/InterVariable-Italic.woff2") format("woff2");
+}
+
 :root,
 html[data-theme="light"] {
   color-scheme: light;
@@ -58,7 +74,7 @@ html[data-theme="light"] {
   --object-tools-fg: #ffffff;
   --object-tools-bg: #18181b;
   --object-tools-hover-bg: var(--tl-brand);
-  --font-family-primary: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-family-primary: "Inter Variable", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {

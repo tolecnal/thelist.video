@@ -139,3 +139,27 @@ def test_consent_and_list_form_a11y_and_accents(client, make_user) -> None:
     html = r.content.decode()
     assert 'aria-invalid="true"' in html
     assert 'aria-describedby="id_title-error"' in html
+
+
+def test_self_hosted_inter_variable_font(client) -> None:
+    """Inter Variable is self-hosted under a distinct family name so broken local 'Inter'
+    installs cannot hijack font-medium (weight 500) with symbol/Wingdings glyphs."""
+    fonts_dir = ROOT / "src/thelist/static/fonts"
+    assert (fonts_dir / "InterVariable.woff2").is_file()
+    assert (fonts_dir / "InterVariable-Italic.woff2").is_file()
+    assert (fonts_dir / "LICENSE-Inter-OFL.txt").is_file()
+
+    for rel in ("assets/css/input.css", "src/thelist/core/static/core/admin.css"):
+        css = (ROOT / rel).read_text()
+        assert 'font-family: "Inter Variable"' in css, rel
+        assert "InterVariable.woff2" in css, rel
+        assert '"Inter",' not in css, f"{rel} must not reference unhosted local Inter"
+        assert "local(" not in css, f"{rel} must not fall back to local() font lookup"
+
+    built_css = (ROOT / "build/static/css/app.css").read_text()
+    assert "InterVariable.woff2" in built_css
+
+    home_html = client.get("/").content.decode()
+    assert 'rel="preload"' in home_html
+    assert "InterVariable.woff2" in home_html
+    assert 'as="font"' in home_html
