@@ -51,11 +51,10 @@
 		request_body {
 			max_size 1MB
 		}
-		# Pages need no camera, microphone, location or the like. Passkeys and the
-		# clipboard keep their defaults (this origin only). Other sites may not embed
-		# our responses as resources.
+		# Camera is allowed on this origin only (barcode scanner on /collection/). Other
+		# device APIs stay off; other sites may not embed our responses as resources.
 		header {
-			Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
+			Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=()"
 			Cross-Origin-Resource-Policy same-origin
 		}
 		# Caddy replaces client-sent X-Forwarded-* headers, unless they came through a trusted proxy.

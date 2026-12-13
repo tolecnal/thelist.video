@@ -41,6 +41,13 @@ urlpatterns: list[URLPattern] = [
     path("lists/browse/", diary_views.browse, name="browse"),
     path("diary/", diary_views.diary, name="diary"),
     path("collection/", collection_views.collection, name="collection"),
+    path("collection/search/", collection_views.collection_search, name="collection_search"),
+    path(
+        "collection/barcode/",
+        collection_views.collection_barcode_lookup,
+        name="collection_barcode_lookup",
+    ),
+    path("collection/add/", collection_views.collection_add, name="collection_add"),
     path(
         "collection/<tmdbid:tmdb_id>/toggle/",
         collection_views.toggle_copy,
@@ -50,6 +57,11 @@ urlpatterns: list[URLPattern] = [
         "collection/<tmdbid:tmdb_id>/details/",
         collection_views.update_details,
         name="collection_details",
+    ),
+    path(
+        "collection/copies/<dbid:copy_id>/location/",
+        collection_views.update_copy_location,
+        name="collection_copy_location",
     ),
     path(
         "collection/copies/<dbid:copy_id>/remove/",

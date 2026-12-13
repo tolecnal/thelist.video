@@ -186,6 +186,7 @@ def build_export(user: User) -> dict[str, Any]:
                 "format_label": str(c.get_format_display()),
                 "is_steelbook": c.is_steelbook,
                 "is_collectors": c.is_collectors,
+                "location": c.location,
                 "note": c.note,
                 "created_at": _iso(c.created_at),
                 "updated_at": _iso(c.updated_at),

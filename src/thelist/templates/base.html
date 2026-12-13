@@ -26,6 +26,7 @@
     <script src="{% static 'vendor/htmx.min.js' %}" nonce="{{ csp_nonce }}" defer></script>
     <script src="{% static 'js/theme.js' %}" nonce="{{ csp_nonce }}" defer></script>
     <script src="{% static 'js/lists.js' %}" nonce="{{ csp_nonce }}" defer></script>
+    {% block head_scripts %}{% endblock %}
     <script src="{% static 'vendor/alpine-csp.min.js' %}" nonce="{{ csp_nonce }}" defer></script>
   </head>
   <body class="min-h-screen flex flex-col text-zinc-900 antialiased dark:text-zinc-100">

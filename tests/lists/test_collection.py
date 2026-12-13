@@ -317,3 +317,124 @@ def test_export_includes_copies_of_movies_later_marked_adult(user, make_movie) -
 
     copies = gdpr.build_export(user)["owned_copies"]
     assert [(c["tmdb_id"], c["format"], c["note"]) for c in copies] == [(603, "dvd", "shelf 2")]
+
+
+def test_copy_location_crud_filters_natural_sort_privacy_and_gdpr(  # type: ignore[no-untyped-def]
+    client, make_user, make_movie, make_list, monkeypatch
+) -> None:
+    alice = make_user("alice-loc@example.com")
+    alice.show_owned_badges = True
+    alice.save(update_fields=["show_owned_badges"])
+    bob = make_user("bob-loc@example.com")
+
+    m_slot2 = make_movie(101, "Alpha")
+    m_slot10 = make_movie(102, "Beta")
+    m_shelf1 = make_movie(103, "Gamma")
+    m_shelf10 = make_movie(104, "Delta")
+    m_unplaced = make_movie(105, "Epsilon")
+
+    c_slot2 = OwnedCopy.objects.create(
+        user=alice, movie=m_slot2, format=OwnedCopy.Format.BLURAY, location="2"
+    )
+    OwnedCopy.objects.create(
+        user=alice, movie=m_slot10, format=OwnedCopy.Format.BLURAY, location="10"
+    )
+    OwnedCopy.objects.create(
+        user=alice, movie=m_shelf1, format=OwnedCopy.Format.UHD_4K, location="Shelf01"
+    )
+    OwnedCopy.objects.create(
+        user=alice, movie=m_shelf10, format=OwnedCopy.Format.DVD, location="Shelf10"
+    )
+    c_unplaced = OwnedCopy.objects.create(
+        user=alice, movie=m_unplaced, format=OwnedCopy.Format.DVD, location=""
+    )
+    bobs_copy = OwnedCopy.objects.create(
+        user=bob, movie=m_slot2, format=OwnedCopy.Format.DVD, location="BobSecretVault"
+    )
+
+    # Privacy: public list badges must never expose the owner's physical placement.
+    pub = make_list(alice, "Shelf Showcase", visibility=MovieList.Visibility.PUBLIC)
+    pub.items.create(movie=m_shelf1, position=0)
+    anon_html = client.get(pub.canonical_url()).content.decode()
+    assert "4K UHD" in anon_html
+    assert "Shelf01" not in anon_html
+
+    client.force_login(alice)
+
+    # Filter by exact placement.
+    r_shelf = client.get(reverse("lists:collection") + "?location=Shelf01").content.decode()
+    assert "Gamma" in r_shelf
+    assert "Alpha" not in r_shelf
+    assert "Epsilon" not in r_shelf
+
+    # Filter for unplaced copies.
+    r_none = client.get(reverse("lists:collection") + "?location=__none__").content.decode()
+    assert "Epsilon" in r_none
+    assert "Gamma" not in r_none
+
+    # Search matches placement text too.
+    r_q = client.get(reverse("lists:collection") + "?q=Shelf10").content.decode()
+    assert "Delta" in r_q
+    assert "Gamma" not in r_q
+
+    # Natural sort by placement: 2 < 10 < Shelf01 < Shelf10 < unplaced.
+    r_sort = client.get(reverse("lists:collection") + "?sort=location").content.decode()
+    pos_alpha = r_sort.index("Alpha")
+    pos_beta = r_sort.index("Beta")
+    pos_gamma = r_sort.index("Gamma")
+    pos_delta = r_sort.index("Delta")
+    pos_eps = r_sort.index("Epsilon")
+    assert pos_alpha < pos_beta < pos_gamma < pos_delta < pos_eps
+
+    # Update placement via movie page details endpoint.
+    r_det = client.post(
+        reverse("lists:collection_details", kwargs={"tmdb_id": m_slot2.tmdb_id}),
+        {"format": OwnedCopy.Format.BLURAY, "location": "Shelf02", "note": "Row A"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_det.status_code == 200
+    c_slot2.refresh_from_db()
+    assert c_slot2.location == "Shelf02"
+    assert "Shelf02" in r_det.content.decode()
+
+    # Inline placement update on /collection/ — works for own copy, 404 for another user's.
+    r_bob = client.post(
+        reverse("lists:collection_copy_location", kwargs={"copy_id": bobs_copy.pk}),
+        {"location": "Hacked"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_bob.status_code == 404
+    bobs_copy.refresh_from_db()
+    assert bobs_copy.location == "BobSecretVault"
+
+    r_inline = client.post(
+        reverse("lists:collection_copy_location", kwargs={"copy_id": c_unplaced.pk}),
+        {"location": "42"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_inline.status_code == 200
+    assert "no-store" in r_inline.get("Cache-Control", "")
+    c_unplaced.refresh_from_db()
+    assert c_unplaced.location == "42"
+    assert "42" in r_inline.content.decode()
+
+    # Quick-add on /collection/ persists location too.
+    m_new = make_movie(106, "Zeta")
+    monkeypatch.setattr("thelist.lists.collection_views.import_movie", lambda tid: m_new)
+    monkeypatch.setattr("thelist.lists.collection_views.ensure_posters", lambda m: None)
+    r_add = client.post(
+        reverse("lists:collection_add"),
+        {"tmdb_id": "106", "format": OwnedCopy.Format.UHD_4K, "location": "Cabinet B - 7"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_add.status_code == 200
+    new_copy = OwnedCopy.objects.get(user=alice, movie=m_new, format=OwnedCopy.Format.UHD_4K)
+    assert new_copy.location == "Cabinet B - 7"
+
+    # GDPR export includes location and excludes other users' placements.
+    export = gdpr.build_export(alice)
+    exported_locs = {c["tmdb_id"]: c["location"] for c in export["owned_copies"]}
+    assert exported_locs[101] == "Shelf02"
+    assert exported_locs[105] == "42"
+    assert exported_locs[106] == "Cabinet B - 7"
+    assert "BobSecretVault" not in json.dumps(export)

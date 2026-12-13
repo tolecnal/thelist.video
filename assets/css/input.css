@@ -260,6 +260,10 @@ form:has(> input[type="hidden"]):not(:has(:not(input[type="hidden"]))) {
 }
 
 /* HTMX request indicator (htmx includeIndicatorStyles is disabled for strict CSP). */
+[x-cloak] {
+  display: none !important;
+}
+
 .htmx-indicator {
   opacity: 0;
   pointer-events: none;

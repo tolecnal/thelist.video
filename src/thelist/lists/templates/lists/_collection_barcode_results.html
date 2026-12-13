@@ -1,0 +1,148 @@
+{% load i18n posters %}
+<div class="mt-3 space-y-3">
+  {% if result.error %}
+    <div role="alert" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-200">
+      {{ result.error }}
+    </div>
+  {% elif result.found %}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] px-3.5 py-2.5 text-xs">
+      <div class="space-y-0.5">
+        <p class="font-semibold text-emerald-950 dark:text-emerald-100">
+          <span class="font-mono">{{ result.barcode }}</span>
+          {% if result.product_title %} · {{ result.product_title }}{% endif %}
+        </p>
+        <p class="text-emerald-800 dark:text-emerald-300">
+          {% translate "Confirm the matching movie and format below to add it to your collection." %}
+        </p>
+      </div>
+      {% if result.source %}
+        <span class="rounded-full border border-emerald-500/30 bg-white/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-emerald-800 dark:bg-zinc-900/70 dark:text-emerald-300">
+          {{ result.source }}
+        </span>
+      {% endif %}
+    </div>
+
+    {% if result.candidates %}
+      <ul class="divide-y divide-zinc-200/80 overflow-hidden rounded-xl border border-zinc-200/85 bg-zinc-50/70 dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-950/60">
+        {% for cand in result.candidates %}
+          <li class="space-y-2.5 px-3.5 py-3 transition hover:bg-white dark:hover:bg-white/[0.03]">
+            <div class="flex items-start gap-3">
+              <div class="w-10 shrink-0 overflow-hidden rounded shadow-sm ring-1 ring-black/10 dark:ring-white/10">
+                {% result_poster cand.poster_obj width=46 %}
+              </div>
+              <div class="min-w-0 flex-1 space-y-1">
+                <p class="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  {{ cand.title }}{% if cand.year %} <span class="ml-1 font-mono text-xs font-normal text-zinc-500 dark:text-zinc-400">({{ cand.year }})</span>{% endif %}
+                </p>
+                {% if cand.owned_labels %}
+                  <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    {% blocktranslate with fmts=cand.owned_labels|join:", " %}Already owned: {{ fmts }}{% endblocktranslate %}
+                  </p>
+                {% endif %}
+              </div>
+            </div>
+            <form method="post"
+                  action="{% url 'lists:collection_add' %}"
+                  hx-post="{% url 'lists:collection_add' %}"
+                  hx-target="this"
+                  hx-swap="outerHTML"
+                  hx-disabled-elt="find button[type='submit']"
+                  class="flex flex-wrap items-center gap-2 text-xs">
+              {% csrf_token %}
+              <input type="hidden" name="tmdb_id" value="{{ cand.tmdb_id }}">
+              <input type="hidden" name="barcode" value="{{ result.barcode }}">
+              <input type="hidden" name="product_title" value="{{ result.product_title }}">
+              <input type="hidden" name="barcode_source" value="{{ result.source }}">
+              <label for="bc-fmt-{{ cand.tmdb_id }}" class="sr-only">{% translate "Format" %}</label>
+              <select id="bc-fmt-{{ cand.tmdb_id }}"
+                      name="format"
+                      class="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                {% for code, label in format_choices %}
+                  <option value="{{ code }}"{% if code == selected_format %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                <input type="checkbox" name="is_steelbook" value="1"{% if result.is_steelbook %} checked{% endif %} class="h-3.5 w-3.5 rounded border-zinc-300 accent-brand-600 dark:border-zinc-600">
+                <span>{% translate "Steelbook" %}</span>
+              </label>
+              <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
+                <input type="checkbox" name="is_collectors" value="1"{% if result.is_collectors %} checked{% endif %} class="h-3.5 w-3.5 rounded border-zinc-300 accent-brand-600 dark:border-zinc-600">
+                <span>{% translate "Collector's" %}</span>
+              </label>
+              <label for="bc-loc-{{ cand.tmdb_id }}" class="sr-only">{% translate "Placement (e.g. 12, Shelf01)" %}</label>
+              <input id="bc-loc-{{ cand.tmdb_id }}"
+                     type="text"
+                     name="location"
+                     list="collection-locations"
+                     maxlength="60"
+                     placeholder="{% translate 'Placement (e.g. 12, Shelf01)…' %}"
+                     class="w-36 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+              <label for="bc-note-{{ cand.tmdb_id }}" class="sr-only">{% translate "Edition note" %}</label>
+              <input id="bc-note-{{ cand.tmdb_id }}"
+                     type="text"
+                     name="note"
+                     maxlength="160"
+                     placeholder="{% translate 'Optional note…' %}"
+                     class="min-w-[10rem] flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+              <button type="submit" class="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500 disabled:cursor-wait disabled:opacity-60">
+                <span>{% translate "Add to collection" %}</span>
+                <span class="htmx-indicator text-[10px]" aria-hidden="true">…</span>
+              </button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-xs text-zinc-600 dark:text-zinc-400">
+        {% translate "Found the retail product, but couldn't match a movie automatically. Search by title below to add it and link this barcode:" %}
+      </p>
+      <form method="get"
+            action="{% url 'lists:collection_search' %}"
+            hx-get="{% url 'lists:collection_search' %}"
+            hx-target="#collection-barcode-fallback-results"
+            hx-swap="innerHTML"
+            class="flex gap-2">
+        <input type="hidden" name="barcode" value="{{ result.barcode }}">
+        <input type="hidden" name="format" value="{{ selected_format }}">
+        <label for="bc-fallback-q" class="sr-only">{% translate "Search movie title" %}</label>
+        <input id="bc-fallback-q"
+               type="search"
+               name="q"
+               value="{{ result.product_title }}"
+               placeholder="{% translate 'Search TMDB by title…' %}"
+               class="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950/70">
+        <button type="submit" class="cursor-pointer rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500">
+          {% translate "Search" %}
+        </button>
+      </form>
+      <div id="collection-barcode-fallback-results" aria-live="polite"></div>
+    {% endif %}
+  {% else %}
+    <div class="space-y-2.5 rounded-xl border border-zinc-200/85 bg-zinc-50/80 p-4 text-xs dark:border-white/[0.08] dark:bg-zinc-950/50">
+      <p class="font-semibold text-zinc-800 dark:text-zinc-200">
+        {% blocktranslate with code=result.barcode %}Barcode {{ code }} wasn't found in the barcode database yet.{% endblocktranslate %}
+      </p>
+      <p class="text-zinc-600 dark:text-zinc-400">
+        {% translate "Search by movie title below — adding it will automatically remember this barcode for instant future scans." %}
+      </p>
+      <form method="get"
+            action="{% url 'lists:collection_search' %}"
+            hx-get="{% url 'lists:collection_search' %}"
+            hx-target="#collection-barcode-fallback-results"
+            hx-swap="innerHTML"
+            class="flex gap-2 pt-1">
+        <input type="hidden" name="barcode" value="{{ result.barcode }}">
+        <label for="bc-missing-q" class="sr-only">{% translate "Search movie title to link barcode" %}</label>
+        <input id="bc-missing-q"
+               type="search"
+               name="q"
+               placeholder="{% translate 'Type the movie title to add & link this barcode…' %}"
+               class="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950/70">
+        <button type="submit" class="cursor-pointer rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-500">
+          {% translate "Search" %}
+        </button>
+      </form>
+      <div id="collection-barcode-fallback-results" aria-live="polite"></div>
+    </div>
+  {% endif %}
+</div>

@@ -186,3 +186,26 @@ class WatchProvider(models.Model):
         if self.status != self.Status.READY or not self.logo:
             return ""
         return f"{settings.MEDIA_URL}{self.logo}"
+
+
+class BarcodeMapping(models.Model):
+    """Shared cache mapping a retail UPC/EAN/GTIN barcode to a TMDB movie and format."""
+
+    barcode = models.CharField(max_length=14, unique=True)
+    movie = models.ForeignKey(
+        Movie,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="barcode_mappings",
+    )
+    product_title = models.CharField(max_length=255, blank=True, default="")
+    detected_format = models.CharField(max_length=16, blank=True, default="")
+    is_steelbook = models.BooleanField(default=False)
+    is_collectors = models.BooleanField(default=False)
+    source = models.CharField(max_length=20, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"{self.barcode} -> {self.movie_id or self.product_title}"

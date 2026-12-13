@@ -175,9 +175,9 @@ def test_budget_unavailable_raises_busy(tmdb_mock) -> None:
 
 
 def test_no_other_module_imports_httpx() -> None:
-    """Each outside API has one client module: TMDB in tmdb.py, MDBList in mdblist.py."""
+    """Each outside API has one client module: TMDB, MDBList, and barcode lookups."""
     root = Path(__file__).resolve().parents[2] / "src" / "thelist"
-    allowed = {"catalog/tmdb.py", "catalog/mdblist.py"}
+    allowed = {"catalog/tmdb.py", "catalog/mdblist.py", "catalog/barcodes.py"}
     offenders = [
         str(p.relative_to(root))
         for p in root.rglob("*.py")

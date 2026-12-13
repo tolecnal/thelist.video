@@ -64,6 +64,12 @@ if not FIELD_ENCRYPTION_KEYS:
 TMDB_READ_TOKEN = env_secret("TMDB_READ_TOKEN") or ""
 # Optional: Rotten Tomatoes / IMDb / Metacritic / Letterboxd scores and parental guides.
 MDBLIST_API_KEY = env_secret("MDBLIST_API_KEY") or ""
+# Optional: Disq Product API (https://docs.disqapis.com/) for DVD/Blu-ray/4K barcode lookup.
+DISQ_API_KEY = env_secret("DISQ_API_KEY") or ""
+DISQ_API_URL = env.str("DISQ_API_URL", default="https://disq-product-api.p.rapidapi.com/graphql")
+DISQ_API_HOST = env.str("DISQ_API_HOST", default="disq-product-api.p.rapidapi.com")
+# Keyless UPCitemdb fallback (100 req/day trial) when Disq is unconfigured or has no match.
+UPCITEMDB_ENABLED = env.bool("UPCITEMDB_ENABLED", default=True)
 if not TMDB_READ_TOKEN and not DEBUG:
     raise ImproperlyConfigured(
         "Set the TMDB_READ_TOKEN environment variable (or TMDB_READ_TOKEN_FILE)."

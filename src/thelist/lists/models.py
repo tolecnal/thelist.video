@@ -279,6 +279,7 @@ class OwnedCopy(models.Model):
     format = models.CharField(max_length=16, choices=Format.choices)
     is_steelbook = models.BooleanField(default=False)
     is_collectors = models.BooleanField(default=False)
+    location = models.CharField(max_length=60, blank=True, default="")
     note = models.CharField(max_length=160, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -291,7 +292,10 @@ class OwnedCopy(models.Model):
                 name="ownedcopy_unique_user_movie_format",
             )
         ]
-        indexes: ClassVar = [models.Index(fields=["user", "format"])]
+        indexes: ClassVar = [
+            models.Index(fields=["user", "format"]),
+            models.Index(fields=["user", "location"]),
+        ]
 
     def __str__(self) -> str:
         return f"owned {self.user_id}:{self.movie_id} ({self.format})"

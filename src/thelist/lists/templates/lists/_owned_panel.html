@@ -36,6 +36,11 @@
   </div>
 
   {% if owned_panel.copies %}
+    <datalist id="owned-locations-{{ owned_panel.movie.tmdb_id }}">
+      {% for loc in owned_panel.locations %}
+        <option value="{{ loc }}"></option>
+      {% endfor %}
+    </datalist>
     <ul class="mt-4 divide-y divide-zinc-200/75 rounded-xl border border-zinc-200/80 bg-zinc-50/70 text-xs dark:divide-white/[0.06] dark:border-white/[0.08] dark:bg-zinc-900/50">
       {% url 'lists:collection_details' tmdb_id=owned_panel.movie.tmdb_id as details_url %}
       {% for copy in owned_panel.copies %}
@@ -49,6 +54,12 @@
               {% if copy.is_collectors %}
                 <span class="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-300">{% translate "Collector's Edition" %}</span>
               {% endif %}
+              {% if copy.location %}
+                <span class="inline-flex items-center gap-1 rounded-full border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-900 dark:text-indigo-200"
+                      title="{% translate 'Placement' %}">
+                  {{ copy.location }}
+                </span>
+              {% endif %}
               {% if copy.note %}
                 <span class="text-zinc-600 dark:text-zinc-300">— {{ copy.note }}</span>
               {% endif %}
@@ -60,10 +71,10 @@
 
           <details class="group">
             <summary class="cursor-pointer select-none font-semibold text-zinc-500 transition hover:text-brand-600 dark:text-zinc-400 dark:hover:text-brand-400">
-              {% if copy.is_steelbook or copy.is_collectors or copy.note %}
-                {% translate "Edit edition & note" %}
+              {% if copy.is_steelbook or copy.is_collectors or copy.location or copy.note %}
+                {% translate "Edit edition, placement & note" %}
               {% else %}
-                {% translate "Add Steelbook, Collector's Edition, or note…" %}
+                {% translate "Add Steelbook, Collector's Edition, placement, or note…" %}
               {% endif %}
             </summary>
             <form method="post"
@@ -93,6 +104,17 @@
                 </label>
               </div>
               <div class="flex flex-col gap-2 sm:flex-row">
+                <label for="owned-loc-{{ owned_panel.movie.tmdb_id }}-{{ copy.format }}" class="sr-only">
+                  {% blocktranslate with fmt=copy.get_format_display %}Placement for {{ fmt }} copy{% endblocktranslate %}
+                </label>
+                <input id="owned-loc-{{ owned_panel.movie.tmdb_id }}-{{ copy.format }}"
+                       type="text"
+                       name="location"
+                       list="owned-locations-{{ owned_panel.movie.tmdb_id }}"
+                       maxlength="60"
+                       value="{{ copy.location }}"
+                       placeholder="{% translate 'Placement (e.g. 12, Shelf01)…' %}"
+                       class="sm:w-44 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900 transition focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
                 <label for="owned-note-{{ owned_panel.movie.tmdb_id }}-{{ copy.format }}" class="sr-only">
                   {% blocktranslate with fmt=copy.get_format_display %}Note for {{ fmt }} copy{% endblocktranslate %}
                 </label>
