@@ -203,6 +203,7 @@ jobs:
           version: v0.77.0
           scan-type: image
           image-ref: thelist-backup:ci
+          trivyignores: .trivyignore.yaml
           severity: HIGH,CRITICAL
           limit-severities-for-sarif: true
           ignore-unfixed: true

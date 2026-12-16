@@ -125,6 +125,10 @@ def test_security_policy_trivy_and_dockerfile_pinning() -> None:
     assert ids == {"DS-0002"}
     for entry in trivy_ignore["misconfigurations"]:
         assert entry["paths"] == ["docker/backup/Dockerfile"]
+    for entry in trivy_ignore.get("vulnerabilities", []):
+        assert entry.get("paths") == ["usr/local/bin/restic"]
+        assert entry.get("expired_at"), f"vulnerability ignore {entry.get('id')} must expire"
+        assert entry.get("statement"), f"vulnerability ignore {entry.get('id')} needs a statement"
 
     for rel in ("docker/Dockerfile", "docker/backup/Dockerfile"):
         text = (ROOT / rel).read_text()

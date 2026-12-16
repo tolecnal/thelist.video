@@ -212,7 +212,9 @@ trivy:
     key: trivy
     paths: [.trivycache]
   script:
-    - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
+    - >-
+      trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed
+      --ignorefile .trivyignore.yaml "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"
 
 build-backup-image:
   stage: build
@@ -252,7 +254,9 @@ trivy-backup:
     key: trivy
     paths: [.trivycache]
   script:
-    - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
+    - >-
+      trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed
+      --ignorefile .trivyignore.yaml "$CI_REGISTRY_IMAGE/backup:$CI_COMMIT_SHA"
 
 # GitLab's template jobs, same rule as the other checks. Overriding rules replaces the
 # template's, so its on/off switches and file guards are repeated here (its Advanced SAST
