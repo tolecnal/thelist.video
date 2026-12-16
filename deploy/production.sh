@@ -144,8 +144,14 @@ trap rollback_hint EXIT
 # upstream rebuilds with security fixes. A changed image recreates only that container.
 docker compose pull --quiet
 docker compose up -d --no-build --remove-orphans --wait
-# Reload Caddy in case the bind-mounted docker/Caddyfile changed (compose up won't restart it).
-docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+# Single-file bind mounts track the original inode, so tar -xf leaves a running caddy
+# container reading the old unlinked Caddyfile until caddy is recreated.
+if ! docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - docker/Caddyfile; then
+  echo "==> Recreating caddy to mount updated docker/Caddyfile"
+  docker compose up -d --no-build --force-recreate --no-deps --wait caddy
+else
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+fi
 
 echo "==> Verifying /readyz inside app container"
 docker compose exec -T app python -c \

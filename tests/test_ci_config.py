@@ -285,6 +285,9 @@ def test_production_deploy_job_script_and_runbook() -> None:
     # GitLab UI file variables strip the trailing newline; OpenSSH requires LF + trailing newline.
     assert "tr -d '\\r'" in src
     assert "printf '\\n' >> \"$KEY_FILE\"" in src
+    # Single-file bind mount (./docker/Caddyfile:/etc/caddy/Caddyfile:ro): tar -xf replaces the
+    # host inode, so a running caddy container must be recreated when its mounted copy differs.
+    assert "--force-recreate --no-deps --wait caddy" in src
 
     doc = (ROOT / "docs" / "ops" / "production.md").read_text(encoding="utf-8")
     for required in (
