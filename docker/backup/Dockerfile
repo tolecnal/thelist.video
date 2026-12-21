@@ -1,5 +1,5 @@
 # Nightly encrypted backups: pg_dump (matching the server's major version) and restic.
-FROM postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+FROM postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
 
 # restic from the upstream release, not Alpine's package: Alpine builds it with an older
 # Go whose standard library Trivy flags.

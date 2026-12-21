@@ -40,6 +40,14 @@ vulnerabilities:
       Upstream restic v0.20.0 (latest release) embeds Go 1.27.4 stdlib; backup only connects
       outbound to the operator's configured backup repository. Re-evaluate once restic ships a
       release built with Go >=1.27.5.
+  - id: CVE-2026-97050
+    paths:
+      - usr/local/bin/restic
+    expired_at: 2027-02-01
+    statement: >-
+      Upstream restic v0.20.0 (latest release) embeds Go 1.27.4 stdlib; backup only connects
+      outbound to the operator's configured backup repository. Re-evaluate once restic ships a
+      release built with Go >=1.27.5.
   - id: CVE-2026-97053
     paths:
       - usr/local/bin/restic
