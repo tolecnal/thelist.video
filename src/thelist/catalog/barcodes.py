@@ -379,7 +379,7 @@ def _tmdb_id_to_candidate(tmdb_id: int) -> dict[str, Any] | None:
     if existing is not None:
         return _movie_to_candidate(existing)
     try:
-        data = tmdb.get_client(interactive=True).movie(tmdb_id)
+        data = tmdb.get_client(interactive=True, source="barcode_lookup").movie(tmdb_id)
     except tmdb.TmdbError:
         return None
     if not isinstance(data, dict) or data.get("adult"):
@@ -493,7 +493,9 @@ def lookup_barcode(raw_barcode: str) -> BarcodeLookupResult:
             candidates = [cand]
     if not candidates and imdb_id:
         with contextlib.suppress(tmdb.TmdbError):
-            resolved_id = tmdb.get_client(interactive=True).find_by_imdb_id(imdb_id)
+            resolved_id = tmdb.get_client(
+                interactive=True, source="barcode_lookup"
+            ).find_by_imdb_id(imdb_id)
             if resolved_id is not None:
                 cand = _tmdb_id_to_candidate(resolved_id)
                 if cand is not None:

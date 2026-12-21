@@ -84,6 +84,7 @@ class TmdbCall(models.Model):
     """One logical TMDB request, for the admin performance dashboards (spec §13)."""
 
     endpoint = models.CharField(max_length=100)
+    source = models.CharField(max_length=40, blank=True, default="")
     status = models.PositiveSmallIntegerField(help_text="HTTP status; 0 = network error.")
     latency_ms = models.PositiveIntegerField()
     bytes = models.PositiveIntegerField(default=0)
@@ -91,7 +92,8 @@ class TmdbCall(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     def __str__(self) -> str:
-        return f"{self.endpoint} {self.status} {self.latency_ms}ms"
+        tag = f" [{self.source}]" if self.source else ""
+        return f"{self.endpoint}{tag} {self.status} {self.latency_ms}ms"
 
 
 class SyncCursor(models.Model):

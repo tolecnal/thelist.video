@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterable
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import F, Q
@@ -56,7 +57,9 @@ def download_poster(context: JobContext | None = None, *, poster_id: int) -> Non
         return
     poster.attempts += 1
     try:
-        original = tmdb.get_client(interactive=False).image(poster.file_path)
+        original = tmdb.get_client(interactive=False, source="download_poster").image(
+            poster.file_path
+        )
         poster.files = render_poster(poster, original)
     except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
         logger.warning("poster %s failed: %s", poster_id, e)
@@ -102,7 +105,7 @@ def refresh_movie(movie_id: int) -> None:
     if movie is None:
         return
     try:
-        data = tmdb.get_client(interactive=False).movie(movie.tmdb_id)
+        data = tmdb.get_client(interactive=False, source="refresh_movie").movie(movie.tmdb_id)
     except tmdb.TmdbNotFound:
         movie.tmdb_missing, movie.last_synced_at = True, timezone.now()
         if movie.watch_providers is None:  # else refresh_stale would ask again every hour
@@ -147,7 +150,9 @@ def download_provider_logo(context: JobContext | None = None, *, provider_id: in
     if provider is None or not provider.logo_path:
         return
     try:
-        original = tmdb.get_client(interactive=False).image(provider.logo_path, "w92")
+        original = tmdb.get_client(interactive=False, source="provider_logo").image(
+            provider.logo_path, "w92"
+        )
         data = render_provider_logo(original)
     except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
         logger.warning("provider logo %s failed: %s", provider_id, e)
@@ -208,15 +213,32 @@ def queue_mdblist_sync() -> None:
 @app.periodic(cron="17 3 * * *")
 @app.task(name="catalog.check_changes", queueing_lock="catalog.check_changes")
 def check_changes(timestamp: int) -> None:
-    """Refresh cached movies that TMDB's changes feed lists (window: max 14 days)."""
+    """Refresh cached movies that TMDB's changes feed lists (window: max 14 days).
+
+    Scanning TMDB's global changes feed costs 60-1,000 calls per run, so it is skipped until
+    the catalog reaches ``catalog.changes_feed_min_movies`` (below that, ``refresh_stale`` is
+    vastly cheaper). Movies already synced within the last 24 hours are skipped.
+    """
+    if not getattr(settings, "CATALOG_BACKGROUND_SYNC", True):
+        return
+    min_movies = int(get_setting("catalog.changes_feed_min_movies"))
+    if min_movies > 0 and Movie.objects.count() < min_movies:
+        return
     now = timezone.now()
     today = now.date()
     cursor = SyncCursor.objects.filter(name=CHANGES_CURSOR).first()
     start = cursor.value.date() if cursor else today - timedelta(days=1)
     start = max(start, today - timedelta(days=tmdb.MAX_CHANGES_DAYS))
-    changed = tmdb.get_client(interactive=False).changed_movie_ids(start, today)
+    changed = tmdb.get_client(interactive=False, source="check_changes").changed_movie_ids(
+        start, today
+    )
+    stale_cutoff = now - timedelta(hours=24)
     with transaction.atomic():
-        ids = list(Movie.objects.filter(tmdb_id__in=changed).values_list("pk", flat=True))
+        ids = list(
+            Movie.objects.filter(tmdb_id__in=changed)
+            .filter(Q(last_synced_at__lt=stale_cutoff) | Q(last_synced_at__isnull=True))
+            .values_list("pk", flat=True)
+        )
         Movie.objects.filter(pk__in=ids).update(tmdb_changed_at=now)
         for pk in ids:
             queue_refresh(pk)
@@ -231,6 +253,8 @@ def refresh_stale(timestamp: int) -> None:
     A backlog (say, after a worker outage) is worked off within about a day, at most
     MAX_REFRESH_BATCH movies per run.
     """
+    if not getattr(settings, "CATALOG_BACKGROUND_SYNC", True):
+        return
     days = int(get_setting("catalog.refresh_interval_days"))
     cutoff = timezone.now() - timedelta(days=days)
     overdue = Movie.objects.filter(
@@ -272,7 +296,9 @@ def fetch_thumb(context: JobContext | None = None, *, tmdb_id: int, poster_path:
     if not _THUMB_PATH.fullmatch(poster_path) or default_storage.exists(thumb_name(tmdb_id)):
         return
     try:
-        data = tmdb.get_client(interactive=False).image(poster_path, size="w154")
+        data = tmdb.get_client(interactive=False, source="fetch_thumb").image(
+            poster_path, size="w154"
+        )
         write_thumb(tmdb_id, render_thumb(data))
     except (tmdb.TmdbNotFound, tmdb.TmdbInvalidImage, InvalidImage) as e:
         logger.warning("thumbnail for %s failed: %s", tmdb_id, e)

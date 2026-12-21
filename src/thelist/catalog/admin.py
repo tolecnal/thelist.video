@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from thelist.catalog.models import Movie, MovieScores, Poster, WatchProvider
+from thelist.catalog.models import Movie, MovieScores, Poster, TmdbCall, WatchProvider
 
 
 class PosterInline(admin.TabularInline):  # type: ignore[type-arg]
@@ -52,4 +52,26 @@ class WatchProviderAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         self.message_user(request, f"Queued {len(ids)} logo(s).")
 
     def has_add_permission(self, request) -> bool:  # type: ignore[no-untyped-def]
+        return False
+
+
+@admin.register(TmdbCall)
+class TmdbCallAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    list_display = ("created_at", "endpoint", "source", "status", "latency_ms", "bytes", "retries")
+    list_filter = ("source", "endpoint", "status")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "endpoint",
+        "source",
+        "status",
+        "latency_ms",
+        "bytes",
+        "retries",
+        "created_at",
+    )
+
+    def has_add_permission(self, request) -> bool:  # type: ignore[no-untyped-def]
+        return False
+
+    def has_change_permission(self, request, obj=None) -> bool:  # type: ignore[no-untyped-def]
         return False

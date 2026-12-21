@@ -62,6 +62,9 @@ if not FIELD_ENCRYPTION_KEYS:
 
 # TMDB API read access token (spec §10).
 TMDB_READ_TOKEN = env_secret("TMDB_READ_TOKEN") or ""
+# Scheduled TMDB background sync (refresh_stale / check_changes). Set 0 on dev stacks sharing a
+# TMDB token with production so idle dev workers don't consume API quota.
+CATALOG_BACKGROUND_SYNC = env.bool("CATALOG_BACKGROUND_SYNC", default=True)
 # Optional: Rotten Tomatoes / IMDb / Metacritic / Letterboxd scores and parental guides.
 MDBLIST_API_KEY = env_secret("MDBLIST_API_KEY") or ""
 # Optional: Disq Product API (https://docs.disqapis.com/) for DVD/Blu-ray/4K barcode lookup.

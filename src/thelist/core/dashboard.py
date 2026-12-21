@@ -8,7 +8,7 @@ from typing import Any
 
 from django.core.cache import cache
 from django.db.models import DateTimeField, F, FloatField, Func, Q, Sum, Value
-from django.db.models.functions import Cast
+from django.db.models.functions import Cast, TruncDate
 from django.http import HttpRequest, HttpResponse
 from django.template.response import TemplateResponse
 from django.urls import NoReverseMatch, reverse
@@ -87,6 +87,69 @@ def top_keys(kind: str, range_key: str, limit: int = 20) -> list[dict[str, Any]]
     return [_finish(dict(r)) for r in rows]
 
 
+def tmdb_summary(range_key: str) -> dict[str, int]:
+    """Split TMDB API-token calls from image CDN fetches across the selected window."""
+    agg = _rows("tmdb", range_key).aggregate(
+        api_calls=Sum("count", filter=~Q(key="image")),
+        image_calls=Sum("count", filter=Q(key="image")),
+        errors=Sum("errors"),
+        status_4xx=Sum("status_4xx"),
+        status_429=Sum("status_429"),
+        retries=Sum("retries"),
+    )
+    return {k: int(v or 0) for k, v in agg.items()}
+
+
+def tmdb_by_source(range_key: str, limit: int = 20) -> list[dict[str, Any]]:
+    """TMDB usage grouped by caller/source tag (stored in MetricRollup.method)."""
+    rows = (
+        _rows("tmdb", range_key)
+        .values("method")
+        .annotate(
+            **SUMS,
+            api_calls=Sum("count", filter=~Q(key="image")),
+            image_calls=Sum("count", filter=Q(key="image")),
+        )
+        .order_by("-s_count", "method")[:limit]
+    )
+    out = []
+    for r in rows:
+        item = _finish(dict(r))
+        item["source"] = item.pop("method") or "unspecified"
+        item["api_calls"] = int(item.get("api_calls") or 0)
+        item["image_calls"] = int(item.get("image_calls") or 0)
+        out.append(item)
+    return out
+
+
+def tmdb_daily(range_key: str) -> list[dict[str, Any]]:
+    """Daily UTC breakdown of TMDB API token calls vs CDN image fetches."""
+    rows = (
+        _rows("tmdb", range_key)
+        .annotate(day=TruncDate("minute", tzinfo=UTC))
+        .values("day")
+        .annotate(
+            api_calls=Sum("count", filter=~Q(key="image")),
+            image_calls=Sum("count", filter=Q(key="image")),
+            errors=Sum("errors"),
+            status_4xx=Sum("status_4xx"),
+            status_429=Sum("status_429"),
+        )
+        .order_by("-day")
+    )
+    return [
+        {
+            "day": r["day"],
+            "api_calls": int(r["api_calls"] or 0),
+            "image_calls": int(r["image_calls"] or 0),
+            "errors": int(r["errors"] or 0),
+            "status_4xx": int(r["status_4xx"] or 0),
+            "status_429": int(r["status_429"] or 0),
+        }
+        for r in rows
+    ]
+
+
 def _link(name: str, query: str = "") -> str:
     try:
         return reverse(name) + query
@@ -137,6 +200,17 @@ def cards() -> list[dict[str, Any]]:
             "TMDB token headroom",
             "unknown" if headroom is None else int(headroom),
             "warn" if not headroom else "ok",
+        )
+    )
+
+    api_24h = tmdb_summary("24h")["api_calls"]
+    out.append(
+        _card(
+            "tmdb-usage",
+            "TMDB API calls (24 h)",
+            api_24h,
+            "warn" if api_24h >= 1000 else "ok",
+            link=_link("admin:dashboard_tmdb"),
         )
     )
 
@@ -251,5 +325,9 @@ def metrics_view(site: Any, request: HttpRequest, kind: str) -> HttpResponse:
         "charts": _charts(kind, range_key),
         "top": top_keys(kind, range_key),
     }
+    if kind == "tmdb":
+        context["tmdb_summary"] = tmdb_summary(range_key)
+        context["tmdb_by_source"] = tmdb_by_source(range_key)
+        context["tmdb_daily"] = tmdb_daily(range_key)
     page = "requests" if kind == "request" else "tmdb"
     return TemplateResponse(request, f"admin/dashboard/{page}.html", context)

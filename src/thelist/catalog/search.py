@@ -44,7 +44,7 @@ def _fetch(query: str, page: int) -> list[dict[str, Any]]:
         cached = cache.get(key)
     if cached is not None:
         return list(cached)
-    data = tmdb.get_client(interactive=True).search_movies(query, page)
+    data = tmdb.get_client(interactive=True, source="search").search_movies(query, page)
     rows = [
         {
             "tmdb_id": int(r["id"]),

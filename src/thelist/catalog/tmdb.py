@@ -9,6 +9,7 @@ Images (image.tmdb.org) and the API have separate circuit breakers, so a failing
 CDN doesn't pause search. Each process keeps one connection pool per kind of client.
 """
 
+import logging
 import random
 import re
 import threading
@@ -35,7 +36,10 @@ IMAGE_ROOT = "https://image.tmdb.org/t/p/"
 IMAGE_BASE = f"{IMAGE_ROOT}original"
 USER_AGENT = f"thelist.video/{version('thelist')} (+https://thelist.video/about/)"
 MAX_CHANGES_DAYS = 14
+# TMDB's /3/movie/changes endpoint rejects page > 1000 with HTTP 400 even if total_pages > 1000.
+MAX_CHANGES_PAGES = 1000
 BACKOFF_BASE = 0.5
+logger = logging.getLogger(__name__)
 # TMDB image paths look like "/kqjL17yufvn9OVLyXYpvtyrFfak.jpg"; anything else is refused.
 IMAGE_PATH_RE = re.compile(r"/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)")
 IMDB_ID_RE = re.compile(r"tt[0-9]{6,10}")
@@ -112,6 +116,7 @@ class TmdbClient:
         max_attempts: int = 3,
         deadline: float | None = None,
         clock: Callable[[], float] = time.monotonic,
+        source: str = "",
     ) -> None:
         self.http = http or _new_http(token, timeout, transport)
         # image.tmdb.org is a public CDN: it gets no API token.
@@ -125,6 +130,7 @@ class TmdbClient:
         self.max_attempts = max_attempts
         self.deadline = deadline
         self.clock = clock
+        self.source = source[:40]
 
     # -- public API ---------------------------------------------------------------
 
@@ -152,16 +158,27 @@ class TmdbClient:
                 return int(movie["id"])
         return None
 
-    def changed_movie_ids(self, start: date, end: date) -> set[int]:
+    def changed_movie_ids(
+        self, start: date, end: date, *, max_pages: int = MAX_CHANGES_PAGES
+    ) -> set[int]:
         if (end - start).days > MAX_CHANGES_DAYS or end < start:
             raise ValueError(f"Changes window must be 0-{MAX_CHANGES_DAYS} days.")
         ids: set[int] = set()
         page, total = 1, 1
+        truncated = False
         while page <= total:
             params = {"start_date": start.isoformat(), "end_date": end.isoformat(), "page": page}
             data = self._json("/3/movie/changes", "/3/movie/changes", params)
             ids.update(int(r["id"]) for r in data.get("results", []))
-            total = int(data.get("total_pages") or 1)
+            raw_total = int(data.get("total_pages") or 1)
+            if raw_total > max_pages and not truncated:
+                truncated = True
+                logger.warning(
+                    "TMDB changes feed reported %s pages (> %s cap); truncating.",
+                    raw_total,
+                    max_pages,
+                )
+            total = min(raw_total, max_pages)
             page += 1
         return ids
 
@@ -286,7 +303,7 @@ class TmdbClient:
             raise TmdbUnavailable("TMDB retries exhausted")  # pragma: no cover
         finally:
             if sent:
-                _record(label, status, started, size, retries)
+                _record(label, status, started, size, retries, self.source)
 
     def _request(
         self,
@@ -343,7 +360,7 @@ class TmdbClient:
             raise TmdbUnavailable("TMDB retries exhausted")  # pragma: no cover
         finally:
             if sent:
-                _record(label, status, started, size, retries)
+                _record(label, status, started, size, retries, self.source)
 
 
 def _get_capped(http: httpx.Client, url: str, params: dict[str, Any] | None) -> httpx.Response:
@@ -368,9 +385,12 @@ def _get_capped(http: httpx.Client, url: str, params: dict[str, Any] | None) -> 
     )
 
 
-def _record(label: str, status: int, started: float, size: int, retries: int) -> None:
+def _record(
+    label: str, status: int, started: float, size: int, retries: int, source: str = ""
+) -> None:
     TmdbCall.objects.create(
         endpoint=label,
+        source=source[:40],
         status=status,
         latency_ms=int((time.perf_counter() - started) * 1000),
         bytes=size,
@@ -416,9 +436,9 @@ def _shared(
         return _pools[key]
 
 
-def get_client(*, interactive: bool) -> TmdbClient:
+def get_client(*, interactive: bool, source: str = "") -> TmdbClient:
     options = client_options(interactive=interactive)
     token, timeout = settings.TMDB_READ_TOKEN, options["timeout"]
     http = _shared("api", token, interactive, lambda: _new_http(token, timeout, None))
     image_http = _shared("image", "", interactive, lambda: _new_image_http(timeout, None))
-    return TmdbClient(token, http=http, image_http=image_http, **options)
+    return TmdbClient(token, http=http, image_http=image_http, source=source, **options)

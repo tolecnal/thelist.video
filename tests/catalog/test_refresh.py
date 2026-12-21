@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
 from tests.catalog.conftest import movie_payload
@@ -12,6 +13,11 @@ from thelist.catalog.tmdb import TmdbUnavailable
 from thelist.core.models import SiteSetting
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _clean_cache() -> None:
+    cache.clear()
 
 
 def _jobs(app, name: str) -> list[dict]:
@@ -104,6 +110,7 @@ def _changes(*ids: int):  # type: ignore[no-untyped-def]
 def test_check_changes_refreshes_only_cached_ids(
     matrix, tmdb_mock, procrastinate_app, django_capture_on_commit_callbacks
 ) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
     tmdb_mock.add("GET", "/3/movie/changes", json=_changes(603, 999))
     with django_capture_on_commit_callbacks(execute=True):
         check_changes(timestamp=0)
@@ -115,6 +122,7 @@ def test_check_changes_refreshes_only_cached_ids(
 
 
 def test_check_changes_clamps_window_to_14_days(tmdb_mock) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
     SyncCursor.objects.create(name="tmdb_changes", value=timezone.now() - timedelta(days=30))
     tmdb_mock.add("GET", "/3/movie/changes", json=_changes())
     check_changes(timestamp=0)
@@ -125,6 +133,7 @@ def test_check_changes_clamps_window_to_14_days(tmdb_mock) -> None:
 
 
 def test_check_changes_first_run_uses_one_day(tmdb_mock) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
     tmdb_mock.add("GET", "/3/movie/changes", json=_changes())
     check_changes(timestamp=0)
     today = timezone.now().date()
@@ -132,6 +141,7 @@ def test_check_changes_first_run_uses_one_day(tmdb_mock) -> None:
 
 
 def test_check_changes_advances_cursor(tmdb_mock) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
     old = timezone.now() - timedelta(days=3)
     SyncCursor.objects.create(name="tmdb_changes", value=old)
     tmdb_mock.add("GET", "/3/movie/changes", json=_changes())
@@ -140,12 +150,68 @@ def test_check_changes_advances_cursor(tmdb_mock) -> None:
 
 
 def test_check_changes_tmdb_down_keeps_cursor(tmdb_mock) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
     old = timezone.now() - timedelta(days=3)
     SyncCursor.objects.create(name="tmdb_changes", value=old)
     tmdb_mock.add("GET", "/3/movie/changes", raises=httpx.ConnectError("down"))
     with pytest.raises(TmdbUnavailable):
         check_changes(timestamp=0)
     assert SyncCursor.objects.get(name="tmdb_changes").value == old
+
+
+def test_check_changes_skipped_below_min_movies_threshold(matrix, tmdb_mock) -> None:
+    """Small/medium catalogs skip /3/movie/changes and rely on refresh_stale alone."""
+    tmdb_mock.add("GET", "/3/movie/changes", json=_changes(603))
+    check_changes(timestamp=0)
+    assert tmdb_mock.requests == []
+
+
+def test_check_changes_skips_movies_synced_within_24h(
+    matrix, tmdb_mock, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
+    Movie.objects.filter(pk=matrix.pk).update(last_synced_at=timezone.now() - timedelta(hours=2))
+    tmdb_mock.add("GET", "/3/movie/changes", json=_changes(603))
+    with django_capture_on_commit_callbacks(execute=True):
+        check_changes(timestamp=0)
+    assert _jobs(procrastinate_app, "catalog.refresh_movie") == []
+
+
+def test_changed_movie_ids_caps_pages_at_max_pages(tmdb_mock) -> None:
+    """TMDB rejects /3/movie/changes past page 1000 with HTTP 400; never loop past max_pages."""
+
+    def paged(request: httpx.Request) -> httpx.Response:
+        p = int(request.url.params["page"])
+        if p > 3:
+            return httpx.Response(400, json={"status_message": "page must be <= 1000"})
+        return httpx.Response(200, json={"page": p, "total_pages": 1500, "results": [{"id": p}]})
+
+    tmdb_mock.add("GET", "/3/movie/changes", callback=paged)
+    today = timezone.now().date()
+    ids = tmdb_mock.client().changed_movie_ids(today - timedelta(days=1), today, max_pages=3)
+    assert ids == {1, 2, 3}
+    assert len(tmdb_mock.requests) == 3
+
+
+def test_background_sync_disabled_skips_scheduled_tmdb_tasks(
+    settings, matrix, tmdb_mock, procrastinate_app, django_capture_on_commit_callbacks
+) -> None:
+    settings.CATALOG_BACKGROUND_SYNC = False
+    SiteSetting.objects.create(key="catalog.changes_feed_min_movies", value=0)
+    tmdb_mock.add("GET", "/3/movie/changes", json=_changes(603))
+    with django_capture_on_commit_callbacks(execute=True):
+        check_changes(timestamp=0)
+        refresh_stale(timestamp=0)
+    assert tmdb_mock.requests == []
+    assert _jobs(procrastinate_app, "catalog.refresh_movie") == []
+
+
+def test_tmdb_call_records_caller_source(matrix, tmdb_mock) -> None:
+    TmdbCall.objects.all().delete()
+    tmdb_mock.add("GET", "/3/movie/603", json=movie_payload())
+    refresh_movie(movie_id=matrix.pk)
+    call = TmdbCall.objects.get(endpoint="/3/movie/{id}")
+    assert call.source == "refresh_movie"
 
 
 def _stale(n: int) -> None:

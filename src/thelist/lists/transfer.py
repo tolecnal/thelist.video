@@ -289,7 +289,7 @@ def process_import_job(job_id: int, *, client: tmdb.TmdbClient | None = None) ->
     if job is None:
         return
 
-    api = client or tmdb.get_client(interactive=False)
+    api = client or tmdb.get_client(interactive=False, source="bulk_import")
     added = skipped = failed = 0
     errors: list[str] = []
     lst = job.list

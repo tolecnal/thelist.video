@@ -116,6 +116,21 @@ def test_rollup_tmdb_from_calls() -> None:
     )
 
 
+def test_rollup_tmdb_groups_by_source() -> None:
+    minute = _minute_ago()
+    for src in ("refresh_movie", "refresh_movie", "import_movie"):
+        call = TmdbCall.objects.create(
+            endpoint="/3/movie/{id}", source=src, status=200, latency_ms=50
+        )
+        TmdbCall.objects.filter(pk=call.pk).update(created_at=minute + timedelta(seconds=5))
+    tasks.rollup_metrics(timestamp=int(time.time()))
+    rows = {
+        r.method: r.count
+        for r in MetricRollup.objects.filter(kind="tmdb", key="/3/movie/{id}", minute=minute)
+    }
+    assert rows == {"refresh_movie": 2, "import_movie": 1}
+
+
 def test_metrics_have_no_user_or_ip() -> None:
     names = {f.name for f in MetricRollup._meta.get_fields()}
     assert names == {

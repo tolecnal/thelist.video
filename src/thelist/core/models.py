@@ -43,7 +43,8 @@ class MetricRollup(models.Model):
     kind = models.CharField(max_length=10, choices=Kind.choices)
     minute = models.DateTimeField()
     key = models.CharField(max_length=100)
-    method = models.CharField(max_length=10, blank=True)
+    # HTTP method for request rollups; caller/source tag for TMDB rollups.
+    method = models.CharField(max_length=40, blank=True)
     count = models.PositiveIntegerField(default=0)
     errors = models.PositiveIntegerField(default=0)
     status_4xx = models.PositiveIntegerField(default=0)

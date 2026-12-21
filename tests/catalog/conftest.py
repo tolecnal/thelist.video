@@ -67,8 +67,8 @@ class TmdbMock:
 def tmdb_mock(monkeypatch: pytest.MonkeyPatch) -> TmdbMock:
     mock = TmdbMock()
 
-    def _get_client(*, interactive: bool) -> tmdb.TmdbClient:
-        return mock.client(**tmdb.client_options(interactive=interactive))
+    def _get_client(*, interactive: bool, source: str = "") -> tmdb.TmdbClient:
+        return mock.client(source=source, **tmdb.client_options(interactive=interactive))
 
     monkeypatch.setattr(tmdb, "get_client", _get_client)
     return mock

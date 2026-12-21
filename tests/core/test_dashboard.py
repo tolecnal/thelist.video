@@ -43,12 +43,17 @@ def _floor(dt: datetime, minutes: int = 15) -> datetime:
 
 
 def _rollup(minute: datetime, kind: str = "request", key: str = "lists:detail", **kw):  # type: ignore[no-untyped-def]
-    defaults = {"count": 1, "p50_ms": 10, "p95_ms": 20, "p99_ms": 30}
+    defaults = {
+        "method": "GET" if kind == "request" else "",
+        "count": 1,
+        "p50_ms": 10,
+        "p95_ms": 20,
+        "p99_ms": 30,
+    }
     return MetricRollup.objects.create(
         kind=kind,
         minute=minute,
         key=key,
-        method="GET" if kind == "request" else "",
         **(defaults | kw),
     )
 
@@ -189,3 +194,37 @@ def test_tmdb_dashboard_shows_429_and_retries(admin_client) -> None:
     [row] = r.context["top"]
     assert (row["key"], row["count"], row["status_429"], row["retries"]) == ("movie", 10, 3, 7)
     assert "429" in html and "Retries" in html
+
+
+def test_tmdb_dashboard_shows_api_vs_cdn_summary_by_caller_and_daily(admin_client) -> None:
+    now = timezone.now()
+    m1 = _floor(now - timedelta(hours=1))
+    m2 = _floor(now - timedelta(days=2))
+    _rollup(m1, kind="tmdb", key="/3/movie/{id}", method="refresh_movie", count=12, errors=1)
+    _rollup(m1, kind="tmdb", key="/3/search/movie", method="search", count=5)
+    _rollup(m1, kind="tmdb", key="image", method="download_poster", count=40)
+    _rollup(m2, kind="tmdb", key="/3/movie/changes", method="check_changes", count=80)
+
+    # Overview dashboard shows last 24h API calls (excluding CDN images).
+    overview = admin_client.get("/admin/dashboard/").content.decode()
+    usage_card = _card(overview, "tmdb-usage")
+    assert ">17<" in usage_card
+    assert "/admin/dashboard/tmdb/" in usage_card
+
+    # TMDB dashboard 7d splits API token calls vs CDN images, breaks down by caller & day.
+    r = admin_client.get("/admin/dashboard/tmdb/?range=7d")
+    assert r.status_code == 200
+    summary = r.context["tmdb_summary"]
+    assert summary["api_calls"] == 97
+    assert summary["image_calls"] == 40
+    by_source = {row["source"]: row["count"] for row in r.context["tmdb_by_source"]}
+    assert by_source["check_changes"] == 80
+    assert by_source["refresh_movie"] == 12
+    assert by_source["search"] == 5
+    assert by_source["download_poster"] == 40
+    assert len(r.context["tmdb_daily"]) == 2
+    html = r.content.decode()
+    assert "By caller" in html
+    assert "Daily usage" in html
+    assert "refresh_movie" in html
+    assert "check_changes" in html

@@ -1,2 +1,107 @@
 {% extends "admin/dashboard/_base.html" %}
-{% block dashboard %}{% include "admin/dashboard/_metrics.html" %}{% endblock %}
+{% block dashboard %}
+  <div class="dash-cards">
+    <section class="dash-card status-{% if tmdb_summary.api_calls >= 1000 %}warn{% else %}ok{% endif %}">
+      <header class="dash-card-head">
+        <h2>API token calls ({{ range }})</h2>
+      </header>
+      <p class="dash-value">{{ tmdb_summary.api_calls }}</p>
+      <p class="dash-detail">Calls to api.themoviedb.org (excludes public image CDN)</p>
+    </section>
+    <section class="dash-card status-ok">
+      <header class="dash-card-head">
+        <h2>CDN image fetches ({{ range }})</h2>
+      </header>
+      <p class="dash-value">{{ tmdb_summary.image_calls }}</p>
+      <p class="dash-detail">image.tmdb.org downloads (no API token used)</p>
+    </section>
+    <section class="dash-card status-{% if tmdb_summary.errors or tmdb_summary.status_4xx %}warn{% else %}ok{% endif %}">
+      <header class="dash-card-head">
+        <h2>Errors / 4xx ({{ range }})</h2>
+      </header>
+      <p class="dash-value">{{ tmdb_summary.errors }} / {{ tmdb_summary.status_4xx }}</p>
+      <p class="dash-detail">5xx &amp; network errors / 4xx rejections</p>
+    </section>
+    <section class="dash-card status-{% if tmdb_summary.status_429 %}bad{% else %}ok{% endif %}">
+      <header class="dash-card-head">
+        <h2>HTTP 429 / Retries ({{ range }})</h2>
+      </header>
+      <p class="dash-value">{{ tmdb_summary.status_429 }} / {{ tmdb_summary.retries }}</p>
+      <p class="dash-detail">Upstream rate-limit responses and retry attempts</p>
+    </section>
+  </div>
+
+  {% include "admin/dashboard/_metrics.html" %}
+
+  <section class="dash-table-card">
+    <header class="dash-table-head">
+      <h2>By caller</h2>
+      <span class="dash-table-meta">Window: {{ range }}</span>
+    </header>
+    <div class="dash-table-wrap">
+      <table class="dash-table">
+        <thead>
+          <tr>
+            <th scope="col">Caller</th>
+            <th scope="col" class="num">API calls</th>
+            <th scope="col" class="num">CDN images</th>
+            <th scope="col" class="num">Total</th>
+            <th scope="col" class="num">Errors %</th>
+            <th scope="col" class="num">429</th>
+            <th scope="col" class="num">p95 ms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in tmdb_by_source %}
+            <tr>
+              <td><code class="dash-route">{{ row.source }}</code></td>
+              <td class="num">{{ row.api_calls }}</td>
+              <td class="num">{{ row.image_calls }}</td>
+              <td class="num">{{ row.count }}</td>
+              <td class="num">{% if row.error_pct > 0 %}<span class="dash-err">{{ row.error_pct|floatformat:1 }}</span>{% else %}{{ row.error_pct|floatformat:1 }}{% endif %}</td>
+              <td class="num">{{ row.status_429 }}</td>
+              <td class="num">{{ row.p95|floatformat:0 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="dash-empty">No data in this range.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="dash-table-card">
+    <header class="dash-table-head">
+      <h2>Daily usage</h2>
+      <span class="dash-table-meta">UTC days · Window: {{ range }}</span>
+    </header>
+    <div class="dash-table-wrap">
+      <table class="dash-table">
+        <thead>
+          <tr>
+            <th scope="col">Date (UTC)</th>
+            <th scope="col" class="num">API calls</th>
+            <th scope="col" class="num">CDN images</th>
+            <th scope="col" class="num">4xx</th>
+            <th scope="col" class="num">Errors</th>
+            <th scope="col" class="num">429</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in tmdb_daily %}
+            <tr>
+              <td><code class="dash-route">{{ row.day|date:"Y-m-d" }}</code></td>
+              <td class="num">{{ row.api_calls }}</td>
+              <td class="num">{{ row.image_calls }}</td>
+              <td class="num">{{ row.status_4xx }}</td>
+              <td class="num">{% if row.errors > 0 %}<span class="dash-err">{{ row.errors }}</span>{% else %}{{ row.errors }}{% endif %}</td>
+              <td class="num">{{ row.status_429 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="dash-empty">No data in this range.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -158,13 +158,19 @@ def rollup_tmdb(current: datetime) -> None:
     latest = MetricRollup.objects.filter(kind="tmdb").aggregate(m=Max("minute"))["m"]
     if latest is not None:  # minutes before the last rollup are final; keep a little slack
         start = max(start, latest - timedelta(minutes=5))
-    groups: dict[tuple[datetime, str], list[tuple[int, int, int]]] = defaultdict(list)
+    groups: dict[tuple[datetime, str, str], list[tuple[int, int, int]]] = defaultdict(list)
     calls = TmdbCall.objects.filter(created_at__gte=start, created_at__lt=current)
-    for endpoint, status, ms, retries, created in calls.values_list(
-        "endpoint", "status", "latency_ms", "retries", "created_at"
+    for endpoint, source, status, ms, retries, created in calls.values_list(
+        "endpoint", "source", "status", "latency_ms", "retries", "created_at"
     ):
-        groups[(created.replace(second=0, microsecond=0), endpoint)].append((status, ms, retries))
-    for (minute, endpoint), samples in groups.items():
+        groups[(created.replace(second=0, microsecond=0), endpoint, source)].append(
+            (status, ms, retries)
+        )
+    for (minute, endpoint, source), samples in groups.items():
         MetricRollup.objects.update_or_create(
-            kind="tmdb", minute=minute, key=endpoint[:100], method="", defaults=_stats(samples)
+            kind="tmdb",
+            minute=minute,
+            key=endpoint[:100],
+            method=source[:40],
+            defaults=_stats(samples),
         )

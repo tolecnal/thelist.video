@@ -9,6 +9,9 @@ from django.core.cache import cache
 DEFAULTS: dict[str, int | str] = {
     "tmdb.requests_per_second": 20,
     "catalog.refresh_interval_days": 7,
+    # Scanning TMDB's global /3/movie/changes feed costs 60-1,000 calls/night; only worth it
+    # once the local catalog is huge (otherwise refresh_stale is far cheaper). Set 0 to force on.
+    "catalog.changes_feed_min_movies": 5000,
     "ratelimit.search": "30/m",
     "ratelimit.write": "60/m",
     "ratelimit.export": "3/h",
@@ -73,8 +76,14 @@ def validate(key: str, value: Any) -> Any:
         raise ValueError(f"Unknown setting {key!r}.")
     default = DEFAULTS[key]
     if isinstance(default, int):
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise ValueError("Enter a whole number of 1 or more.")
+        minimum = 0 if key == "catalog.changes_feed_min_movies" else 1
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            msg = (
+                "Enter a whole number of 0 or more."
+                if minimum == 0
+                else "Enter a whole number of 1 or more."
+            )
+            raise ValueError(msg)
         return value
     if not isinstance(value, str):
         raise ValueError("Enter text.")

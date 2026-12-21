@@ -245,7 +245,7 @@ def import_movie(tmdb_id: int, *, client: tmdb.TmdbClient | None = None) -> Movi
         raise tmdb.TmdbNotFound("Invalid TMDB id")
     existing = Movie.objects.filter(tmdb_id=tmdb_id).first()
     if existing is None:
-        data = (client or tmdb.get_client(interactive=True)).movie(tmdb_id)
+        data = (client or tmdb.get_client(interactive=True, source="import_movie")).movie(tmdb_id)
         if data.get("adult"):
             raise AdultTitleRejected(tmdb_id)
         try:
